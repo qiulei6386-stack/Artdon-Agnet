@@ -1,0 +1,33 @@
+"""Environment configuration for Soulighting AI Workflow Center backend."""
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    redis_url: str
+    jwt_secret: str
+    erp_sync_token: str
+    worker_token: str
+    admin_user: str
+    admin_password: str
+    upload_dir: str
+    pdf_dir: str
+
+
+def get_settings() -> Settings:
+    return Settings(
+        database_url=os.environ.get("DATABASE_URL", "postgresql://soulighting:soulighting@postgres:5432/soulighting"),
+        redis_url=os.environ.get("REDIS_URL", "redis://redis:6379/0"),
+        jwt_secret=os.environ.get("JWT_SECRET", "dev-insecure-jwt-secret"),
+        erp_sync_token=os.environ.get("ERP_SYNC_TOKEN", "dev-sync-token"),
+        worker_token=os.environ.get("WORKER_TOKEN", "dev-worker-token"),
+        admin_user=os.environ.get("ADMIN_USER", "admin"),
+        admin_password=os.environ.get("ADMIN_PASSWORD", "changeme"),
+        upload_dir=os.environ.get("UPLOAD_DIR", "/data/uploads"),
+        pdf_dir=os.environ.get("PDF_DIR", "/data/pdfs"),
+    )
+
+
+settings = get_settings()

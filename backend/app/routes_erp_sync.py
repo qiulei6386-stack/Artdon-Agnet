@@ -1,0 +1,180 @@
+"""Guangzhou ERP read-only sync endpoints and manual cost supplement routes."""
+from datetime import date
+import json
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from .auth import require_sync_token, require_user
+from .db import pool
+from .events import emit_event
+
+router = APIRouter(prefix="/api/v1", tags=["erp-sync"])
+
+
+class MaterialSyncItem(BaseModel):
+    sku: str
+    name: str
+    unit_cost_usd: float | None = None
+    stock_qty: int = 0
+    lead_days: int = 20
+    source: str = "gz_erp_sync"
+
+
+class MaterialsSyncReq(BaseModel):
+    items: list[MaterialSyncItem]
+
+
+class FxSyncReq(BaseModel):
+    rates: dict[str, float]
+    as_of: str | None = None
+    base: str = "EUR"
+    source: str = "gz_reference_rates"
+
+
+class CustomerIndexItem(BaseModel):
+    name: str
+    domain: str = ""
+    email: str = ""
+    phone: str = ""
+    country: str = ""
+    source: str = "gz_erp_customer"
+
+
+class CustomersSyncReq(BaseModel):
+    customers: list[CustomerIndexItem]
+
+
+class ManualCostReq(BaseModel):
+    sku: str
+    name: str = ""
+    unit_cost_usd: float
+
+
+@router.post("/sync/erp/materials")
+async def sync_materials(req: MaterialsSyncReq, _tok: str = Depends(require_sync_token)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for item in req.items:
+                cur.execute(
+                    """INSERT INTO erp_materials (sku, name, unit_cost_usd, stock_qty, lead_days, source, updated_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                       ON CONFLICT (sku) DO UPDATE SET
+                         name = EXCLUDED.name,
+                         unit_cost_usd = EXCLUDED.unit_cost_usd,
+                         stock_qty = EXCLUDED.stock_qty,
+                         lead_days = EXCLUDED.lead_days,
+                         source = EXCLUDED.source,
+                         updated_at = NOW()""",
+                    (item.sku, item.name, item.unit_cost_usd, item.stock_qty, item.lead_days, item.source),
+                )
+        conn.commit()
+    await emit_event("sync", "erp_materials", "batch", "info", f"已同步 {len(req.items)} 条广州物料成本与库存")
+    return {"ok": True, "upserted": len(req.items)}
+
+
+@router.post("/sync/erp/fx-rates")
+async def sync_fx_rates(req: FxSyncReq, _tok: str = Depends(require_sync_token)):
+    rates = req.rates or {}
+    if req.base.upper() == "EUR":
+        usd_per_eur = float(rates.get("USD") or 0)
+        if usd_per_eur <= 0:
+            raise HTTPException(status_code=400, detail="Missing USD rate in EUR-base payload")
+        usd_rates = {code: round(float(val) / usd_per_eur, 6) for code, val in rates.items() if float(val) > 0}
+        usd_rates["USD"] = 1.0
+    else:
+        usd_rates = {code: round(float(val), 6) for code, val in rates.items() if float(val) > 0}
+
+    as_of_val = req.as_of or date.today().isoformat()
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for code in ("USD", "CNY", "EUR"):
+                if code in usd_rates:
+                    cur.execute(
+                        """INSERT INTO erp_fx_rates (currency, rate_from_usd, as_of, source, updated_at)
+                           VALUES (%s, %s, %s::date, %s, NOW())
+                           ON CONFLICT (currency) DO UPDATE SET
+                             rate_from_usd = EXCLUDED.rate_from_usd,
+                             as_of = EXCLUDED.as_of,
+                             source = EXCLUDED.source,
+                             updated_at = NOW()""",
+                        (code, usd_rates[code], as_of_val, req.source),
+                    )
+        conn.commit()
+    await emit_event("sync", "erp_fx_rates", as_of_val, "info", f"已同步参考汇率（基准日 {as_of_val}）")
+    return {"ok": True, "as_of": as_of_val, "rates_usd_base": {k: usd_rates.get(k) for k in ("USD", "CNY", "EUR") if k in usd_rates}}
+
+
+@router.post("/sync/erp/customers-index")
+async def sync_customers_index(req: CustomersSyncReq, _tok: str = Depends(require_sync_token)):
+    inserted = 0
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for c in req.customers:
+                dom = c.domain.lower().strip()
+                eml = c.email.lower().strip()
+                ph = "".join(ch for ch in c.phone if ch.isdigit())
+                cur.execute(
+                    """SELECT id FROM crm_leads
+                       WHERE (domain <> '' AND lower(domain) = %s)
+                          OR (email <> '' AND lower(email) = %s)
+                          OR (phone <> '' AND regexp_replace(phone, '\\D', '', 'g') = %s AND %s <> '')
+                       LIMIT 1""",
+                    (dom, eml, ph, ph),
+                )
+                if not cur.fetchone():
+                    cur.execute(
+                        """INSERT INTO crm_leads (name, country, domain, email, phone, source, status, in_crm, profile_json)
+                           VALUES (%s, %s, %s, %s, %s, %s, 'confirmed', TRUE, %s::jsonb)""",
+                        (c.name, c.country, dom, eml, c.phone, c.source, json.dumps({"synced": True})),
+                    )
+                    inserted += 1
+        conn.commit()
+    return {"ok": True, "inserted": inserted}
+
+
+@router.get("/erp/materials")
+def list_materials(user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT sku, name, unit_cost_usd, stock_qty, lead_days, source, updated_at FROM erp_materials ORDER BY sku")
+            return cur.fetchall()
+
+
+@router.post("/erp/materials/manual")
+async def manual_cost(req: ManualCostReq, user: dict = Depends(require_user)):
+    if req.unit_cost_usd <= 0:
+        raise HTTPException(status_code=400, detail="成本必须大于 0")
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO erp_materials (sku, name, unit_cost_usd, source, updated_at)
+                   VALUES (%s, %s, %s, '人工补录', NOW())
+                   ON CONFLICT (sku) DO UPDATE SET
+                     unit_cost_usd = EXCLUDED.unit_cost_usd,
+                     source = '人工补录',
+                     updated_at = NOW()
+                   RETURNING sku, name, unit_cost_usd, source""",
+                (req.sku.strip(), req.name.strip() or req.sku.strip(), req.unit_cost_usd),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    await emit_event("erp", "material", req.sku, "info", f"人工补录物料 {req.sku} 成本：${req.unit_cost_usd:.2f}")
+    return row
+
+
+@router.get("/erp/fx-rates")
+def list_fx_rates(user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT currency, rate_from_usd, as_of, source, updated_at FROM erp_fx_rates ORDER BY currency")
+            return cur.fetchall()
+
+
+@router.get("/erp/sync-status")
+def sync_status(user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE unit_cost_usd IS NULL) AS missing_cost, MAX(updated_at) AS last_mat_sync FROM erp_materials")
+            mat = cur.fetchone()
+            cur.execute("SELECT MAX(as_of) AS fx_as_of, MAX(updated_at) AS last_fx_sync FROM erp_fx_rates")
+            fx = cur.fetchone()
+    return {**(mat or {}), **(fx or {})}
