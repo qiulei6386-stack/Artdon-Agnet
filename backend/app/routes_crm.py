@@ -109,7 +109,12 @@ async def create_lead(req: LeadCreateReq, user: dict = Depends(require_user)):
 def list_leads(user: dict = Depends(require_user)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM crm_leads ORDER BY id DESC LIMIT 100")
+            cur.execute(
+                """SELECT *,
+                   (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count,
+                   (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status
+                   FROM crm_leads ORDER BY id DESC LIMIT 100"""
+            )
             return cur.fetchall()
 
 

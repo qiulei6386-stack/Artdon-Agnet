@@ -26,7 +26,7 @@ function renderCanvasBridge(){
   if(!show){el.hidden=true;lastKey='';return;}
   el.hidden=false;
 
-  const leadSig=B.leads.slice(0,4).map(l=>l.id+':'+l.status).join(',');
+  const leadSig=B.leads.slice(0,4).map(l=>`${l.id}:${l.status}:${l.touch_count||0}`).join(',');
   const key=`${S.sel}|${!!B.tok}|${B.leads.length}|${leadSig}|${B.catalog.length}`;
   if(lastKey===key&&el.innerHTML)return;
   lastKey=key;
@@ -42,7 +42,7 @@ function renderCanvasBridge(){
     const g=(p.fit_grade&&p.fit_grade.v)||'';
     const act=l.status==='pending_confirm'
       ?btn('一键入库 + AI 写信','discOnboardDraft',l.id,1)
-      :btn('AI 写信','discDraft',l.id,1);
+      :(l.touch_count>0?btn('预览开发信','discPreview',l.id,1):btn('AI 写信','discDraft',l.id,1));
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)">
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g?`[${esc(g)}] `:''}<b>${esc(l.name)}</b></span>${act}</div>`;
   }).join('');
