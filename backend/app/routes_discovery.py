@@ -6,6 +6,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_user
+from .catalog_sync import sync_artdon_catalog
 from .crawler import normalize_domain
 from .db import pool
 from .events import emit_event
@@ -195,3 +196,16 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)
         conn.commit()
     await emit_event("lead", "import", "csv", "info", f"名单导入完成：新增待确认 {created} 条，去重跳过 {skipped} 条")
     return {"created": created, "skipped_duplicates": skipped}
+
+
+@router.post("/catalog/sync")
+async def sync_catalog_endpoint(user: dict = Depends(require_user)):
+    return await sync_artdon_catalog()
+
+
+@router.get("/catalog/products")
+def list_catalog_products(user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT slug, category, name, headline, summary, url, updated_at FROM product_catalog ORDER BY category, name")
+            return cur.fetchall()

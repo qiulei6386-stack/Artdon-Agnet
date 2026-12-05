@@ -4,6 +4,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_user
+from .catalog_sync import pick_matching_products
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -37,6 +38,10 @@ class InboundMsgReq(BaseModel):
     channel: str = "email"
     body: str
     attachment: str = ""
+
+
+class BulkConfirmReq(BaseModel):
+    lead_ids: list[int] | None = None
 
 
 def _norm_domain(site: str, email: str) -> str:
@@ -169,6 +174,69 @@ async def drop_lead(lead_id: int, user: dict = Depends(require_user)):
     return lead
 
 
+@router.post("/leads/bulk-confirm")
+async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            if req.lead_ids:
+                cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE id = ANY(%s) RETURNING id", (req.lead_ids,))
+            else:
+                cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE status = 'pending_confirm' RETURNING id")
+            cnt = len(cur.fetchall())
+        conn.commit()
+    await emit_event("lead", "lead", "bulk", "done", f"已批量确认入库 {cnt} 家客户")
+    return {"confirmed": cnt}
+
+
+async def _create_outreach_draft(lead: dict, req: OutreachDraftReq) -> dict:
+    matched = pick_matching_products(lead, limit=3)
+    subject, body, generated_by = req.subject, req.body, "manual"
+    if not subject or not body:
+        prod_lines = "\n".join(f"- {p['name']} ({p['category']}): {p['headline']} | {p['summary'][:140]} | URL: {p['url']}" for p in matched)
+        sys_p = (
+            "You are a senior B2B sales specialist at Artdon Lighting (https://artdonlighting.com), an architectural and commercial lighting manufacturer. "
+            "Write natural, concise outreach emails grounded ONLY in the client info and Artdon product list provided. "
+            "Never invent prices, MOQ, lead times, or certifications."
+        )
+        usr_p = (
+            f"Client: {lead['name']} | Country: {lead['country']} | Website: {lead['domain']}\n"
+            f"Client Profile/Summary: {lead.get('ai_note') or ''}\n\n"
+            f"Matched Artdon Lighting Products (from artdonlighting.com):\n{prod_lines or 'Commercial Track Lights, Recessed Downlights, Magnetic Track Systems (https://artdonlighting.com)'}\n\n"
+            "Write an English B2B outreach email under 150 words. Line 1 MUST be `Subject: ...`, followed by a blank line and body. "
+            "Recommend 2-3 specific Artdon products above with their exact artdonlighting.com URLs, ask if they'd like spec sheets/samples, and sign `Artdon Lighting Sales Team`."
+        )
+        llm_res = await run_task("letter", sys_p, usr_p)
+        if llm_res["used_llm"] and llm_res["text"].strip():
+            lines = llm_res["text"].strip().splitlines()
+            if lines[0].lower().startswith("subject:"):
+                subject = subject or lines[0].split(":", 1)[1].strip()
+                body = body or "\n".join(lines[1:]).strip()
+            else:
+                subject = subject or f"Architectural & Commercial Lighting Solutions for {lead['name']}"
+                body = body or llm_res["text"].strip()
+            generated_by = f"llm:{llm_res['provider']}"
+        else:
+            p_links = "\n".join(f"- {p['name']}: {p['url']}" for p in matched)
+            subject = subject or f"Commercial Lighting Partnership with Artdon Lighting — {lead['name']}"
+            body = body or f"Dear {lead['contact'] or 'Team'},\n\nWe are Artdon Lighting (https://artdonlighting.com), an architectural & commercial LED lighting manufacturer.\nBased on your projects, you may be interested in:\n{p_links}\n\nWould you like our latest catalog and spec sheets?\n\nBest regards,\nArtdon Lighting Sales Team"
+            generated_by = "template"
+    slots = _compute_slots(int(lead["tz_offset"]), req.send_hour_local, req.gap_days, max(1, min(4, req.max_touches)))
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM outreach_touches WHERE lead_id = %s AND status IN ('draft', 'pending_approval', 'scheduled')", (lead["id"],))
+            rows = []
+            for idx, dt_utc in enumerate(slots, 1):
+                cur.execute(
+                    """INSERT INTO outreach_touches (lead_id, seq, touch_name, subject, body, scheduled_utc, status)
+                       VALUES (%s, %s, %s, %s, %s, %s, 'pending_approval') RETURNING *""",
+                    (lead["id"], idx, "开发信" if idx == 1 else f"跟进 {idx - 1}", subject, body, dt_utc),
+                )
+                rows.append(cur.fetchone())
+        conn.commit()
+    await emit_event("lead", "lead", lead["id"], "rev", f"已起草 {lead['name']} 开发信（{generated_by}，含 {len(matched)} 款官网产品）")
+    return {"generated_by": generated_by, "matched_products": matched, "touches": rows}
+
+
 @router.post("/leads/{lead_id}/outreach/draft")
 async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depends(require_user)):
     with pool.connection() as conn:
@@ -177,48 +245,20 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
-            cur.execute("DELETE FROM outreach_touches WHERE lead_id = %s AND status IN ('draft', 'pending_approval', 'scheduled')", (lead_id,))
-            subject = req.subject
-            body = req.body
-            generated_by = "manual"
-            if not subject or not body:
-                prof = lead.get("profile_json") or {}
-                sys_p = (
-                    "你是 Soulighting（商业照明工厂，主力产品：导轨射灯、嵌入式筒灯、磁吸轨道灯）的外贸销售助理。"
-                    "只能根据已查到的客户资料起草开发信，严禁编造价格、交期或未提及的认证。"
-                )
-                usr_p = (
-                    f"客户名称：{lead['name']} | 国家：{lead['country']} | 官网：{lead['domain']}\n"
-                    f"分析摘要：{lead.get('ai_note') or ''}\n"
-                    f"主推建议：{(prof.get('suggested_product') or {}).get('v') or 'track spotlight / recessed downlight'}\n"
-                    "请用英语写一封 120 词以内的开发信。第一行必须是 `Subject: ...`，空一行后写正文，结尾询问是否需要产品摘要和 Data Sheet，署名 Soulighting Sales。"
-                )
-                llm_res = await run_task("letter", sys_p, usr_p)
-                if llm_res["used_llm"] and llm_res["text"].strip():
-                    lines = llm_res["text"].strip().splitlines()
-                    if lines[0].lower().startswith("subject:"):
-                        subject = subject or lines[0].split(":", 1)[1].strip()
-                        body = body or "\n".join(lines[1:]).strip()
-                    else:
-                        subject = subject or f"Commercial lighting solutions for {lead['name']}"
-                        body = body or llm_res["text"].strip()
-                    generated_by = f"llm:{llm_res['provider']}"
-                else:
-                    subject = subject or f"Commercial lighting solutions for {lead['name']}"
-                    body = body or f"Dear {lead['contact'] or 'Team'},\n\nWe are Soulighting, a commercial lighting manufacturer specializing in track spotlights, recessed downlights and magnetic track systems.\nWould it be useful if I sent a brief product summary and Data Sheet?\n\nBest regards,\nSoulighting Sales"
-                    generated_by = "template"
-            slots = _compute_slots(int(lead["tz_offset"]), req.send_hour_local, req.gap_days, max(1, min(4, req.max_touches)))
-            rows = []
-            for idx, dt_utc in enumerate(slots, 1):
-                cur.execute(
-                    """INSERT INTO outreach_touches (lead_id, seq, touch_name, subject, body, scheduled_utc, status)
-                       VALUES (%s, %s, %s, %s, %s, %s, 'pending_approval') RETURNING *""",
-                    (lead_id, idx, "开发信" if idx == 1 else f"跟进 {idx - 1}", subject, body, dt_utc),
-                )
-                rows.append(cur.fetchone())
+    return await _create_outreach_draft(lead, req)
+
+
+@router.post("/leads/{lead_id}/onboard-and-draft")
+async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE id = %s RETURNING *", (lead_id,))
+            lead = cur.fetchone()
+            if not lead:
+                raise HTTPException(status_code=404, detail="Lead not found")
         conn.commit()
-    await emit_event("lead", "lead", lead_id, "rev", f"已起草 {len(rows)} 次触达计划（{generated_by}，待审批）")
-    return {"generated_by": generated_by, "touches": rows}
+    res = await _create_outreach_draft(lead, req or OutreachDraftReq())
+    return {"lead": lead, **res}
 
 
 @router.post("/leads/{lead_id}/outreach/approve")

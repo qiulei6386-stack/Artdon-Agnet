@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:localStorage.getItem('sl_jwt')?'discover':'status',health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:localStorage.getItem('sl_jwt')?'discover':'status',health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -27,8 +27,8 @@ async function refreshData(){
   if(!B.tok)return;
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
-    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs]=await Promise.all([
-      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs')
+    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([
+      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products')
     ]);
   }catch(_){}
 }
@@ -49,7 +49,7 @@ function viewStatus(){
   const loginBox=B.tok?`<div class="warnbox">已登录：<b>${esc(B.user||'admin')}</b> &nbsp;<button data-act="realLogout">退出</button></div>`
     :`<div class="grid2"><label class="fl">管理员账号<input id="ra-u" value="admin"></label><label class="fl">密码<input id="ra-p" type="password" placeholder="/data/secrets/backend.env"></label></div><div style="margin-top:8px">${btn('登录真实后端','realLogin',null,1)}</div>`;
   const evHtml=B.events.length?B.events.slice(0,8).map(e=>`<tr><td>${esc(e.scene)}</td><td>${esc(e.message)}</td></tr>`).join(''):'<tr><td colspan="2" class="mut">暂无实时推送事件</td></tr>';
-  return `${loginBox}<h5>系统健康与广州同步状态</h5><div class="note">${esc(hLine)}<br>ERP 物料数：${s.total??'—'}（缺成本：${s.missing_cost??'—'}） · 汇率基准日：${esc(s.fx_as_of||'—')}</div>
+  return `${loginBox}<h5>系统健康与广州同步状态</h5><div class="note">${esc(hLine)}<br>ERP 物料数：${s.total??'—'}（缺成本：${s.missing_cost??'—'}） · 汇率基准日：${esc(s.fx_as_of||'—')} · 官网产品库：${B.catalog.length} 款</div>
     <h5>实时 WebSocket 事件</h5><table class="t">${evHtml}</table>`;
 }
 function viewQuote(){
@@ -70,7 +70,7 @@ function viewQuote(){
 }
 function viewCRM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
-  const rows=B.leads.slice(0,12).map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.status)}</td><td>${l.in_crm?tag('f','已入库'):btn('确认入库','realLeadOk',l.id,1)}</td></tr>`).join('');
+  const rows=B.leads.slice(0,12).map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.status)}</td><td>${l.in_crm?tag('f','已入库'):btn('一键入库 + AI 写信','discOnboardDraft',l.id,1)}</td></tr>`).join('');
   const ib=B.inbox||{};
   return `<h5>新增线索（域名/邮箱/电话自动去重）</h5><div class="grid3"><input id="rl-name" placeholder="公司名称"><input id="rl-dom" placeholder="域名如 acme.example"><input id="rl-mail" placeholder="邮箱"></div>
     <div style="margin:6px 0">${btn('录入并去重校验','realAddLead',null,1)}</div>
@@ -86,7 +86,7 @@ function viewDoc(){
 function viewLLM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
   const rows=B.provs.map(p=>`<tr><td><b>${esc(p.display_name)}</b></td><td>${p.has_key?tag('f','服务端已配置'):tag('u','未配置')}</td><td><input id="rk-${p.provider}" type="password" placeholder="输入新密钥以更新"></td><td>${btn('保存','realSaveKey',p.provider,1)} ${btn('测试','realTestKey',p.provider)}</td></tr>`).join('');
-  const trows=B.tasks.map(t=>`<tr><td><b>${esc(t.task_name)}</b></td><td>${tag(t.mode==='real'?'f':'u',t.mode==='real'?'真实调用':'演示')}</td><td>${esc(t.provider)}</td><td>${btn(t.mode==='real'?'切回演示':'启用真实', 'realTaskMode', `${t.task_key}:${t.mode==='real'?'demo':'real'}:${t.provider}`, t.mode!=='real')}</td></tr>`).join('');
+  const trows=B.tasks.map(t=>`<tr><td><b>${esc(t.task_name)}</b></td><td>${tag(t.mode==='real'?'f':'u',t.mode==='real'?'真实调用':'演示')}</td><td>${esc(t.provider)}</td><td>${btn(t.mode==='real'?'切回演示':'启用真实','realTaskMode',`${t.task_key}:${t.mode==='real'?'demo':'real'}:${t.provider}`,t.mode!=='real')}</td></tr>`).join('');
   const urows=B.usage.slice(0,8).map(u=>`<tr><td>${esc(u.task_key)}</td><td>${esc(u.provider)}/${esc(u.model)}</td><td>${u.latency_ms} ms</td><td>${u.ok?tag('f','成功'):tag('x',esc(u.error))}</td></tr>`).join('');
   return `<div class="warnbox">密钥仅保存在东京服务器 PostgreSQL 中，浏览器不会保存或回显。</div>
     <table class="t"><tr><th>提供方</th><th>状态</th><th>更新 API Key</th><th>操作</th></tr>${rows}</table>
@@ -105,7 +105,7 @@ async function openPdf(kind,id){
   if(!r.ok)return toast('PDF 下载失败');
   const url=URL.createObjectURL(await r.blob());window.open(url,'_blank');
 }
-window.__slApi={API,B,VIEWS,api,refreshData,renderReal};
+window.__slApi={API,B,VIEWS,api,refreshData,renderReal,injectBtn};
 Object.assign(A,{
   async realOpen(){await refreshData();renderReal();},
   realTab(v){B.tab=v;renderReal();},

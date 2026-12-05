@@ -231,3 +231,13 @@ CREATE TABLE IF NOT EXISTS lead_discovery_runs (
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMPTZ
 );
+
+CREATE TABLE IF NOT EXISTS product_catalog (
+    slug TEXT PRIMARY KEY,
+    category TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    headline TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
