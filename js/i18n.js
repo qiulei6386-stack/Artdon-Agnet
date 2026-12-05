@@ -30,7 +30,7 @@ const trTree=root=>walk(root,el=>{for(const a of TATTR)if(el.hasAttribute(a))trA
 const unTree=root=>walk(root,el=>{if(el.__oa){for(const a in el.__oa)if(el.getAttribute(a)===el.__ta[a])el.setAttribute(a,el.__oa[a]);el.__oa=el.__ta=null;}},n=>{if(n.__o!=null){if(n.nodeValue===n.__t)n.nodeValue=n.__o;n.__o=n.__t=null;}});
 new MutationObserver(rs=>{if(S.lang!=='en')return;for(const r of rs){if(r.type==='childList')r.addedNodes.forEach(trTree);else if(r.type==='characterData')trText(r.target);else trAttr(r.target,r.attributeName);}})
   .observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:TATTR});
-const CMD_ZH=$('#cmd').value,CMD_EN='Quote for Aurora Lighting: 20W track spotlight, CREE chip, Tridonic driver, 500 sets, USD.';
+const CMD_ZH=$('#cmd').value,CMD_EN='Quote for Mestar Lighting: 20W track spotlight, CREE chip, Tridonic driver, 500 sets, USD.';
 function setLang(l){S.lang=l;try{localStorage.setItem('sl_lang',l);}catch(_){}
   document.documentElement.lang=l==='en'?'en':'zh-CN';document.title='Soulighting AI Workflow Center · '+(l==='en'?'Demo prototype':'演示原型');
   const cm=$('#cmd');if(l==='en'&&cm.value===CMD_ZH)cm.value=CMD_EN;else if(l==='zh'&&cm.value===CMD_EN)cm.value=CMD_ZH;

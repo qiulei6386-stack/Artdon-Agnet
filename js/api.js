@@ -30,13 +30,12 @@ async function refreshData(){
     [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([
       api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products')
     ]);
+    if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
   }catch(_){}
 }
 function injectBtn(){
-  const ctrl=$('#ctrl');if(!ctrl||$('#bReal'))return;
-  const b=document.createElement('button');b.id='bReal';b.dataset.act='realOpen';b.dataset.notr='1';
-  b.textContent='真实后端';b.title='连接东京真实后端 API 与数据库';ctrl.prepend(b);
-  fetch(API+'/health').then(r=>r.json()).then(h=>{if(h.ok){b.textContent='真实后端 · 在线';b.style.borderColor='#4fc48b';}}).catch(()=>{});
+  const b=$('#bReal');if(!b)return;
+  fetch(API+'/health').then(r=>r.json()).then(h=>{if(h.ok){b.textContent=B.tok?'真实后端 · 在线':'登录真实后端';b.style.borderColor='#4fc48b';}}).catch(()=>{});
 }
 function tabBtns(){
   return [['discover','找客户'],['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
@@ -64,7 +63,7 @@ function viewQuote(){
     return `<tr><td><b>${esc(q.qid)}</b> v${q.version}</td><td>${esc(q.customer)}</td><td>${esc(q.product)} ${q.power}W×${q.qty}</td><td>${q.total_price!=null?esc(q.currency+' '+q.total_price):'—'}</td><td>${tag(q.status==='confirmed'||q.status==='approved_sent'?'f':q.status==='missing_cost'||q.status==='pending_approval'?'i':'u',esc(q.status))}</td><td>${op}${pdf}</td></tr>`;
   }).join('');
   const ords=B.orders.slice(0,6).map(o=>`<tr><td><b>${esc(o.oid)}</b></td><td>${esc(o.customer)}</td><td>${esc(o.currency+' '+o.total_price)}</td><td>${esc(o.status)}</td></tr>`).join('');
-  return `<h5>真实指令报价</h5><div style="display:flex;gap:8px;margin-bottom:8px"><input id="ra-cmd" value="给 Aurora Lighting 做报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。">${btn('解析并创建报价','realCreateQuote',null,1)}</div>
+  return `<h5>真实指令报价</h5><div style="display:flex;gap:8px;margin-bottom:8px"><input id="ra-cmd" value="给 Mestar Lighting 做报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。">${btn('解析并创建报价','realCreateQuote',null,1)}</div>
     <table class="t"><tr><th>编号</th><th>客户</th><th>配置</th><th>总价</th><th>状态</th><th>操作</th></tr>${rows||'<tr><td colspan="6" class="mut">暂无真实报价</td></tr>'}</table>
     <h5>真实订单（幂等防重）</h5><table class="t"><tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th></tr>${ords||'<tr><td colspan="4" class="mut">暂无订单</td></tr>'}</table>`;
 }

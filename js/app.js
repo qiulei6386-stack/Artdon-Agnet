@@ -54,6 +54,7 @@ if(window.ResizeObserver)new ResizeObserver(()=>{const sc=S.scenes[S.scene];if(s
 /* ================= 启动 ================= */
 document.querySelectorAll('#toolbar button').forEach(b=>b.setAttribute('aria-label',b.dataset.tip));
 initAll();build();
+S.running=false;S.started=false;
 let _ls='zh',_th='dark';try{_ls=localStorage.getItem('sl_lang')||'zh';_th=localStorage.getItem('sl_theme')||'dark';}catch(_){}
 setTheme(_th);S.lang='zh';if(_ls==='en')setLang('en');
 let last=performance.now();

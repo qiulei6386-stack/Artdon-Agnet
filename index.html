@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Soulighting AI Workflow Center · 演示原型</title>
+<title>Artdon AI Workflow Center</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("sl_theme")||"dark";if(localStorage.getItem("sl_lang")==="en")document.documentElement.lang="en";}catch(e){document.documentElement.dataset.theme="dark";}</script>
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/robots.css">
@@ -13,8 +13,8 @@
 <header id="top">
   <div class="brand">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="5" cy="11" r="3" fill="#7d8bff"/><circle cx="17" cy="5" r="2.6" fill="#5fa8ff"/><circle cx="17" cy="17" r="2.6" fill="#4fc48b"/><path d="M8 10 L14.5 6 M8 12 L14.5 16" stroke="#6b7399" stroke-width="1.5" fill="none"/></svg>
-    <span>Soulighting AI Workflow Center</span>
-    <span class="demo" title="本页所有客户、价格、订单、图片均为演示数据，不连接任何真实系统">演示数据</span>
+    <span>Artdon AI Workflow Center</span>
+    <span class="tag tg-f" id="liveBadge">实时系统</span>
   </div>
   <nav class="seg" id="scenes" aria-label="流程切换">
     <button data-act="scene" data-v="lead">① 获客到订单</button>
@@ -30,12 +30,8 @@
     <button id="bTheme" data-act="theme" title="切换浅色或深色界面">☀ 浅色</button>
   </div>
   <div id="ctrl">
-    <span id="clk"></span>
-    <button class="pri" id="bPlay" data-act="play">暂停</button>
-    <button data-act="reset">重置</button>
-    <button class="warn" data-act="fault" title="让当前流程里一个正在运行的接口/模型调用失败">模拟接口故障</button>
-    <button data-act="dup" title="把最近一条外部事件原样再投递一次，验证不会重复执行业务操作">模拟重复事件</button>
-    <button id="bSpeed" data-act="speed" title="演示速度">1×</button>
+    <button class="pri" id="bReal" data-act="realOpen" data-notr>找客户 / 工作台</button>
+    <button data-act="realRefresh" data-notr>刷新</button>
   </div>
 </header>
 
@@ -88,9 +84,9 @@
   </div>
 
   <div id="dock" class="ui card">
-    <div class="dk-top"><b>一句话报价</b><span class="dim" id="dkSub">前端规则解析 · 不调用 AI · 价格来自示例价格表</span><span class="sp"></span><button class="ghost" id="bDock" data-act="dockToggle">收起</button></div>
+    <div class="dk-top"><b>一句话报价</b><span class="dim" id="dkSub">实时规则 + 报价引擎</span><span class="sp"></span><button class="ghost" id="bDock" data-act="dockToggle">收起</button></div>
     <div class="cmd">
-      <textarea id="cmd" aria-label="报价指令" spellcheck="false">给示例客户 Aurora Lighting 做一份报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。</textarea>
+      <textarea id="cmd" aria-label="报价指令" spellcheck="false" placeholder="输入报价指令，例如：给客户做报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。"></textarea>
       <button class="pri" data-act="sendCmd">发送指令</button>
     </div>
     <div id="dkBody">

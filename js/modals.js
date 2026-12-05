@@ -25,20 +25,22 @@ function sheetHTML(D,stText){const q=calc(D),p=D.p;if(!q)return '<div class="not
 
 /* ================= 处理窗口（弹窗） ================= */
 function showModal(key,title,body,foot,wide){S.modal=key;const m=$('#modal');m.classList.toggle('in',m.hidden); /* 只有从关闭到打开才播放入场动画，弹窗内刷新不重播 */
-  m.innerHTML=`<div class="box card${wide?' wide':''}"><header><b>${title}</b>${key==='cfg'?'<span class="tag tg-m">真实设置</span>':'<span class="demo">演示数据</span>'}<span class="sp"></span><button class="ghost" data-act="modalClose" aria-label="关闭">✕</button></header><div class="mb">${body}</div><footer>${foot||''}<button data-act="modalClose">关闭</button></footer></div>`;m.hidden=false;}
+  m.innerHTML=`<div class="box card${wide?' wide':''}"><header><b>${title}</b>${key==='cfg'?'<span class="tag tg-m">真实设置</span>':'<span class="tag tg-f">实时系统</span>'}<span class="sp"></span><button class="ghost" data-act="modalClose" aria-label="关闭">✕</button></header><div class="mb">${body}</div><footer>${foot||''}<button data-act="modalClose">关闭</button></footer></div>`;m.hidden=false;}
 const btn=(t,a,v,p)=>`<button${p?' class="pri"':''} data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
 const WORK={
- crm(){const c=cx('crm'),D=c.D,cu=D.c,ed=c.n.status==='review';
+ crm(){const f=F();if(f&&f.realLead){if(A.discPreview){A.discPreview(f.realLead.id);return;}if(A.realOpen){A.realOpen();return;}}
+  const c=cx('crm'),D=c.D,cu=D.c,ed=c.n.status==='review';
   const rows=PF.map(([k,l])=>{const x=D.prof[k];return `<tr><td class="mut" style="width:92px">${l}</td><td><input id="pf-${k}" value="${esc(trv(x.v))}" placeholder="未知 · 待核实"${ed?'':' disabled'}></td><td style="width:74px;text-align:right">${tag(CERT[x.c][0],CERT[x.c][1])}</td></tr>`;}).join('');
   showModal('crm',`客户档案 · ${esc(cu.name)}`,`<div class="cols"><div><h5>AI 补全的档案（可修改）</h5><table class="t">${rows}</table></div>
    <div><h5>信息可信度</h5><div class="note">${tag('f','已查到')} 有明确来源；${tag('i','推测')} 由 AI 根据上下文推断，需核实；${tag('u','未知')} 未找到，不填猜测值。</div>
-   <h5>已知来源</h5><div class="note">线索来源：${esc(cu.src)}；公司官网、公开网页、来往消息（均为示例）。</div>
-   <h5>待核实内容</h5><div class="note">${esc(cu.unk.join('、'))}</div>
-   <h5>去重与渠道身份</h5><div class="note">${esc(cu.dup||'按域名、邮箱、电话比对：未发现重复记录。')}</div><table class="t">${cu.ids.map(i=>`<tr><td class="mut" style="width:92px">${i[0]}</td><td>${esc(i[1])}</td></tr>`).join('')}</table>
-   ${D.aiNote?`<h5>模型分析摘要（真实调用 · 需核实）</h5><pre class="js" data-notr>${esc(D.aiNote)}</pre>`:''}
-   <div class="warnbox">${D.inCRM?'该客户已在 CRM 潜在客户名单中（模拟）。':'尚未写入 CRM：只有点击「确认入库」后才会进入潜在客户名单。'}</div></div></div>`,
+   <h5>已知来源</h5><div class="note">线索来源：${esc(cu.src)}</div>
+   <h5>待核实内容</h5><div class="note">${esc((cu.unk||[]).join('、')||'无')}</div>
+   <h5>去重与渠道身份</h5><div class="note">${esc(cu.dup||'按域名、邮箱、电话比对：未发现重复记录。')}</div><table class="t">${(cu.ids||[]).map(i=>`<tr><td class="mut" style="width:92px">${i[0]}</td><td>${esc(i[1])}</td></tr>`).join('')}</table>
+   ${D.aiNote?`<h5>模型分析摘要</h5><pre class="js" data-notr>${esc(D.aiNote)}</pre>`:''}
+   <div class="warnbox">${D.inCRM?'该客户已在 CRM 潜在客户名单中。':'尚未写入 CRM：只有点击「确认入库」后才会进入潜在客户名单。'}</div></div></div>`,
    ed?btn('确认入库','crmOk',null,1)+btn('退回重新补全','crmBack')+btn('标记不跟进','crmDrop'):'',true);},
- out(){const c=cx('out'),D=c.D,cu=D.c,ed=c.n.status==='review',pl=D.plan,dis=ed?'':' disabled';
+ out(){const f=F();if(f&&f.realLead&&A.discPreview){A.discPreview(f.realLead.id);return;}
+  const c=cx('out'),D=c.D,cu=D.c,ed=c.n.status==='review',pl=D.plan,dis=ed?'':' disabled';
   const sel=(k,opts)=>`<select data-plan="${k}"${dis}>${opts.map(o=>`<option${String(pl[k])===String(o)?' selected':''}>${o}</option>`).join('')}</select>`;
   showModal('out',`开发信与营销计划 · ${esc(cu.name)}`,`<div class="cols"><div><h5>个性化开发信（${D.letterAI?'真实模型起草':'演示草稿'}，可修改）</h5><textarea id="letter" rows="14"${dis}>${esc(D.letter)}</textarea>
    <h5>推荐产品摘要</h5><div class="note">${esc(model(D.p))} ${esc(D.p.product)}：${esc(D.p.chip)} 芯片 + ${esc(D.p.driver)} 电源，${esc(PRODUCTS[D.p.product].install)}（示例）。</div>
@@ -103,13 +105,11 @@ const WORK={
    <label class="fl">电话 / WhatsApp<input id="ld-phone" placeholder="+84 …"></label><label class="fl">联系人<input id="ld-contact" placeholder="可留空"></label>
    <label class="fl">感兴趣的产品<select id="ld-product">${Object.keys(PRODUCTS).map(k=>`<option>${k}</option>`).join('')}</select></label></div>
    <div class="note">保存前会按域名、邮箱、电话、公司名称与已有客户比对：命中则关联到已有客户，不新建。新线索从「资料补全与分析」开始，仍需负责人确认后才进入 CRM。可以试着填 aurora-lighting.example 看去重效果。</div>`,btn('比对并保存','leadAdd',null,1));},
- guide(){showModal('guide','三个场景的体验指引',`<h5>① 获客到订单</h5><div class="note">左上角切换客户：四位示例客户各自停在不同阶段。「客户搜寻」是汇总任务，其余节点是所选客户自己的流程；节点右下角的小圆点表示还有其他客户停在这个节点。<br>• Aurora Lighting：点「回复与需求解析」→ 审阅回复草稿 → 批准并模拟发送 → 模拟客户补充信息，之后流程自动走到报价审批。<br>• Viet Lumen Co.：点「负责人确认入库」→ 确认后才写入 CRM，随后自动起草开发信等待审批。<br>• Nordlys Retail AS：开发信已发出，在「营销触达」里模拟客户回复或拒收，观察未发送的跟进被取消。<br>• Saigon Decor JSC：成本查询会发现配件 ACC-HC-02 成本缺失，流程停下等待补录。</div>
-   <h5>② 一句话报价</h5><div class="note">在底部输入框发送指令 → 核对解析卡片（可改客户、数量、币种、配置）→ 确认并开始 → 配置校验与成本查询并行 → 报价草稿 → 提交审批 → 通过 / 退回 → 模拟客户确认 → 模拟订单。改数量或配置，成本与报价会按同一套规则重新计算。</div>
-   <h5>③ 技术资料</h5><div class="note">渲染分支与 CAD 分支并行，两边都完成后才合成 Data Sheet；点「3D 渲染」可切换渲染机；资料审批通过后才同步入库，也可以退回任一分支重做。</div>
-   <h5>界面语言与配色</h5><div class="note">顶栏右侧「EN / 中文」切换界面语言，「浅色 / 深色」切换配色；选择会保存在本浏览器。英文界面下，发给模型的提示词与客户数据保持原样。</div>
-   <h5>模型与接口设置（齿轮图标）</h5><div class="note">在「模型接入」填入 OpenAI、Gemini、Claude 或兼容接口的密钥并测试；在「任务分配」把某个 AI 步骤从「演示输出」改为「真实调用」。之后该步骤会真的请求模型，结果仍需人工审批。「客户搜寻」里可以手动录入线索并触发去重。</div>
-   <h5>机器人</h5><div class="note">每个流程一组机器人：获客到订单是圆头，一句话报价是方头，技术资料是六角头；手里的工具代表岗位。演示暂停或人工接管时机器人会停住。</div>${robotLegend()}
-   <h5>顶栏</h5><div class="note">暂停 / 继续会同时停住任务进度和连线流动；「模拟接口故障」让当前流程里一个运行中的调用失败，可在节点上重试；「模拟重复事件」把最近一条外部事件再投递一次，系统应识别为重复而不重复执行。「待我处理」列出所有需要人工处理的事项。</div>`);},
+ guide(){showModal('guide','三个场景的操作指引',`<h5>① 获客到订单（已接入真实后端）</h5><div class="note">左上角「当前客户」切换已挖掘到的真实客户（如 Mestar Lighting、SVLight 等）；点击「客户搜寻 / 负责人确认入库 / 营销触达」节点可直接一键入库、让 AI 按 artdonlighting.com 产品写开发信、并在页面内直接预览邮件与排程。</div>
+   <h5>② 一句话报价</h5><div class="note">在底部输入框发送指令或点顶栏「找客户 / 工作台 → 报价与订单」创建真实报价，缺成本物料会拦截等待补录，审批通过后可下载真实 PDF 报价单。</div>
+   <h5>③ 技术资料</h5><div class="note">支持上传真实 STEP / CAD 模型，派发给办公室渲染机或 CAD 分支，两边完成后合成正式 Data Sheet PDF。</div>
+   <h5>界面语言与配色</h5><div class="note">顶栏右侧「EN / 中文」切换界面语言，「浅色 / 深色」切换配色；选择会保存在本浏览器。</div>
+   <h5>机器人</h5><div class="note">每个流程一组机器人：获客到订单是圆头，一句话报价是方头，技术资料是六角头；手里的工具代表岗位。</div>${robotLegend()}`);},
  wa(){showModal('wa','WhatsApp 接入说明（真实接入前需确认）',`<div class="warnbox">本原型没有接入真实 WhatsApp，界面中的 WhatsApp 消息与回复草稿都是模拟。以下内容按 Meta 官方文档整理（2026-12 查阅），接入时须按最新文档与价目表复核。</div>
    <table class="t"><tr><th style="width:120px">账号类型</th><th>能做什么</th></tr>
    <tr><td>普通 WhatsApp</td><td>没有官方接口。不能由系统读取消息或自动回复，只能人工在手机上操作。</td></tr>

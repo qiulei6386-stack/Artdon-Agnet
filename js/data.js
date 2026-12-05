@@ -81,36 +81,8 @@ function slots(tz,hm,gap,n){
 function fmtAt(ms,tz){const d=new Date(ms+tz*36e5);return `${d.getUTCMonth()+1}/${d.getUTCDate()} 周${'日一二三四五六'[d.getUTCDay()]} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;}
 const utc=tz=>'UTC'+(tz>=0?'+':'')+tz;
 
-/* ================= 示例客户（全部虚构） ================= */
-const CUST=[
- {id:'au',name:'Aurora Lighting',country:'德国',city:'汉堡',lang:'英语（可用德语）',mlang:'英语',tz:1,type:'工程照明方案商',site:'aurora-lighting.example',email:'lena@aurora-lighting.example',phone:'+49 40 5550 0117',contact:'Lena Hoffmann（项目采购）',src:'官网询盘',
-  biz:'零售与展厅照明方案设计、供货',need:'导轨射灯稳定供货，关注芯片与电源品牌',fit:'询盘点名 CREE + Tridonic 组合，与我们导轨射灯主力配置一致',cert:{type:'i',need:'f',fit:'i'},unk:['年采购额','现有供应商'],
-  dup:'官网询盘、邮件、WhatsApp 三条来源按域名 / 邮箱 / 电话关联为同一客户，未新建重复记录',
-  ids:[['域名','aurora-lighting.example'],['邮箱','lena@aurora-lighting.example'],['WhatsApp','+49 40 5550 0117']],
-  hook:'designs lighting for retail and showroom projects',
-  pre:[{ch:'web',dir:'in',text:'[官网询盘表单] Company: Aurora Lighting · Message: Looking for a track spotlight supplier for showroom projects. Please contact us.'}],
-  msg:{id:'M-AU-0412',ch:'email',text:'Hello,\nWe need track spotlights for a showroom project: 20W, CREE COB, Tridonic driver, 500 sets.\nPlease quote in USD. Delivery to Hamburg.\nRegards, Lena',att:'showroom-plan.pdf（示例附件：模拟读取出安装方式「导轨安装」）'},
-  post:[{ch:'wa',dir:'in',text:'Hi, this is Lena from Aurora Lighting. Did you receive our email? Sharing a photo of the existing track. [图片：现有导轨照片（示例）]'}],
-  req:{product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{scene:'展厅',install:'导轨安装（来自附件）',cct:'',beam:'',target:'',dest:'德国 汉堡'},miss:['色温','光束角'],supp:{cct:'3000K',beam:'24°'},suppText:'3000K please, beam angle 24°. Thanks!'},
- {id:'vl',name:'Viet Lumen Co.',country:'越南',city:'胡志明市',lang:'英语（可用越南语）',mlang:'英语',tz:7,type:'照明经销商',site:'vietlumen.example',email:'purchasing@vietlumen.example',phone:'',contact:'Nguyen Minh（采购）',src:'网络搜索',
-  biz:'商业照明批发与工程配套，覆盖零售店铺与酒店项目',need:'导轨射灯、嵌入式筒灯的稳定供货与贴牌',fit:'主营品类与我们的导轨射灯、筒灯产品线重合，以项目配套为主',cert:{contact:'i',phone:'u',need:'i',fit:'i'},unk:['电话','年采购额','决策人'],
-  dup:'',ids:[['域名','vietlumen.example'],['邮箱','purchasing@vietlumen.example']],
-  hook:'supplies commercial lighting to retail and hotel projects in Vietnam',pre:[],
-  msg:{id:'M-VL-0388',ch:'email',text:'Hello, thanks for your introduction.\nWe need track spotlights for a retail chain project: 20W, CREE COB, Tridonic driver, anti-glare cover, 3000K, 24 degree, about 800 sets.\nPlease quote in USD, delivery to Ho Chi Minh City.',att:''},post:[],
-  req:{product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'防眩罩',qty:800,currency:'USD'},ext:{scene:'连锁零售店铺',install:'导轨安装',cct:'3000K',beam:'24°',target:'',dest:'越南 胡志明市'},miss:[],supp:{}},
- {id:'nd',name:'Nordlys Retail AS',country:'挪威',city:'奥斯陆',lang:'英语',mlang:'英语',tz:1,type:'连锁零售商（自有门店）',site:'nordlys-retail.example',email:'ole@nordlys-retail.example',phone:'+47 22 55 01 39',contact:'Ole Berg（门店工程）',src:'线下收集（展会名片）',
-  biz:'家居连锁零售，门店翻新时自行采购灯具',need:'门店翻新用嵌入式筒灯',fit:'展会现场询问过筒灯与显色指数，属于自有门店项目型客户',cert:{need:'i',fit:'i'},unk:['翻新门店数量','采购周期'],
-  dup:'',ids:[['域名','nordlys-retail.example'],['邮箱','ole@nordlys-retail.example'],['电话','+47 22 55 01 39']],
-  hook:'is refurbishing its stores',pre:[],
-  msg:{id:'M-ND-0127',ch:'email',text:'Hi, good to hear from you after the fair.\nWe are looking at recessed downlights, 12W, Osram chips, Philips driver, 4000K, 36 degree, 1200 pcs. Quote in EUR please, delivery to Oslo.',att:''},post:[],
-  req:{product:'嵌入式筒灯',power:12,chip:'Osram',driver:'Philips',acc:'无',qty:1200,currency:'EUR'},ext:{scene:'家居零售门店',install:'嵌入式安装',cct:'4000K',beam:'36°',target:'',dest:'挪威 奥斯陆'},miss:[],supp:{}},
- {id:'sg',name:'Saigon Decor JSC',country:'越南',city:'胡志明市',lang:'越南语',mlang:'越南语',tz:7,type:'室内装饰工程公司',site:'saigondecor.example',email:'',phone:'+84 90 555 0163',contact:'Tran Thu（设计师）',src:'WhatsApp 新线索',
-  biz:'商业空间室内设计与施工',need:'磁吸轨道灯，用于精品店项目',fit:'通过 WhatsApp 直接询问磁吸轨道灯与防眩配件',cert:{email:'u',biz:'i',fit:'f'},unk:['邮箱','项目规模'],
-  dup:'',ids:[['WhatsApp','+84 90 555 0163'],['域名','saigondecor.example']],
-  hook:'designs boutique retail interiors',pre:[],
-  msg:{id:'M-SG-0093',ch:'wa',text:'Xin chào, bên mình cần đèn ray nam châm 12W, chip Bridgelux, nguồn Lifud, có lưới tổ ong chống chói, 3000K, 300 bộ. Báo giá USD giúp mình nhé.',att:''},post:[],
-  req:{product:'磁吸轨道灯',power:12,chip:'Bridgelux',driver:'Lifud',acc:'蜂窝防眩网',qty:300,currency:'USD'},ext:{scene:'精品店',install:'磁吸轨道 DC48V',cct:'3000K',beam:'',target:'',dest:'越南 胡志明市'},miss:[],supp:{}}
-];
+/* ================= 客户数据（由真实后端加载，无模拟客户） ================= */
+const CUST=[];
 const PF=[['name','公司名称'],['site','网站'],['country','国家 / 城市'],['lang','语言'],['biz','主营业务'],['type','客户类型'],['contact','联系人'],['email','邮箱'],['phone','电话'],['need','潜在需求'],['fit','匹配理由']];
 const CERT={f:['f','已查到'],i:['i','推测'],u:['u','未知'],m:['m','人工确认']};
 const CH={email:'邮件',wa:'WhatsApp',web:'官网询盘'};

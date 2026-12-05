@@ -46,46 +46,46 @@ function tail(pos,first){return [
   out:c=>`模拟订单 ${c.D.oid} · ${c.D.p.customer} → 报价 ${c.D.qid} v${c.D.ver} → 订单 ${c.D.oid}（未写入任何真实系统）`})
 ];}
 
-const SRC=[{k:'web',name:'网络搜索',task:'',y:[5,3,4],f0:12},{k:'off',name:'线下收集',task:'整理展会收集的客户资料',y:[2,1],f0:6},{k:'imp',name:'名单导入',task:'解析手动导入的客户名单',y:[8,0],f0:8},{k:'site',name:'官网询盘',task:'识别官网新询盘',y:[1,2],f0:3},{k:'wa',name:'邮件 / WhatsApp',task:'识别邮件与 WhatsApp 中的新线索',y:[1,1],f0:2}];
+const SRC=[{k:'web',name:'网络搜索',task:'',y:[5,3,4],f0:0},{k:'off',name:'线下收集',task:'整理展会收集的客户资料',y:[2,1],f0:0},{k:'imp',name:'名单导入',task:'解析手动导入的客户名单',y:[8,0],f0:0},{k:'site',name:'官网询盘',task:'识别官网新询盘',y:[1,2],f0:0},{k:'wa',name:'邮件 / WhatsApp',task:'识别邮件与 WhatsApp 中的新线索',y:[1,1],f0:0}];
 const DEFS={
 lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  N('src','搜','客户搜寻',0,30,{agg:true,type:'mix',dur:7,
-  task:c=>{const n=c.n;return n.status==='running'?srcTask(c.sc,n.tasks[n.idx]):'所有来源已停用';},
-  inp:c=>`已启用来源 ${c.n.tasks.filter(t=>t.on).length} / ${c.n.tasks.length} · 目标市场：${pv(c.sc,'src','market')}`,proc:'轮流处理各个线索来源；第三方获客平台尚未确定，入口做成可配置',
-  out:c=>`累计线索 ${c.n.tasks.reduce((s,t)=>s+t.found,0)} 条（示例）`,
-  extra:c=>'<span class="sec">线索来源（可开关）</span><div class="opt">'+c.n.tasks.map((t,i)=>`<button class="${t.on?'on':''}" data-act="srcToggle" data-v="${t.k}">${t.on?'✓':'○'} ${esc(t.name)}${c.n.status==='running'&&i===c.n.idx?' · 处理中':''}<small>${esc(srcTask(c.sc,t))} · 累计 ${t.found} 条</small></button>`).join('')+'</div>',
-  acts:()=>[B('手动录入线索','work','lead',1),B('添加来源（规划中）','rsv','添加线索来源')],
-  params:[{k:'market',label:'目标市场',v:'越南'},{k:'platform',label:'搜索平台',v:'待定（可配置）'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
+  task:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok)return `已核验 ${B.leads.length} 家真实客户 · 官网产品 ${B.catalog.length} 款`;return '等待连接真实后端';},
+  inp:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`每日自动搜客计划 ${B.campaigns.filter(x=>x.enabled).length} 条启用（东南亚）`:'登录后同步真实搜客计划';},proc:'Gemini Google Search 联网搜客 + 官网实时抓取核验',
+  out:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`累计真实客户 ${B.leads.length} 家`:'尚未加载';},
+  extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
+  acts:()=>[B('打开找客户面板','realOpen',null,1),B('同步官网产品库','discSyncCatalog')],
+  params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
  N('enr','析','资料补全与分析',255,30,{deps:['src'],dur:8,ai:'enr',
-  task:c=>`补全并分析 ${c.D.c.name} 的资料`,inp:c=>`线索来源：${c.D.c.src}；公开网页与来往消息（均为示例）`,proc:'AI 汇总公司信息，并把每一项标为「已查到 / 推测 / 未知」',
-  out:c=>{const k=certCount(c.D);return `客户画像：${c.D.c.type} · 已查到 ${k.f+k.m} 项 / 推测 ${k.i} 项 / 未知 ${k.u} 项`;},
-  extra:c=>c.n.status==='done'?`<span class="sec">待核实</span><div class="note" style="margin-top:0">${esc(c.D.c.unk.join('、'))}</div>`:'',
-  acts:c=>c.n.status==='done'?[B('查看客户档案','work','crm')]:[]}),
+  task:c=>c.f&&c.f.realLead?`已抓取并分析 ${c.f.realLead.name}`:`分析客户资料`,inp:c=>c.f&&c.f.realLead?`官网：${c.f.realLead.domain||'未知'} · 来源：${c.f.realLead.source}`:'公开网页与来往消息',proc:'官网实抓联系信息 + Gemini 分析评级（A/B/C）',
+  out:c=>{const rl=c.f&&c.f.realLead;if(rl){const g=(rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||'B';return `评级 ${g} · 邮箱：${rl.email||'未查到'} · 电话：${rl.phone||'未知'}`;}return '待分析';},
+  extra:c=>c.f&&c.f.realLead&&c.f.realLead.ai_note?`<span class="sec">AI 分析摘要</span><div class="note" style="margin-top:0">${esc(c.f.realLead.ai_note)}</div>`:'',
+  acts:c=>c.f&&c.f.realLead?[B('打开找客户面板','realOpen',null,1)]:[]}),
  N('crm','确','负责人确认入库',510,30,{deps:['enr'],dur:2,type:'human',
-  task:c=>`去重比对并整理 ${c.D.c.name} 的档案`,inp:'AI 补全的客户档案',proc:'先按域名 / 邮箱 / 电话去重，再由负责人确认',
-  fin(c){setSt(c,'review','待确认');L(c,'rev','档案已整理，等待负责人确认；确认前不会写入 CRM');},
-  revT:'等待负责人确认档案',why:'AI 补充的资料必须由负责人确认，才进入 CRM 潜在客户名单',
-  out:c=>'已写入 CRM 潜在客户名单（模拟）',
-  extra:c=>`<span class="sec">去重结果</span><div class="note" style="margin-top:0">${esc(c.D.c.dup||'按域名、邮箱、电话比对：未发现重复记录')}</div>`,
-  acts:c=>c.n.status==='review'?[B('审阅并修改档案','work','crm',1),B('确认入库','crmOk')]:c.n.status==='stop'?[B('恢复跟进','crmUndrop')]:c.n.status==='done'?[B('查看客户档案','work','crm')]:[]}),
+  task:c=>c.f&&c.f.realLead?`确认 ${c.f.realLead.name} 入库`:'等待真实线索',inp:'官网核验资料 + AI 评级',proc:'按域名 / 邮箱 / 电话自动去重，由负责人确认入库 CRM',
+  fin(c){setSt(c,'review','待确认');},
+  revT:'等待负责人确认入库',why:'确认入库后可立即起草个性化开发信',
+  out:c=>c.f&&c.f.realLead&&c.f.realLead.in_crm?'已写入真实 CRM 客户库':'尚未入库',
+  extra:c=>{const rl=c.f&&c.f.realLead;if(!rl)return '';return `<span class="sec">真实核验信息</span><div class="note" style="margin-top:0">官网：${esc(rl.domain||'未知')}<br>邮箱：${esc(rl.email||'未查到')}<br>电话：${esc(rl.phone||'未知')}</div>`;},
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+    if(rl.status==='pending_confirm')return [B('一键入库 + AI 写信','discOnboardDraft',rl.id,1),B('仅入库','realLeadOk',rl.id),B('不跟进','discDrop',rl.id)];
+    if(rl.in_crm)return [B(rl.touch_count>0?'预览开发信':'AI 写开发信',rl.touch_count>0?'discPreview':'discDraft',rl.id,1)];
+    return [B('打开找客户面板','realOpen')];}}),
  N('out','信','营销触达',765,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
-  enter(c){c.n.phase='draft';c.D.letter=draftLetter(c.D);c.D.letterAI=false;mkTouches(c.D);runNode(c);},
-  task:c=>c.n.phase==='send'?`发送开发信（模拟）给 ${c.D.c.name}`:`起草个性化开发信与跟进计划：${c.D.c.name}`,
-  inp:'已确认的客户档案 + 产品资料',proc:'AI 起草开发信；发送时间按客户所在时区的工作时间排程',fxAt:.5,
-  fx(c){if(c.n.phase==='send')effect(c,`send:out:${c.f.id}:1`,'发送开发信 #1',()=>{c.D.touches[0].st='已发送';L(c,'info','开发信已模拟发送（未发出任何真实邮件）');});},
-  fin(c){if(c.n.phase==='draft'){setSt(c,'review','待审批');L(c,'rev','开发信与跟进计划已起草，等待审批；批准前不会排程或发送');}
-    else{setSt(c,'wait','等待回复');c.n.timer=FOLLOW;L(c,'info','等待客户回复；后续跟进按计划排程');}},
-  tick(c,dt){const n=c.n,D=c.D;n.timer-=dt;if(n.timer>0)return;
-    if(n.label==='已排程'){n.phase='send';runNode(c,'到达排程时间');return;}
-    const t=D.touches.find(x=>x.st==='已排程');
-    if(t){effect(c,`send:out:${c.f.id}:${t.k}`,`发送跟进 #${t.k}`,()=>{t.st='已发送';L(c,'info',`第 ${t.k} 次触达「${t.name}」已模拟发送`);});n.timer=FOLLOW;}
-    else if(!D.maxed){D.maxed=true;L(c,'info','已达到最多触达次数：停止自动跟进，继续等待回复');n.timer=1e9;}},
-  revT:'开发信待审批',waitT:c=>c.n.label==='已排程'?`已排程：客户当地 ${fmtAt(c.D.touches[0].at,c.D.c.tz)}`:'开发信已发送，等待客户回复',
-  why:c=>c.n.status==='review'?'开发信与营销计划需要审批后才会排程':c.n.status==='stop'?'客户拒收，已停止全部自动联系':c.n.label==='已排程'?'等待到达客户当地的工作时间（演示中已压缩等待时间）':'等待客户回复；回复、拒收、成交或人工接管都会取消未发送的跟进',
-  out:c=>'客户已回复；未发送的跟进已取消',
-  extra:c=>c.D.touches.length?touchHTML(c.D):'',
-  acts:c=>{const n=c.n,sent=c.D.touches[0]&&c.D.touches[0].st==='已发送';
-    return n.status==='review'?[B('审阅开发信与计划','work','out',1)]:n.status==='wait'&&sent?[B('模拟客户回复','custReply',null,1),B('模拟客户拒收','optOut'),B('查看开发信','work','out')]:n.status==='stop'?[B('恢复为等待回复','optIn')]:c.D.letter?[B('查看开发信与计划','work','out')]:[];}}),
+  enter(c){c.n.phase='draft';c.D.letter='';c.D.letterAI=false;runNode(c);},
+  task:c=>c.f&&c.f.realLead?`为 ${c.f.realLead.name} 匹配 artdonlighting.com 产品写信`:'等待确认入库',
+  inp:'已确认客户档案 + artdonlighting.com 真实产品库（78 款）',proc:'由 OpenAI gpt-4o-mini 匹配官网产品起草英文开发信；批准前不发送',fxAt:.5,
+  fx(c){},
+  fin(c){setSt(c,'review','待审批');},
+  tick(c,dt){},
+  revT:'开发信待审批（可预览）',waitT:'已批准排程，等待发送',
+  why:'开发信必须经过你预览并批准排程后才会发送',
+  out:c=>{const rl=c.f&&c.f.realLead;if(rl&&rl.touch_count>0)return `已生成 ${rl.touch_count} 次触达计划（状态：${rl.draft_status}）`;return '尚未起草开发信';},
+  extra:c=>{const rl=c.f&&c.f.realLead;return rl&&rl.touch_count>0?`<div class="note">点击下方「预览开发信」即可直接在网页中查看完整主题、正文与匹配的官网产品链接。</div>`:'';},
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+    if(rl.status==='pending_confirm')return [B('一键入库 + AI 写信','discOnboardDraft',rl.id,1)];
+    if(rl.touch_count>0)return [B('预览开发信','discPreview',rl.id,1),B('重新 AI 生成','discDraft',rl.id),B('批准排程','discApproveOut',rl.id)];
+    return [B('AI 写开发信','discDraft',rl.id,1)];}}),
  N('rep','复','回复与需求解析',1020,30,{deps:['out'],dur:8,ai:c=>c.n.phase==='read'?'reply':'',durOf:c=>c.n.phase==='supp'?3:+c.lay.dur,
   enter(c){c.n.phase='read';c.D.aiX=null;runNode(c);},
   task:c=>c.n.phase==='supp'?'合并客户补充的信息':`读取${CH[c.D.c.msg.ch]}回复并提取需求`,
@@ -108,23 +108,8 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  R('r5','报价系统',798,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
  R('r6','易飞 ERP · 订单',33,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
  ],init(sc){
-  sc.agg.src={status:'running',label:'',progress:.35,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:t.f0}))};
-  L(C(sc,null,'src'),'run','开始：'+srcTask(sc,sc.agg.src.tasks[0]),28);
-  for(const c of CUST)mkFlow(sc,c.id,c.name,flowData(c));
-  const fl=id=>sc.flows.find(f=>f.id===id),g=(f,id)=>C(sc,f,id);
-  const pre=(f,ids)=>{let t=2;for(const id of ids){const c=g(f,id);c.n.status='done';c.n.progress=1;L(c,'done','完成：'+T(c.d.out,c),t);t+=3;}};
-  const sentOut=(f,replied)=>{const D=f.data;D.inCRM=true;S.ledger['crm:'+f.id]=0;D.letter=draftLetter(D);mkTouches(D);D.touches.forEach((t,i)=>t.st=i?(replied?'已取消（客户已回复）':'已排程'):'已发送');S.ledger[`send:out:${f.id}:1`]=0;
-    if(replied){const m=D.c.msg;D.thread.push({ch:m.ch,dir:'in',text:m.text,att:m.att},...D.c.post.map(x=>({...x})));S.ledger['evt:msg:'+m.id]=0;}};
-  /* Viet Lumen：档案待负责人确认 */
-  let f=fl('vl');pre(f,['enr']);let c=g(f,'crm');c.n.status='review';c.n.label='待确认';c.n.progress=1;L(c,'rev','档案已整理，等待负责人确认；确认前不会写入 CRM',9);
-  /* Aurora：客户已回复，追问草稿待审批 */
-  f=fl('au');sentOut(f,true);pre(f,['enr','crm','out']);f.nodes.out.label='已回复';S.lastIn={sc:'lead',f:'au',id:'out',key:'evt:msg:'+f.data.c.msg.id,desc:'客户回复消息'};
-  c=g(f,'rep');f.data.reply=draftReply(f.data);f.data.round=1;c.n.phase='read';c.n.status='review';c.n.label='待审批';c.n.progress=1;L(c,'rev','需求已提取，客户未提供：色温、光束角；追问草稿待审批',22);
-  /* Nordlys：开发信已发送，等待回复 */
-  f=fl('nd');sentOut(f,false);pre(f,['enr','crm']);c=g(f,'out');c.n.phase='send';c.n.status='wait';c.n.label='等待回复';c.n.progress=1;c.n.timer=18;L(c,'info','开发信已模拟发送，等待客户回复',16);
-  /* Saigon Decor：配置校验与成本查询并行处理中 */
-  f=fl('sg');sentOut(f,true);pre(f,['enr','crm','out','rep','match']);f.nodes.out.label='已回复';f.data.round=1;
-  c=g(f,'cfg');c.n.status='running';c.n.progress=.5;L(c,'run','开始：'+T(c.d.task,c),27);c=g(f,'cost');c.n.status='running';c.n.progress=.25;L(c,'run','开始：'+T(c.d.task,c),27);
+  sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
+  mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   sc.fi=0;
  }},
 quote:{title:'一句话报价',flowLabel:'当前任务',nodes:[
@@ -162,9 +147,7 @@ doc:{title:'技术资料生成',flowLabel:'当前型号',nodes:[
  R('r10','公司官网',1050,366,['lib'],'审批通过后，资料同步到官网的资料下载区（模拟）。不为每个资源单独做管理后台。'),
  R('r11','销售网站',1050,420,['lib'],'销售网站的产品页从资料库取用 Data Sheet（模拟）。')
  ],init(sc){
-  const f=mkFlow(sc,'tl20','TL-20 导轨射灯（示例型号）',{machine:0,ver:1}),g=id=>C(sc,f,id);
-  for(const [id,t] of [['up',3],['mdl',10]]){const c=g(id);c.n.status='done';c.n.progress=1;L(c,'done','完成：'+T(c.d.out,c),t);}
-  let c=g('mat');c.n.status='running';c.n.progress=.55;L(c,'run','开始：'+T(c.d.task,c),24);c=g('cad');c.n.status='running';c.n.progress=.4;L(c,'run','开始：'+T(c.d.task,c),24);
+  mkFlow(sc,'tl20','等待上传真实 STEP 模型',{machine:0,ver:1});
  }}
 };
 const flowData=c=>({c,prof:mkProf(c),p:{customer:c.name,...c.req},ext:{...c.ext},miss:[...c.miss],thread:c.pre.map(m=>({...m})),margin:.28,manual:{},ver:1,auto:true,plan:{lang:c.mlang,time:'09:30',gap:3,max:3},touches:[],letter:''});

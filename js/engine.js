@@ -64,9 +64,7 @@ function stepAgg(sc,dt){
   n.progress+=dt/durOf(c);
   if(n.progress<1)return;
   const t=n.tasks[n.idx];t.runs++;const add=t.y[(t.runs-1)%t.y.length];t.found+=add;
-  L(c,'done',`完成：${srcTask(sc,t)} · 新增线索 ${add} 条（示例）`);
-  if(t.k==='wa'&&t.runs===1)L(c,'info','去重：WhatsApp 新消息来自 +49 40 5550 0117，按电话号码关联到已有客户 Aurora Lighting，未新建客户');
-  if(t.k==='site'&&t.runs===1)L(c,'info','去重：官网询盘邮箱域名 vietlumen.example 已存在，合并到 Viet Lumen Co.，未新建客户');
+  L(c,'done',`完成：${srcTask(sc,t)} · 新增线索 ${add} 条`);
   let i=n.idx;do{i=(i+1)%n.tasks.length;}while(!n.tasks[i].on);n.idx=i;n.progress=0;
   L(c,'run','开始：'+srcTask(sc,n.tasks[i]));
 }

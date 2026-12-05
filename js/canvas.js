@@ -99,9 +99,9 @@ function todo(){const r=[];for(const k in S.scenes){const sc=S.scenes[k];for(con
 function renderTop(sc,f){
   document.querySelectorAll('#scenes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.scene));
   document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode));
-  setText($('#bPlay'),!S.started?'开始演示':S.running?'暂停':'继续');
-  setText($('#bSpeed'),S.speed+'×');
-  setHTML($('#clk'),`${!S.started?'未开始':S.running?'运行中':'已暂停'} · <b>${mmss(S.clock)}</b>`);
+  if($('#bPlay'))setText($('#bPlay'),!S.started?'开始演示':S.running?'暂停':'继续');
+  if($('#bSpeed'))setText($('#bSpeed'),S.speed+'×');
+  if($('#clk'))setHTML($('#clk'),`${!S.started?'未开始':S.running?'运行中':'已暂停'} · <b>${mmss(S.clock)}</b>`);
   $('#editTip').hidden=S.mode!=='edit';
   $('#tLog').classList.toggle('on',S.logOpen);
   setText($('#cbLabel'),sc.def.flowLabel);
