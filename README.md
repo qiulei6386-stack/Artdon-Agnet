@@ -10,6 +10,7 @@ Không có đăng nhập, cơ sở dữ liệu, API key hay backend. Không gử
 | `index.html` | Toàn bộ bản mẫu trong một tệp, không phụ thuộc CDN. |
 | `index-v1-backup.html` | Bản mẫu cũ trước lần viết lại này, giữ để đối chiếu. |
 | `index-v2-backup.html` | Bản trước khi thêm phần cài đặt mô hình. |
+| `index-v3-backup.html` | Bản trước khi thêm song ngữ và giao diện Sáng. |
 | `README.md` | Tài liệu này. |
 
 ## Cách mở
@@ -73,6 +74,23 @@ Nhánh kết xuất và nhánh CAD chạy song song; Data Sheet chỉ được t
 
 Chức năng dự kiến, đã ghi nhãn `规划中` trên giao diện: thêm nút, sửa đường nối, thêm nguồn khách hàng, kết nối hệ thống thật.
 
+## Ngôn ngữ giao diện và giao diện Sáng / Tối
+
+Hai nút ở bên phải thanh trên cùng, cạnh `运行查看 / 流程编辑`:
+
+- **`EN` / `中文`:** chuyển giao diện giữa tiếng Trung và tiếng Anh.
+- **`☀ 浅色` / `☾ 深色`:** chuyển giữa giao diện Sáng (trắng) và Tối (đen).
+
+Lựa chọn được lưu trong trình duyệt, lần sau mở lại vẫn giữ nguyên. Mặc định là tiếng Trung, giao diện Tối.
+
+Cách tiếng Anh hoạt động: giao diện vẫn được viết bằng tiếng Trung; khi bật tiếng Anh, một từ điển Trung–Anh (khoảng 1.500 mục) dịch phần hiển thị, gồm chữ, chú thích khi rê chuột và chữ gợi ý trong ô nhập. Chuyển lại tiếng Trung thì trả về nguyên văn. Dữ liệu nghiệp vụ và logic không đổi, nên giá trị trong ô chọn, giá, trạng thái giữ nguyên khi đổi ngôn ngữ.
+
+Giới hạn:
+
+- **Văn phong:** bản tiếng Anh dịch theo cụm từ, đọc hiểu được nhưng có chỗ chưa tự nhiên như người viết, nhất là câu dài ghép từ nhiều phần.
+- **Không dịch:** nội dung khách hàng tự gõ hoặc tự sửa, thư và câu trả lời gửi khách hàng (vốn đã là tiếng Anh hoặc tiếng của khách), và kết quả do mô hình thật trả về.
+- **Lời nhắc gửi mô hình:** vẫn bằng tiếng Trung; riêng phần phân tích hồ sơ khách hàng sẽ yêu cầu mô hình trả lời bằng tiếng Anh khi giao diện đang ở tiếng Anh.
+
 ## Cài đặt mô hình và giao diện API (`模型与接口设置`)
 
 Mở bằng biểu tượng bánh răng trên thanh công cụ bên trái. Đây là phần cài đặt thật, không phải mô phỏng.
@@ -130,6 +148,15 @@ Chạy trong trình duyệt ở khung 1440×860, không có lỗi console.
   - "bản nháp chờ tra giá thành": lần đầu đo khi cả hai nhánh đã xong; lần chạy lại xác nhận kiểm tra cấu hình xong, tra giá thành còn dừng thì chưa có bản nháp.
   - "từ chối nhận liên hệ": lần đầu chạy khi cả ba lần liên hệ đã gửi hết; lần chạy lại xác nhận hai lần liên hệ chưa gửi bị hủy và không có gì được gửi thêm.
 - Các điểm trong danh sách nghiệm thu đều có phép kiểm đạt: xác nhận trước khi vào CRM, duyệt trước khi gửi, hai nhánh xong mới có bản nháp, trả lại và gửi lại, xác nhận của khách hàng trước khi tạo đơn, giá đổi theo tham số, hủy liên hệ khi có phản hồi, lỗi API và thử lại không tạo đơn trùng, sự kiện trùng bị bỏ qua, tài liệu chỉ vào thư viện sau khi duyệt, trạng thái giữ nguyên khi đổi kịch bản.
+
+Song ngữ và giao diện Sáng (bổ sung sau):
+
+- Quét toàn bộ giao diện tiếng Anh qua cả ba kịch bản, mọi bảng chi tiết nút, mọi cửa sổ và các thẻ cài đặt: không còn chữ Trung nào ngoài các phần cố ý không dịch.
+- Giá trị ô chọn giữ nguyên khi giao diện là tiếng Anh (ví dụ chọn `Recessed downlight` vẫn lưu đúng sản phẩm, báo giá tính lại đúng).
+- Hồ sơ khách hàng sửa ở giao diện tiếng Anh: trường không sửa không bị đánh dấu là "người phụ trách đã sửa".
+- Chuyển tiếng Anh → tiếng Trung → tiếng Anh, Tối → Sáng → Tối: đúng, lựa chọn được lưu sau khi tải lại trang.
+- Đã chụp màn hình giao diện Tối và Sáng ở cả hai ngôn ngữ.
+- Chưa kiểm tra: một người đọc tiếng Anh bản ngữ đánh giá văn phong; độ tương phản màu theo chuẩn WCAG.
 
 Phần cài đặt mô hình (bổ sung sau):
 
