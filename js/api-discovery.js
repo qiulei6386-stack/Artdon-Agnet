@@ -19,7 +19,7 @@ function startPolling(){
   pollId=setInterval(async ()=>{
     if(!B.tok||S.modal!=='real'){clearInterval(pollId);pollId=null;return;}
     await refreshData();renderReal();
-    if(!B.runs.some(r=>r.status==='running')){clearInterval(pollId);pollId=null;}
+    if(!B.runs.some(r=>r.status==='running')&&!B.leads.some(l=>l.research_status==='running')){clearInterval(pollId);pollId=null;}
   },3000);
 }
 
@@ -89,36 +89,47 @@ VIEWS.discover=function(){
   const campRows=B.campaigns.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.country)} ${esc(c.city)}</td><td>${esc(c.keywords)}</td><td>每日 ${(c.schedule_hour_utc+8)%24}:00 BJT</td><td>${tag(c.enabled?'f':'u',c.enabled?'每日自动':'已暂停')}</td><td>${btn(c.enabled?'暂停':'启用','discCampToggle',`${c.id}:${c.enabled?0:1}`)} ${btn('立即运行','discCampRun',c.id,1)}</td></tr>`).join('');
 
   const pendCnt=B.leads.filter(l=>l.status==='pending_confirm').length;
+  const needResCnt=B.leads.filter(l=>l.status!=='dropped'&&(l.research_status==='pending'||l.research_status==='failed'||!l.research_status)).length;
   const draftLeads=B.leads.filter(l=>l.touch_count>0);
   const leadRows=B.leads.slice(0,15).map(l=>{
-    const p=l.profile_json||{};
-    const grade=(p.fit_grade&&p.fit_grade.v)||'';
+    const p=l.profile_json||{},rj=l.research_json||{};
+    const grade=rj.fit_grade||(p.fit_grade&&p.fit_grade.v)||'';
     const gTag=grade?tag(grade==='A'?'f':grade==='B'?'i':'u',grade+'级'):'';
     const site=l.domain?`<a href="https://${esc(l.domain)}" target="_blank" rel="noopener">${esc(l.domain)}</a>`:'<span class="mut">未知</span>';
     const mail=l.email?esc(l.email):tag('u','未查到');
     const ph=l.phone?esc(l.phone):tag('u','未知');
+    const rst=l.research_status||'pending';
+    const pCnt=(rj.website_products||[]).length,cCnt=(rj.project_cases||[]).length;
+    const resCell=rst==='done'
+      ?`${tag('f',`已背调 ${pCnt}产/${cCnt}案`)}<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${btn('审阅背调','discViewResearch',l.id,1)} ${btn('PDF','discOpenPdf',l.id)}</div>`
+      :rst==='running'?tag('m','深度背调中…')
+      :rst==='failed'?`${tag('x','失败')} ${btn('重试背调','discResearch',l.id)}`:`${tag('u','待背调')} ${btn('开始背调','discResearch',l.id,1)}`;
     let ops='';
-    if(l.status==='pending_confirm')ops=btn('一键入库 + AI 写信','discOnboardDraft',l.id,1)+' '+btn('仅入库','realLeadOk',l.id)+' '+btn('不跟进','discDrop',l.id);
-    else if(l.touch_count>0)ops=btn('预览开发信','discPreview',l.id,1)+' '+btn('重写','discDraft',l.id);
+    if(l.status==='pending_confirm'){
+      ops=rst==='done'
+        ?`${btn('入库+AI写信','discOnboardDraft',l.id,1)} ${btn('仅入库','realLeadOk',l.id)} ${btn('不跟进','discDrop',l.id)}`
+        :`${btn('执行深度背调','discResearch',l.id,1)} ${btn('不跟进','discDrop',l.id)}`;
+    }else if(l.touch_count>0)ops=btn('预览开发信','discPreview',l.id,1)+' '+btn('重写','discDraft',l.id);
     else if(l.in_crm)ops=btn('AI 写开发信','discDraft',l.id,1);
-    return `<tr><td>${gTag} <b>${esc(l.name)}</b><div class="note" style="margin:0">${esc((p.fit&&p.fit.v)||l.ai_note||'')}</div></td><td>${site}</td><td>${mail}<br><small class="mut">${ph}</small></td><td>${esc(l.draft_status||l.status)}</td><td>${ops}</td></tr>`;
+    return `<tr><td>${gTag} <b>${esc(l.name)}</b><div class="note" style="margin:0">${esc(rj.executive_summary||(p.fit&&p.fit.v)||l.ai_note||'')}</div></td><td>${site}</td><td>${mail}<br><small class="mut">${ph}</small></td><td>${resCell}</td><td>${esc(l.draft_status||l.status)}</td><td>${ops}</td></tr>`;
   }).join('');
 
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <span>官网产品库（artdonlighting.com）：<b>${B.catalog.length}</b> 款</span>
       ${btn('同步官网产品库','discSyncCatalog',null,!B.catalog.length)}
-      ${pendCnt?btn(`全部一键入库 (${pendCnt})`,'discBulkOk',null,1):''}
-      ${draftLeads.length?btn(`预览已起草邮件 (${draftLeads.length})`,'discPreview',draftLeads[0].id,1):''}
+      ${needResCnt?btn(`一键背调待查客户 (${needResCnt})`,'discResearchAll',null,1):''}
+      ${pendCnt?btn(`全部一键入库 (${pendCnt})`,'discBulkOk'):''}
+      ${draftLeads.length?btn(`预览已起草邮件 (${draftLeads.length})`,'discPreview',draftLeads[0].id):''}
     </div>
-    <h5>立即联网找客户（Gemini Google Search + 官网实时抓取核验）</h5>
+    <h5>立即联网找客户（Gemini Google Search + 官网核验 → 第2步自动生成背调 PDF）</h5>
     <div class="grid3" style="margin-bottom:6px">
       <select id="ds-preset">${presetOpts}</select>
       <input id="ds-kw" value="commercial lighting distributor track spotlight" placeholder="英文关键词">
       <div style="display:flex;gap:6px"><input id="ds-num" type="number" min="1" max="10" value="5" style="max-width:70px">${btn('立即联网找客户','discRun',null,1)}</div>
     </div>
-    ${runBanner}${renderDraftBox()}
-    <h5>发现的真实客户（一键入库 + AI 按官网产品起草开发信）</h5>
-    <table class="t"><tr><th>客户与评级</th><th>核验官网</th><th>已抓到邮箱 / 电话</th><th>状态</th><th>操作</th></tr>${leadRows||'<tr><td colspan="5" class="mut">暂无线索，点击上方「立即联网找客户」开始挖掘</td></tr>'}</table>
+    ${runBanner}${SAPI.renderResearchBox?SAPI.renderResearchBox():''}${renderDraftBox()}
+    <h5>第 2 步背调与入库队列（先查看背调 PDF 确认无误，再入库 CRM）</h5>
+    <table class="t"><tr><th>客户与背调摘要</th><th>核验官网</th><th>邮箱 / 电话</th><th>第2步 · 背调与PDF</th><th>状态</th><th>第3/4步操作</th></tr>${leadRows||'<tr><td colspan="6" class="mut">暂无线索，点击上方「立即联网找客户」开始挖掘</td></tr>'}</table>
     <h5>每日自动搜客计划（东南亚默认已启用）</h5>
     <table class="t"><tr><th>计划</th><th>市场</th><th>关键词</th><th>执行时间</th><th>状态</th><th>操作</th></tr>${campRows}</table>
     <h5>CSV / 表格批量导入（格式：公司名称,国家,官网,邮箱,电话,联系人）</h5>

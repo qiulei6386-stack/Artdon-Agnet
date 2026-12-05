@@ -7,6 +7,7 @@ import httpx
 from .crawler import crawl_company_site, is_blocked_directory, normalize_domain
 from .db import pool
 from .events import emit_event
+from .lead_research import run_deep_research
 from .llm_service import run_task
 
 
@@ -144,6 +145,7 @@ async def score_lead_with_llm(candidate: dict[str, str], crawled: dict[str, Any]
 
 async def execute_discovery_run(run_id: int, country: str, city: str, tz_offset: int, keywords: str, max_results: int, campaign_id: int | None = None) -> None:
     details: list[dict[str, Any]] = []
+    created_ids: list[int] = []
     verified = created = skipped = found_raw = 0
     try:
         await emit_event("lead", "discovery", run_id, "run", f"开始联网搜客：{country} {city}（{keywords}）")
@@ -213,6 +215,7 @@ async def execute_discovery_run(run_id: int, country: str, city: str, tz_offset:
                     new_id = cur.fetchone()["id"]
                 conn.commit()
             created += 1
+            created_ids.append(int(new_id))
             details.append({"name": cand["name"], "domain": dom, "grade": prof["fit_grade"]["v"], "email": email0, "status": "created", "lead_id": new_id})
 
         with pool.connection() as conn:
@@ -227,7 +230,12 @@ async def execute_discovery_run(run_id: int, country: str, city: str, tz_offset:
                 if campaign_id:
                     cur.execute("UPDATE lead_search_campaigns SET last_run_at = NOW() WHERE id = %s", (campaign_id,))
             conn.commit()
-        await emit_event("lead", "discovery", run_id, "done", f"搜客完成：核验官网 {verified} 家，新增待确认客户 {created} 家（去重跳过 {skipped}）")
+        await emit_event("lead", "discovery", run_id, "done", f"搜客完成：核验官网 {verified} 家，新增待确认客户 {created} 家（去重跳过 {skipped}），正在自动生成背调 PDF…")
+        for lid in created_ids:
+            try:
+                await run_deep_research(lid)
+            except Exception:
+                pass
     except Exception as exc:
         with pool.connection() as conn:
             with conn.cursor() as cur:

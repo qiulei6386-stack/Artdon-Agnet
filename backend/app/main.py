@@ -10,6 +10,7 @@ from .routes_discovery import router as discovery_router
 from .routes_docs import router as docs_router
 from .routes_erp_sync import router as erp_router
 from .routes_quotes import router as quotes_router
+from .routes_research import router as research_router
 from .scheduler import scheduler_loop, stop_scheduler
 
 
@@ -32,6 +33,7 @@ app.include_router(erp_router)
 app.include_router(quotes_router)
 app.include_router(crm_router)
 app.include_router(discovery_router)
+app.include_router(research_router)
 app.include_router(docs_router)
 
 

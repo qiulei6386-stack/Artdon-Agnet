@@ -76,6 +76,10 @@ CREATE TABLE IF NOT EXISTS crm_leads (
     manual_takeover BOOLEAN NOT NULL DEFAULT FALSE,
     profile_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     ai_note TEXT NOT NULL DEFAULT '',
+    research_status TEXT NOT NULL DEFAULT 'pending',
+    research_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    dossier_pdf_path TEXT NOT NULL DEFAULT '',
+    researched_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

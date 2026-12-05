@@ -56,20 +56,31 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
   acts:()=>[B('打开找客户面板','realOpen',null,1),B('同步官网产品库','discSyncCatalog')],
   params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
- N('enr','析','资料补全与分析',255,30,{deps:['src'],dur:8,ai:'enr',
-  task:c=>c.f&&c.f.realLead?`已抓取并分析 ${c.f.realLead.name}`:`分析客户资料`,inp:c=>c.f&&c.f.realLead?`官网：${c.f.realLead.domain||'未知'} · 来源：${c.f.realLead.source}`:'公开网页与来往消息',proc:'官网实抓联系信息 + Gemini 分析评级（A/B/C）',
-  out:c=>{const rl=c.f&&c.f.realLead;if(rl){const g=(rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||'B';return `评级 ${g} · 邮箱：${rl.email||'未查到'} · 电话：${rl.phone||'未知'}`;}return '待分析';},
-  extra:c=>c.f&&c.f.realLead&&c.f.realLead.ai_note?`<span class="sec">AI 分析摘要</span><div class="note" style="margin-top:0">${esc(c.f.realLead.ai_note)}</div>`:'',
-  acts:c=>c.f&&c.f.realLead?[B('打开找客户面板','realOpen',null,1)]:[]}),
- N('crm','确','负责人确认入库',510,30,{deps:['enr'],dur:2,type:'human',
-  task:c=>c.f&&c.f.realLead?`确认 ${c.f.realLead.name} 入库`:'等待真实线索',inp:'官网核验资料 + AI 评级',proc:'按域名 / 邮箱 / 电话自动去重，由负责人确认入库 CRM',
-  fin(c){setSt(c,'review','待确认');},
-  revT:'等待负责人确认入库',why:'确认入库后可立即起草个性化开发信',
-  out:c=>c.f&&c.f.realLead&&c.f.realLead.in_crm?'已写入真实 CRM 客户库':'尚未入库',
-  extra:c=>{const rl=c.f&&c.f.realLead;if(!rl)return '';return `<span class="sec">真实核验信息</span><div class="note" style="margin-top:0">官网：${esc(rl.domain||'未知')}<br>邮箱：${esc(rl.email||'未查到')}<br>电话：${esc(rl.phone||'未知')}</div>`;},
+ N('enr','析','深度背调与PDF',255,30,{deps:['src'],dur:8,ai:'enr',
+  task:c=>c.f&&c.f.realLead?`对 ${c.f.realLead.name} 做深度背调并生成 PDF`:`分析客户资料`,
+  inp:c=>c.f&&c.f.realLead?`官网：${c.f.realLead.domain||'未知'} · 来源：${c.f.realLead.source}`:'公开网页与全网检索',
+  proc:'多页面抓取官网产品/案例/联系方式 + Gemini 全网搜索 + 生成 A4 中文背调 PDF',
+  out:c=>{const rl=c.f&&c.f.realLead;if(!rl)return '待分析';const rj=rl.research_json||{};const p=(rj.website_products||[]).length,cs=(rj.project_cases||[]).length;
+    if(rl.research_status==='done')return `已完成背调（官网产品 ${p} 项 · 案例 ${cs} 项 · PDF 已生成）`;
+    if(rl.research_status==='running')return '正在深度抓取官网与全网搜索…';return '待执行深度背调（点击下方开始）';},
+  extra:c=>c.f&&c.f.realLead&&c.f.realLead.ai_note?`<span class="sec">背调核心结论</span><div class="note" style="margin-top:0;white-space:pre-line">${esc(c.f.realLead.ai_note)}</div>`:'',
   acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
-    if(rl.status==='pending_confirm')return [B('一键入库 + AI 写信','discOnboardDraft',rl.id,1),B('仅入库','realLeadOk',rl.id),B('不跟进','discDrop',rl.id)];
-    if(rl.in_crm)return [B(rl.touch_count>0?'预览开发信':'AI 写开发信',rl.touch_count>0?'discPreview':'discDraft',rl.id,1)];
+    if(rl.research_status==='done')return [B('查看背调报告','discViewResearch',rl.id,1),B('打开 A4 PDF','discOpenPdf',rl.id),B('重新背调','discResearch',rl.id)];
+    return [B('立即深度背调','discResearch',rl.id,1),B('打开找客户面板','realOpen')];}}),
+ N('crm','确','负责人审阅入库',510,30,{deps:['enr'],dur:2,type:'human',
+  task:c=>c.f&&c.f.realLead?`审阅 ${c.f.realLead.name} 背调 PDF 并决定是否入库`:'等待真实线索',
+  inp:'第 2 步深度背调 PDF（产品、案例、联系方式与匹配建议）',proc:'按域名 / 邮箱 / 电话自动去重；真人查看背调 PDF 无误后点击确认入库 CRM',
+  fin(c){setSt(c,'review','待确认');},
+  revT:'等待负责人看 PDF 后确认入库',why:'确认无误并入库后才可起草个性化开发信',
+  out:c=>c.f&&c.f.realLead&&c.f.realLead.in_crm?'已确认写入真实 CRM 客户库':'尚未入库',
+  extra:c=>{const rl=c.f&&c.f.realLead;if(!rl)return '';const rj=rl.research_json||{};const st=rl.research_status==='done'?`已背调（${(rj.website_products||[]).length} 产品 / ${(rj.project_cases||[]).length} 案例）`:'尚未背调';
+    return `<span class="sec">背调与联系方式核验</span><div class="note" style="margin-top:0">背调：${st}<br>官网：${esc(rl.domain||'未知')}<br>邮箱：${esc(rl.email||'未查到')}<br>电话：${esc(rl.phone||'未知')}</div>`;},
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+    if(rl.status==='pending_confirm'){
+      if(rl.research_status==='done')return [B('先看背调 PDF','discViewResearch',rl.id,1),B('确认入库 + AI 写信','discOnboardDraft',rl.id,1),B('仅入库','realLeadOk',rl.id),B('不跟进','discDrop',rl.id)];
+      return [B('先执行深度背调','discResearch',rl.id,1),B('不跟进','discDrop',rl.id)];
+    }
+    if(rl.in_crm)return [B('查看背调报告','discViewResearch',rl.id),B(rl.touch_count>0?'预览开发信':'AI 写开发信',rl.touch_count>0?'discPreview':'discDraft',rl.id,1)];
     return [B('打开找客户面板','realOpen')];}}),
  N('out','信','营销触达',765,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
   enter(c){c.n.phase='draft';c.D.letter='';c.D.letterAI=false;runNode(c);},

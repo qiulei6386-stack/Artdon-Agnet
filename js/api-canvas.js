@@ -28,7 +28,16 @@ function mapLeadToFlow(sc,l){
     if(d.kind==='res'||d.agg)continue;
     f.nodes[nid]={status:'idle',label:'',progress:0,attempt:1,err:'',fx:false,gate:!!d.gate,phase:'',timer:0};
   }
-  f.nodes.enr.status='done';f.nodes.enr.progress=1;
+  const rst=l.research_status||'pending';
+  if(rst==='done'){
+    f.nodes.enr.status='done';f.nodes.enr.label='背调完成·PDF';f.nodes.enr.progress=1;
+  }else if(rst==='running'){
+    f.nodes.enr.status='running';f.nodes.enr.label='深度背调中…';f.nodes.enr.progress=0.55;
+  }else if(rst==='failed'){
+    f.nodes.enr.status='fail';f.nodes.enr.label='背调失败';f.nodes.enr.progress=1;
+  }else{
+    f.nodes.enr.status='review';f.nodes.enr.label='待深度背调';f.nodes.enr.progress=0.2;
+  }
   if(l.status==='dropped'){
     f.nodes.crm.status='stop';f.nodes.crm.label='不跟进';
   }else if(l.in_crm){
@@ -38,8 +47,10 @@ function mapLeadToFlow(sc,l){
     }else if((l.touch_count||0)>0){
       f.nodes.out.status='review';f.nodes.out.label='开发信待审批';f.nodes.out.progress=1;
     }
+  }else if(rst==='done'){
+    f.nodes.crm.status='review';f.nodes.crm.label='待看PDF入库';f.nodes.crm.progress=1;
   }else{
-    f.nodes.crm.status='review';f.nodes.crm.label='待确认入库';f.nodes.crm.progress=1;
+    f.nodes.crm.status='idle';f.nodes.crm.label='待完成背调';f.nodes.crm.progress=0;
   }
   return f;
 }

@@ -66,6 +66,10 @@ def init_db() -> None:
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(sql)
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS research_status TEXT NOT NULL DEFAULT 'pending'")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS research_json JSONB NOT NULL DEFAULT '{}'::jsonb")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS dossier_pdf_path TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS researched_at TIMESTAMPTZ")
             pw_hash = hash_password(settings.admin_password)
             cur.execute(
                 """INSERT INTO users (username, password_hash, role)
