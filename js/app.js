@@ -57,9 +57,10 @@ initAll();build();
 S.running=false;S.started=false;
 let _ls='zh',_th='dark';try{_ls=localStorage.getItem('sl_lang')||'zh';_th=localStorage.getItem('sl_theme')||'dark';}catch(_){}
 setTheme(_th);S.lang='zh';if(_ls==='en')setLang('en');
-let last=performance.now();
+let last=performance.now();S.anim=0;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
+  S.anim=(S.anim||0)+dt;
   if(S.running)tick(dt*S.speed);
   render();requestAnimationFrame(frame);
 }

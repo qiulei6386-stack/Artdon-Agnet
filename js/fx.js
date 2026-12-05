@@ -16,9 +16,10 @@ function fxEnter(sc){
   for(const id of sc.order)els.n[id].el.style.setProperty('--i',i++);
   fxRestart(world,'enter',['swap']);clearTimeout(FXS.te);FXS.te=setTimeout(()=>world.classList.remove('enter'),900);
 }
+const fxClock=()=>S.running?S.clock:((window.__slApi&&window.__slApi.B&&window.__slApi.B.tok)?(S.anim||0):S.clock);
 /* 节点状态变化：播放一次对应特效，并登记「交接」，让上游连线跑一颗彗星过来 */
 function fxNodes(sc,f,vs){
-  const key=sc.id+'|'+f.id,back=S.clock<FXS.clock;let quiet=back;FXS.clock=S.clock;
+  const clk=fxClock(),key=sc.id+'|'+f.id,back=clk<FXS.clock;let quiet=back;FXS.clock=clk;
   if(back)FXS.hand={};
   if(FXS.key!==key){ /* 换了客户或场景：只做一次整体过渡，不逐个放特效 */
     if(!FXS.rm&&FXS.key.split('|')[0]===sc.id){fxRestart(world,'swap',['enter']);clearTimeout(FXS.ts);FXS.ts=setTimeout(()=>world.classList.remove('swap'),420);}
@@ -28,7 +29,7 @@ function fxNodes(sc,f,vs){
     const w=vs[id],st=w.held?'held':w.cls,pv=FXS.prev[id];FXS.prev[id]=st;
     if(quiet||FXS.rm||pv===undefined||pv===st)continue;
     const r=els.n[id],el=r.el;
-    if(pv==='idle'&&st==='run'&&!sc.defs[id].agg)FXS.hand[id]=S.clock;
+    if(pv==='idle'&&st==='run'&&!sc.defs[id].agg)FXS.hand[id]=clk;
     fxRestart(el,'fx-'+st,FXS_NODE);fxRestart(r.bd,'bump');
     clearTimeout(el._fx);el._fx=setTimeout(()=>{el.classList.remove(...FXS_NODE);r.bd.classList.remove('bump');},1200); /* 页面在后台时 animationend 可能不触发，定时兜底 */
     if(st==='done'){const last=!sc.edges.some(e=>e.a===id&&!e.res);if(last)fxBurst(el,16,'var(--done)');else if(pv==='rev')fxBurst(el,9,'var(--done)');}
@@ -41,12 +42,12 @@ function fxEdge(o,c){
   if(!o.fx){const mk=(t,cl,r)=>{const e=document.createElementNS(NS,t);e.setAttribute('class',cl);if(r)e.setAttribute('r',r);edgeG.append(e);return e;};
     o.fx={tr:mk('path','e-trail'),hd:mk('circle','e-comet',4.6),dots:[0,1,2].map(()=>mk('circle','e-dot',2.7))};}
   const x=o.fx;if(x.d!==o._d){x.d=o._d;x.tr.setAttribute('d',o._d);x.len=o.b.getTotalLength();}
-  const act=c==='act';
+  const act=c==='act',clk=fxClock();
   for(let i=0;i<3;i++){const d=x.dots[i];
     if(!act){if(d._on){d._on=0;d.style.display='none';}continue;}
-    const p=o.b.getPointAtLength(((S.clock*.42+i/3)%1)*x.len);d.setAttribute('cx',p.x.toFixed(1));d.setAttribute('cy',p.y.toFixed(1));
+    const p=o.b.getPointAtLength(((clk*.42+i/3)%1)*x.len);d.setAttribute('cx',p.x.toFixed(1));d.setAttribute('cy',p.y.toFixed(1));
     if(!d._on){d._on=1;d.style.display='inline';}}
-  const t0=FXS.hand[o.e.b],p=t0==null?2:(S.clock-t0)/.6;
+  const t0=FXS.hand[o.e.b],p=t0==null?2:(clk-t0)/.6;
   if(p>=0&&p<=1){
     const seg=Math.min(64,x.len*.5),at=p*(x.len+seg),h=o.b.getPointAtLength(Math.min(x.len,at));
     x.tr.setAttribute('stroke-dasharray',`${seg.toFixed(1)} ${(x.len+seg*2).toFixed(1)}`);x.tr.setAttribute('stroke-dashoffset',(seg-at).toFixed(1));

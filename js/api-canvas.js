@@ -3,7 +3,7 @@
 (function(){
 const SAPI=window.__slApi;if(!SAPI)return;
 const {B,refreshData}=SAPI;
-let initialDone=false;
+let initialDone=false,bgPoll=null;
 
 function mapLeadToFlow(sc,l){
   const p=l.profile_json||{};
@@ -72,7 +72,13 @@ SAPI.syncCanvasFromReal=function(){
     }
     sc.fi=idx;
   }
-  sc.agg.src.status='done';sc.agg.src.label='已同步';sc.agg.src.progress=1;
+  const runningDisc=B.runs.some(r=>r.status==='running');
+  const enabledCamp=B.campaigns.some(c=>c.enabled);
+  Object.assign(sc.agg.src,runningDisc
+    ?{status:'running',label:'联网搜客中',progress:0.6}
+    :enabledCamp
+      ?{status:'wait',label:'每日巡航中',progress:1}
+      :{status:'done',label:'已同步',progress:1});
 
   if(!initialDone){
     initialDone=true;
@@ -80,7 +86,11 @@ SAPI.syncCanvasFromReal=function(){
     if(curLead&&(curLead.touch_count||0)>0&&!S.sel)S.sel='out';
     else if(curLead&&!S.sel)S.sel='crm';
   }
-  if(typeof build==='function'&&S.scene==='lead')build();
+  if(typeof build==='function'&&S.scene==='lead'&&(typeof els==='undefined'||!els.n||!els.n.src))build();
+  const hasActive=runningDisc||B.leads.some(l=>l.research_status==='running');
+  if(hasActive&&!bgPoll){
+    bgPoll=setInterval(()=>{if(!B.tok){clearInterval(bgPoll);bgPoll=null;return;}refreshData();},3000);
+  }else if(!hasActive&&bgPoll){clearInterval(bgPoll);bgPoll=null;}
 };
 
 if(B.tok){

@@ -14,12 +14,17 @@ async function api(path,opt={}){
   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   return j;
 }
+let wsTimer=null;
 function connectWS(){
   if(B.ws||!B.tok)return;
   try{const proto=location.protocol==='https:'?'wss:':'ws:';
     const ws=new WebSocket(proto+'//'+location.host+'/ws/events');B.ws=ws;
-    ws.onmessage=ev=>{try{B.events.unshift(JSON.parse(ev.data));B.events=B.events.slice(0,20);if(S.modal==='real')renderReal();}catch(_){}};
-    ws.onclose=()=>{B.ws=null;};
+    ws.onmessage=ev=>{try{const d=JSON.parse(ev.data);B.events.unshift(d);B.events=B.events.slice(0,20);
+      if(typeof S!=='undefined'&&S.log){S.log.push({t:S.anim||S.clock||0,sc:d.scene||'lead',f:'',fl:'实时系统',id:d.entity_type==='discovery'?'src':d.entity_type==='research'?'enr':'crm',type:d.event_type==='fail'?'fail':d.event_type==='done'?'done':d.event_type==='rev'?'rev':'run',text:d.message});if(S.log.length>200)S.log.shift();}
+      if(S.modal==='real')renderReal();
+      clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(()=>{if(S.modal==='real')renderReal();}),400);
+    }catch(_){}};
+    ws.onclose=()=>{B.ws=null;if(B.tok)setTimeout(connectWS,5000);};
   }catch(_){}
 }
 async function refreshData(){

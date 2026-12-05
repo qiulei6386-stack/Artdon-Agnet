@@ -60,7 +60,7 @@ function robotSVG(scene,id){
 }
 /* 机器人此刻在做什么（显示在详情浮层里） */
 const RB_MOOD={run:'工作中',wait:'张望等待',rev:'举手等你处理',done:'开心完成',fail:'出错了',idle:'待命'};
-const robotMood=w=>w.held||!S.running?'已停住':RB_MOOD[w.cls]||'待命';
+const robotMood=w=>{const live=!!(window.__slApi&&window.__slApi.B&&window.__slApi.B.tok);return w.held||(!S.running&&!live)?'已停住':RB_MOOD[w.cls]||'待命';};
 /* 体验指引里的状态示例 */
 function robotLegend(){
   const it=[['idle','待命','cmd','quote'],['run','工作中','src','lead'],['wait','张望等待','conf','lead'],['rev','举手等你处理','appr','quote'],['done','开心完成','lib','doc'],['fail','出错了','rnd','doc']];

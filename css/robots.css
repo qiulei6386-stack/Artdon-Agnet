@@ -67,8 +67,8 @@ html[data-theme=light] .rb-e-n circle,html[data-theme=light] .rb-core{fill:var(-
 .rbrow small{color:var(--mut);font-size:12px;text-align:center}
 #pop h3 .rbw{width:36px;margin:-4px 0 -4px -2px}
 
-@keyframes rb-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6px)}}
-@keyframes rb-work{0%,100%{transform:rotate(10deg)}50%{transform:rotate(-16deg)}}
+@keyframes rb-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.4px)}}
+@keyframes rb-work{0%,100%{transform:rotate(12deg)}50%{transform:rotate(-20deg)}}
 @keyframes rb-scan{0%,100%{transform:translateX(-1.2px)}50%{transform:translateX(1.2px)}}
 @keyframes rb-blink{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes rb-look{0%,20%,100%{transform:translateX(0)}35%,50%{transform:translateX(-1.6px)}70%,85%{transform:translateX(1.6px)}}

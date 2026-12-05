@@ -59,12 +59,13 @@ function whyLine(v){
   if(n.status==='idle'){if(n.gate)return d.idleText;const w=d.deps.filter(x=>!depDone(c.sc,c.f,x)).map(x=>c.sc.lay[x].name);return w.length?'等待上游完成：'+w.join('、'):(d.agg?n.label:'即将开始');}
   return '';
 }
+const isLive=()=>!!(window.__slApi&&window.__slApi.B&&window.__slApi.B.tok);
 function render(){
-  const sc=cur(),v=sc.view,f=F();
+  const sc=cur(),v=sc.view,f=F(),live=isLive(),clk=S.running?S.clock:(live?(S.anim||0):S.clock);
   world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
   stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
-  stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running);
-  world.style.setProperty('--pulse',(0.5+0.5*Math.sin(S.clock*3.2)).toFixed(3));
+  stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running&&!live);
+  world.style.setProperty('--pulse',(0.5+0.5*Math.sin(clk*3.2)).toFixed(3));
   const vs={};
   for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
     const pos=l.x+','+l.y;if(r._p!==pos){r._p=pos;r.el.style.left=l.x+'px';r.el.style.top=l.y+'px';}
@@ -77,10 +78,10 @@ function render(){
     const pc=Math.round(n.progress*100);setText(r.pc,(n.status==='running'&&!w.held?pc+'%':'')+(n.attempt>1?' 第'+n.attempt+'次':''));
     const bw=(n.status==='idle'||n.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
     /* 其他客户停在此节点的提示点 */
-    let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.map(x=>`<i class="s-${x.cls}"></i>`).join('');const ott=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}
+    let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.slice(0,4).map(x=>`<i class="s-${x.cls}"></i>`).join('')+(ot.length>4?`<small>+${ot.length-4}</small>`:'');const ott=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}
     setHTML(r.oth,o);
   }
-  const off=-(S.clock*38%18);
+  const off=-(clk*38%18);
   for(const o of els.e){const a=sc.lay[o.e.a],b=sc.lay[o.e.b],d=edgePath(a,b);
     if(o._d!==d){o._d=d;o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
     let c='res';
@@ -126,7 +127,7 @@ function renderPop(sc,f,vs){
   }else{
     const w=vs[id],n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
     setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id)}</span><span class="t">${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${closeBtn}</h3><div class="meta">机器人：${robotMood(w)} · ${TYPE[d.type][1]}${d.agg?'':' · '+esc(f.label)}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
-    setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}${S.running?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
+    setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}${(S.running||isLive())?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
     setHTML(Bd,`<div class="kv"><label>当前任务</label><div>${esc(taskLine(w))}</div></div>
       <div class="kv"><label>输入</label><div>${esc(T(d.inp,c))}</div></div>
       <div class="kv"><label>处理内容</label><div>${esc(d.proc||'')}</div></div>
