@@ -15,6 +15,7 @@ function build(){
     el.style.width=l.w+'px';nodesEl.append(el);}
   pop._edit=null;$('#fsel')._h=null;
   if(!sc.fitted){sc.fitted=true;fit();}
+  fxEnter(sc);
 }
 function pads(){return {l:64,r:20,t:64,b:dock.offsetHeight+30};}
 function fit(){
@@ -87,8 +88,10 @@ function render(){
       c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&bs!=='idle')?'done':'idle';}
     if(o._c!==c){o._c=c;o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
     if(c==='act')o.f.setAttribute('stroke-dashoffset',off.toFixed(1));
+    fxEdge(o,c);
   }
   renderTop(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
+  fxNodes(sc,f,vs);fxUI();
 }
 function others(sc,f,id){const r=[];for(const x of sc.flows){if(x===f)continue;const w=vw(sc,x,id);if(['running','queued','wait','review','failed'].includes(w.n.status))r.push({f:x,cls:w.cls,txt:w.txt});}return r;}
 function stageOf(sc,f){for(const id of sc.order){const d=sc.defs[id];if(d.kind==='res'||d.agg)continue;const w=vw(sc,f,id);if(w.n.status!=='done')return w.n.status==='idle'&&id==='cmd'?'等待指令':`${sc.lay[id].name} · ${w.txt}`;}return '流程已完成';}

@@ -24,7 +24,7 @@ function sheetHTML(D,stText){const q=calc(D),p=D.p;if(!q)return '<div class="not
   <div style="color:#b0364a">演示数据：价格、成本、交期均为示例，未发送给任何真实客户。</div></div>`;}
 
 /* ================= 处理窗口（弹窗） ================= */
-function showModal(key,title,body,foot,wide){S.modal=key;const m=$('#modal');
+function showModal(key,title,body,foot,wide){S.modal=key;const m=$('#modal');m.classList.toggle('in',m.hidden); /* 只有从关闭到打开才播放入场动画，弹窗内刷新不重播 */
   m.innerHTML=`<div class="box card${wide?' wide':''}"><header><b>${title}</b>${key==='cfg'?'<span class="tag tg-m">真实设置</span>':'<span class="demo">演示数据</span>'}<span class="sp"></span><button class="ghost" data-act="modalClose" aria-label="关闭">✕</button></header><div class="mb">${body}</div><footer>${foot||''}<button data-act="modalClose">关闭</button></footer></div>`;m.hidden=false;}
 const btn=(t,a,v,p)=>`<button${p?' class="pri"':''} data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
 const WORK={

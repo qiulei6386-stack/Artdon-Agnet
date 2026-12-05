@@ -17,6 +17,8 @@ Không có đăng nhập, cơ sở dữ liệu, API key hay backend. Không gử
 | `js/actions.js` | Toàn bộ thao tác người dùng (`A`) và chuyển trạng thái nghiệp vụ. |
 | `js/canvas.js` | Vẽ canvas và hình minh họa SVG (`ART`). |
 | `css/robots.css` | Màu và chuyển động của robot theo trạng thái nút. |
+| `css/fx.css` | Hiệu ứng luân chuyển trên đường nối, hiệu ứng chuyển trạng thái của nút và phản hồi thao tác. |
+| `js/fx.js` | Logic của các hiệu ứng trên: điểm sáng chạy trên đường nối, vệt sáng bàn giao, hiệu ứng một lần khi nút đổi trạng thái. |
 | `js/robots.js` | Hình robot SVG của từng nút: kiểu đầu theo quy trình, ăng-ten, dụng cụ, màu. |
 | `js/i18n-dict-1.js` … `js/i18n-dict-5.js` | Từ điển Trung–Anh chia làm 5 phần, mỗi phần khoảng 300 dòng, đăng ký vào `window.DICT_PARTS`. |
 | `js/i18n-dict-6.js` | Phần từ điển bổ sung cho robot. |
@@ -119,6 +121,31 @@ Khi bấm `暂停`, mọi robot dừng tại chỗ. Khi một luồng được t
 
 Bảng minh họa sáu trạng thái nằm trong hướng dẫn (nút `?`).
 
+## Hiệu ứng luân chuyển và phản hồi
+
+Trên đường nối:
+
+- **Điểm sáng chạy:** đường nối đang hoạt động có ba điểm sáng chạy đều từ nút trước sang nút sau.
+- **Vệt sáng bàn giao:** khi một nút vừa bắt đầu, một vệt sáng có đầu sao chổi lao từ nút trước sang nút đó, trên mọi đường nối đi vào. Ở điểm hợp nhất (ví dụ kiểm tra cấu hình và tra giá thành cùng xong) hai vệt chạy vào cùng lúc.
+- **Đổi màu mượt:** đường nối chuyển màu dần khi đổi trạng thái.
+
+Trên nút, mỗi lần đổi trạng thái có một hiệu ứng một lần:
+
+| Chuyển sang | Hiệu ứng |
+| --- | --- |
+| `处理中` | Thẻ bật sáng, vòng sáng xanh lam lan ra |
+| `等待回复` | Vòng sáng tím lan ra |
+| `待审批` | Thẻ nảy lên hai lần kèm hai vòng sáng vàng |
+| `已完成` | Thẻ phồng nhẹ, vòng sáng xanh lá; nếu vừa được duyệt thủ công thì bắn thêm tia sáng |
+| `失败` | Thẻ rung ngang, vòng sáng đỏ và tia sáng đỏ |
+| Nút cuối của quy trình hoàn thành | Chùm tia sáng lớn |
+
+Ngoài ra nút đang xử lý và nút chờ duyệt có quầng sáng "thở" theo đồng hồ mô phỏng, thanh tiến độ có vệt sáng lướt, nhãn trạng thái nảy khi đổi chữ.
+
+Phản hồi thao tác: nút bấm có vòng sáng khi nhấn; bảng chi tiết, cửa sổ, danh sách việc cần làm và thông báo trượt vào thay vì hiện đột ngột; số trên `待我处理` nảy khi thay đổi; đổi kịch bản thì các nút lần lượt đi vào, đổi khách hàng thì cả sơ đồ chuyển mờ nhanh; ô kết quả ở phần báo giá nháy viền khi trạng thái đổi.
+
+Các hiệu ứng liên tục chạy theo đồng hồ mô phỏng, nên bấm `暂停` thì dừng cùng lúc. Khi hệ điều hành bật "giảm chuyển động", toàn bộ hiệu ứng ở mục này tắt và giao diện trở về kiểu đường nối nét đứt như trước.
+
 ## Ngôn ngữ giao diện và giao diện Sáng / Tối
 
 Hai nút ở bên phải thanh trên cùng, cạnh `运行查看 / 流程编辑`:
@@ -193,6 +220,15 @@ Chạy trong trình duyệt ở khung 1440×860, không có lỗi console.
   - "bản nháp chờ tra giá thành": lần đầu đo khi cả hai nhánh đã xong; lần chạy lại xác nhận kiểm tra cấu hình xong, tra giá thành còn dừng thì chưa có bản nháp.
   - "từ chối nhận liên hệ": lần đầu chạy khi cả ba lần liên hệ đã gửi hết; lần chạy lại xác nhận hai lần liên hệ chưa gửi bị hủy và không có gì được gửi thêm.
 - Các điểm trong danh sách nghiệm thu đều có phép kiểm đạt: xác nhận trước khi vào CRM, duyệt trước khi gửi, hai nhánh xong mới có bản nháp, trả lại và gửi lại, xác nhận của khách hàng trước khi tạo đơn, giá đổi theo tham số, hủy liên hệ khi có phản hồi, lỗi API và thử lại không tạo đơn trùng, sự kiện trùng bị bỏ qua, tài liệu chỉ vào thư viện sau khi duyệt, trạng thái giữ nguyên khi đổi kịch bản.
+
+Hiệu ứng luân chuyển (bổ sung sau):
+
+- Điểm sáng chỉ hiện trên đường nối đang hoạt động; đứng yên khi tạm dừng, chạy khi tiếp tục.
+- Vệt sáng bàn giao xuất hiện trên cả hai đường nối đi vào nút báo giá khi hai nhánh cùng xong, rồi tự tắt.
+- Hiệu ứng chờ duyệt, hoàn thành, lỗi và chùm tia khi quy trình kết thúc đều kích hoạt đúng lúc; đổi khách hàng không làm các nút nháy hàng loạt.
+- Các lớp hiệu ứng một lần được gỡ sau khi chạy xong. Giá báo giá mẫu vẫn là 19,13 USD.
+- Đã chụp một khung hình giữa lúc bàn giao để xem vệt sáng, vòng sáng và tia sáng.
+- Trình duyệt kiểm tra bật chế độ giảm chuyển động, nên tôi tạm tắt quy tắc đó để kiểm tra; ở chế độ mặc định của trình duyệt đó, hiệu ứng tắt đúng như thiết kế. Tôi chưa xem hiệu ứng chạy liên tục theo thời gian thực.
 
 Robot (bổ sung sau):
 
