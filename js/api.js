@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],usage:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:localStorage.getItem('sl_jwt')?'discover':'status',health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -27,8 +27,8 @@ async function refreshData(){
   if(!B.tok)return;
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
-    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.usage]=await Promise.all([
-      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/usage')
+    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs]=await Promise.all([
+      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs')
     ]);
   }catch(_){}
 }
@@ -39,7 +39,7 @@ function injectBtn(){
   fetch(API+'/health').then(r=>r.json()).then(h=>{if(h.ok){b.textContent='真实后端 · 在线';b.style.borderColor='#4fc48b';}}).catch(()=>{});
 }
 function tabBtns(){
-  return [['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
+  return [['discover','找客户'],['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
     `<button class="${B.tab===k?'on':''}" data-act="realTab" data-v="${k}">${l}</button>`).join('');
 }
 function viewStatus(){
@@ -86,14 +86,17 @@ function viewDoc(){
 function viewLLM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
   const rows=B.provs.map(p=>`<tr><td><b>${esc(p.display_name)}</b></td><td>${p.has_key?tag('f','服务端已配置'):tag('u','未配置')}</td><td><input id="rk-${p.provider}" type="password" placeholder="输入新密钥以更新"></td><td>${btn('保存','realSaveKey',p.provider,1)} ${btn('测试','realTestKey',p.provider)}</td></tr>`).join('');
+  const trows=B.tasks.map(t=>`<tr><td><b>${esc(t.task_name)}</b></td><td>${tag(t.mode==='real'?'f':'u',t.mode==='real'?'真实调用':'演示')}</td><td>${esc(t.provider)}</td><td>${btn(t.mode==='real'?'切回演示':'启用真实', 'realTaskMode', `${t.task_key}:${t.mode==='real'?'demo':'real'}:${t.provider}`, t.mode!=='real')}</td></tr>`).join('');
   const urows=B.usage.slice(0,8).map(u=>`<tr><td>${esc(u.task_key)}</td><td>${esc(u.provider)}/${esc(u.model)}</td><td>${u.latency_ms} ms</td><td>${u.ok?tag('f','成功'):tag('x',esc(u.error))}</td></tr>`).join('');
   return `<div class="warnbox">密钥仅保存在东京服务器 PostgreSQL 中，浏览器不会保存或回显。</div>
     <table class="t"><tr><th>提供方</th><th>状态</th><th>更新 API Key</th><th>操作</th></tr>${rows}</table>
+    <h5>服务端任务路由</h5><table class="t"><tr><th>任务</th><th>当前模式</th><th>默认提供方</th><th>切换</th></tr>${trows}</table>
     <h5>最近调用审计</h5><table class="t"><tr><th>任务</th><th>模型</th><th>耗时</th><th>结果</th></tr>${urows||'<tr><td colspan="4" class="mut">暂无调用记录</td></tr>'}</table>`;
 }
+const VIEWS={status:viewStatus,quote:viewQuote,crm:viewCRM,doc:viewDoc,llm:viewLLM};
 function renderReal(){
-  const views={status:viewStatus,quote:viewQuote,crm:viewCRM,doc:viewDoc,llm:viewLLM};
-  const body=`<div class="tabs">${tabBtns()}</div>`+(views[B.tab]||viewStatus)();
+  const fn=VIEWS[B.tab]||viewStatus;
+  const body=`<div class="tabs">${tabBtns()}</div>`+fn();
   showModal('real','真实后端控制台 · raxlio.com',body,btn('刷新数据','realRefresh'),true);
   const h=$('#modal header .demo');if(h){h.className='tag tg-f';h.textContent='真实后端';}
 }
@@ -102,13 +105,14 @@ async function openPdf(kind,id){
   if(!r.ok)return toast('PDF 下载失败');
   const url=URL.createObjectURL(await r.blob());window.open(url,'_blank');
 }
+window.__slApi={API,B,VIEWS,api,refreshData,renderReal};
 Object.assign(A,{
   async realOpen(){await refreshData();renderReal();},
   realTab(v){B.tab=v;renderReal();},
   async realRefresh(){await refreshData();renderReal();toast('已刷新真实后端数据');},
   async realLogin(){try{const res=await api('/auth/login',{method:'POST',json:{username:$('#ra-u').value.trim(),password:$('#ra-p').value}});
-    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();renderReal();injectBtn();toast('登录成功');}catch(e){toast(e.message);}},
-  realLogout(){B.tok='';B.user='';localStorage.removeItem('sl_jwt');renderReal();},
+    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);B.tab='discover';await refreshData();renderReal();injectBtn();toast('登录成功');}catch(e){toast(e.message);}},
+  realLogout(){B.tok='';B.user='';B.tab='status';localStorage.removeItem('sl_jwt');renderReal();},
   async realCreateQuote(){try{const cmd=$('#ra-cmd').value.trim();const pr=await api('/quotes/parse',{method:'POST',json:{command:cmd}});const p=pr.parsed;
     if(!p.customer||!p.product||!p.power||!p.chip||!p.driver||!p.qty||!p.currency)return toast('指令缺少必要字段');
     await api('/quotes',{method:'POST',json:Object.assign({margin:0.28,source_command:cmd,parsed_by:pr.parsed_by},p)});await refreshData();renderReal();toast('已创建真实报价');}catch(e){toast(e.message);}},
@@ -129,6 +133,7 @@ Object.assign(A,{
   async realSaveKey(p){const k=$(`#rk-${p}`).value.trim();if(!k)return toast('请先输入密钥');
     try{await api(`/llm/providers/${p}`,{method:'PUT',json:{api_key:k}});await refreshData();renderReal();toast('密钥已保存至服务器');}catch(e){toast(e.message);}},
   async realTestKey(p){try{const r=await api(`/llm/providers/${p}/test`,{method:'POST'});await refreshData();renderReal();toast(`连接成功（${r.count} 个模型）`);}catch(e){toast(e.message);}},
+  async realTaskMode(v){const [k,m,p]=v.split(':');try{await api(`/llm/tasks/${k}`,{method:'PUT',json:{mode:m,provider:p}});await refreshData();renderReal();toast('任务路由已更新');}catch(e){toast(e.message);}},
   realPdf(v){const [k,id]=v.split(':');openPdf(k,id);}
 });
 injectBtn();

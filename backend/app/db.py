@@ -15,7 +15,7 @@ pool = ConnectionPool(
 
 BASELINE_PROVIDERS = [
     ("openai", "OpenAI（GPT）", "https://api.openai.com/v1", "gpt-4o-mini"),
-    ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash"),
+    ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash"),
     ("claude", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
     ("compat", "OpenAI 兼容接口（自定义）", "", ""),
 ]
@@ -52,6 +52,13 @@ BASELINE_MATERIALS = [
     ("LAB-ASM-01", "组装测试工时", 1.20, 9999, 5, "baseline"),
 ]
 
+BASELINE_CAMPAIGNS = [
+    ("越南商业照明经销商", "Vietnam", "Ho Chi Minh City", 7, "commercial lighting distributor track spotlight", 5, True, 1),
+    ("泰国照明工程与展厅", "Thailand", "Bangkok", 7, "architectural commercial lighting supplier showroom", 5, True, 1),
+    ("新加坡商业照明方案商", "Singapore", "Singapore", 8, "commercial LED lighting specialist distributor", 5, True, 2),
+    ("马来西亚商业灯具批发与工程", "Malaysia", "Kuala Lumpur", 8, "commercial track lighting distributor supplier", 5, True, 2),
+]
+
 
 def init_db() -> None:
     pool.open(wait=True)
@@ -72,6 +79,10 @@ def init_db() -> None:
                        VALUES (%s, %s, %s, %s) ON CONFLICT (provider) DO NOTHING""",
                     (prov, name, base, model),
                 )
+            cur.execute(
+                """UPDATE llm_providers SET default_model = 'gemini-3.8-flash'
+                   WHERE provider = 'gemini' AND default_model IN ('gemini-2.5-flash', 'gemini-2.5-pro')"""
+            )
             for key, name, mode, prov, model in BASELINE_TASKS:
                 cur.execute(
                     """INSERT INTO llm_task_routes (task_key, task_name, mode, provider, model)
@@ -96,4 +107,13 @@ def init_db() -> None:
                        VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (sku) DO NOTHING""",
                     (sku, name, cost, stock, lead, src),
                 )
+            cur.execute("SELECT COUNT(*) AS cnt FROM lead_search_campaigns")
+            if int(cur.fetchone()["cnt"]) == 0:
+                for camp in BASELINE_CAMPAIGNS:
+                    cur.execute(
+                        """INSERT INTO lead_search_campaigns
+                           (name, country, city, tz_offset, keywords, max_results, enabled, schedule_hour_utc)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                        camp,
+                    )
         conn.commit()

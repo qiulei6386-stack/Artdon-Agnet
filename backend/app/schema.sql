@@ -200,3 +200,34 @@ CREATE TABLE IF NOT EXISTS worker_heartbeats (
     capabilities_json JSONB NOT NULL DEFAULT '[]'::jsonb,
     last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS lead_search_campaigns (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    country TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT '',
+    tz_offset INTEGER NOT NULL DEFAULT 7,
+    keywords TEXT NOT NULL,
+    max_results INTEGER NOT NULL DEFAULT 5,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    schedule_hour_utc INTEGER NOT NULL DEFAULT 1,
+    last_run_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS lead_discovery_runs (
+    id SERIAL PRIMARY KEY,
+    campaign_id INTEGER REFERENCES lead_search_campaigns(id) ON DELETE SET NULL,
+    country TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT '',
+    keywords TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    found_raw INTEGER NOT NULL DEFAULT 0,
+    verified_sites INTEGER NOT NULL DEFAULT 0,
+    created_leads INTEGER NOT NULL DEFAULT 0,
+    skipped_duplicates INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    details_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ
+);

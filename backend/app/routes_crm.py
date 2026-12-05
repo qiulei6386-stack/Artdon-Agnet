@@ -177,9 +177,36 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
-            cur.execute("DELETE FROM outreach_touches WHERE lead_id = %s AND status IN ('draft', 'scheduled')", (lead_id,))
-            subject = req.subject or f"Commercial lighting solutions for {lead['name']}"
-            body = req.body or f"Dear {lead['contact'] or 'Team'},\n\nWe are Soulighting, a commercial lighting manufacturer...\n"
+            cur.execute("DELETE FROM outreach_touches WHERE lead_id = %s AND status IN ('draft', 'pending_approval', 'scheduled')", (lead_id,))
+            subject = req.subject
+            body = req.body
+            generated_by = "manual"
+            if not subject or not body:
+                prof = lead.get("profile_json") or {}
+                sys_p = (
+                    "你是 Soulighting（商业照明工厂，主力产品：导轨射灯、嵌入式筒灯、磁吸轨道灯）的外贸销售助理。"
+                    "只能根据已查到的客户资料起草开发信，严禁编造价格、交期或未提及的认证。"
+                )
+                usr_p = (
+                    f"客户名称：{lead['name']} | 国家：{lead['country']} | 官网：{lead['domain']}\n"
+                    f"分析摘要：{lead.get('ai_note') or ''}\n"
+                    f"主推建议：{(prof.get('suggested_product') or {}).get('v') or 'track spotlight / recessed downlight'}\n"
+                    "请用英语写一封 120 词以内的开发信。第一行必须是 `Subject: ...`，空一行后写正文，结尾询问是否需要产品摘要和 Data Sheet，署名 Soulighting Sales。"
+                )
+                llm_res = await run_task("letter", sys_p, usr_p)
+                if llm_res["used_llm"] and llm_res["text"].strip():
+                    lines = llm_res["text"].strip().splitlines()
+                    if lines[0].lower().startswith("subject:"):
+                        subject = subject or lines[0].split(":", 1)[1].strip()
+                        body = body or "\n".join(lines[1:]).strip()
+                    else:
+                        subject = subject or f"Commercial lighting solutions for {lead['name']}"
+                        body = body or llm_res["text"].strip()
+                    generated_by = f"llm:{llm_res['provider']}"
+                else:
+                    subject = subject or f"Commercial lighting solutions for {lead['name']}"
+                    body = body or f"Dear {lead['contact'] or 'Team'},\n\nWe are Soulighting, a commercial lighting manufacturer specializing in track spotlights, recessed downlights and magnetic track systems.\nWould it be useful if I sent a brief product summary and Data Sheet?\n\nBest regards,\nSoulighting Sales"
+                    generated_by = "template"
             slots = _compute_slots(int(lead["tz_offset"]), req.send_hour_local, req.gap_days, max(1, min(4, req.max_touches)))
             rows = []
             for idx, dt_utc in enumerate(slots, 1):
@@ -190,8 +217,8 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
                 )
                 rows.append(cur.fetchone())
         conn.commit()
-    await emit_event("lead", "lead", lead_id, "rev", f"已起草 {len(rows)} 次触达计划（待审批）")
-    return {"touches": rows}
+    await emit_event("lead", "lead", lead_id, "rev", f"已起草 {len(rows)} 次触达计划（{generated_by}，待审批）")
+    return {"generated_by": generated_by, "touches": rows}
 
 
 @router.post("/leads/{lead_id}/outreach/approve")
