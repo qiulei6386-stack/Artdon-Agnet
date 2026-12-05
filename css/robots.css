@@ -1,5 +1,5 @@
 /* 节点机器人：形状在 js/robots.js，颜色与动作在这里。状态类（st-run 等）来自节点卡片或浮层外壳 */
-.ic{width:34px;height:31px;border-radius:0;background:none;display:block;margin:-3px 0 -2px -3px}
+.ic{width:38px;height:34px;border-radius:0;background:none;display:block;margin:-3px 0 -2px -3px}
 .rbw{flex:none;display:inline-flex;flex-direction:column;align-items:center;gap:2px;width:40px}
 .bot{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--rb);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .rb-head,.rb-body{fill:var(--rb-fill,#262b40)}
@@ -36,6 +36,7 @@ html[data-theme=light] .rb-e-n circle,html[data-theme=light] .rb-core{fill:var(-
 .st-wait .rb-eyes{animation:rb-look 3.2s ease-in-out infinite}
 .st-wait .rb-ant{animation:rb-sway 3.2s ease-in-out infinite}
 .st-wait .rb-core{opacity:.7}
+.st-wait .rb-all{animation:rb-bob 3.2s ease-in-out infinite}
 
 /* 待审批：举手挥动，头顶感叹号闪烁 */
 .st-rev .rb-arm{animation:rb-wave 1s ease-in-out infinite}
@@ -57,6 +58,11 @@ html[data-theme=light] .rb-e-n circle,html[data-theme=light] .rb-core{fill:var(-
 .st-fail .rb-all{transform:rotate(9deg);animation:rb-shake .45s ease-in-out 3}
 .st-fail .rb-core{fill:var(--fail);opacity:1}
 
+/* 联动：一步交接到下一步时，接手的机器人跳一下；完成的机器人举手庆祝（一次性，随节点的 fx- 类出现） */
+.node.fx-run .rb-all,.node.fx-rev .rb-all,.node.fx-wait .rb-all{animation:rb-hop .6s cubic-bezier(.3,1.4,.5,1)}
+.node.fx-done .rb-all{animation:rb-hop .5s cubic-bezier(.3,1.4,.5,1) 2}
+.node.fx-done .rb-arm{animation:rb-wave .25s ease-in-out 4}
+
 /* 演示暂停或人工接管：所有机器人原地停住 */
 #stage.paused .bot *,.held .bot *{animation-play-state:paused!important}
 
@@ -74,6 +80,7 @@ html[data-theme=light] .rb-e-n circle,html[data-theme=light] .rb-core{fill:var(-
 @keyframes rb-look{0%,20%,100%{transform:translateX(0)}35%,50%{transform:translateX(-1.6px)}70%,85%{transform:translateX(1.6px)}}
 @keyframes rb-sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
 @keyframes rb-wave{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(-58deg)}}
+@keyframes rb-hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-5px) scale(1.06)}}
 @keyframes rb-pop{0%,100%{transform:scale(1)}50%{transform:scale(1.22)}}
 @keyframes rb-shake{0%,100%{transform:rotate(9deg)}25%{transform:rotate(3deg) translateX(-1px)}75%{transform:rotate(14deg) translateX(1px)}}
 @media (prefers-reduced-motion:reduce){.bot *{animation:none!important}}

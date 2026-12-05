@@ -1,0 +1,56 @@
+/* 节点工作区里的内容块（客户搜寻 / 深度背调 / 审阅入库 / 营销触达），逻辑在 js/api-panels.js */
+.ps{margin:0 0 14px}
+.ps>h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--mut);letter-spacing:.06em;display:flex;align-items:center;gap:8px}
+.ps>h4 .sp{flex:1}
+.ps>h4 small{font-weight:400;color:var(--dim);letter-spacing:0}
+
+/* 主行动卡：这一步现在该做什么 */
+.hero{border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:var(--panel2);margin-bottom:14px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--idle)}
+.hero.h-rev::before{background:var(--rev)} .hero.h-run::before{background:var(--run)} .hero.h-done::before{background:var(--done)} .hero.h-wait::before{background:var(--wait)} .hero.h-fail::before{background:var(--fail)}
+.hero .ht{font-size:14.5px;font-weight:600;margin-bottom:2px}
+.hero .hd{color:var(--mut);font-size:12.5px}
+.hero .acts{margin:10px 0 0}
+.hero .acts button.pri{padding:6px 14px;font-size:13.5px}
+.hero.h-run .hbar{height:4px;border-radius:3px;background:rgba(95,168,255,.16);margin-top:10px;overflow:hidden}
+.hero.h-run .hbar i{display:block;height:100%;width:38%;border-radius:3px;background:var(--run);animation:hb-slide 1.25s ease-in-out infinite}
+@keyframes hb-slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px 9px}
+.fgrid .full{grid-column:1/-1}
+.fgrid label{display:grid;gap:2px;font-size:11.5px;color:var(--dim)}
+.frow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.kvg{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
+.kvg dt{color:var(--dim);white-space:nowrap} .kvg dd{margin:0;min-width:0;overflow-wrap:anywhere}
+#pop a{color:#9db0ff} html[data-theme=light] #pop a{color:#3442c4}
+
+/* 卡片式列表：搜客计划、官网产品、案例 */
+.cl{display:grid;gap:6px}
+.ci{border:1px solid var(--line);border-radius:9px;padding:7px 9px;display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;background:rgba(127,127,160,.04)}
+.ci b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ci small{grid-column:1;color:var(--mut);font-size:12px}
+.ci .ops{grid-row:1/3;grid-column:2;display:flex;gap:5px;align-items:center}
+#pop.wide .cl.two{grid-template-columns:1fr 1fr}
+.score{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.score .gr{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font:700 20px var(--mono);border:1.5px solid var(--idle);color:var(--idle)}
+.score .gr.g-A{border-color:var(--done);color:var(--done)} .score .gr.g-B{border-color:var(--rev);color:var(--rev)}
+.score b{font-size:14px} .score small{display:block;color:var(--mut)}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:12.5px}
+.chk li{display:flex;gap:7px} .chk li::before{content:"?";flex:none;width:16px;height:16px;border-radius:50%;font:600 10.5px/16px var(--mono);text-align:center;background:rgba(241,180,83,.16);color:var(--rev);margin-top:1px}
+.chk.ok li::before{content:"✓";background:rgba(79,196,139,.16);color:var(--done)}
+details.fold{border:1px solid var(--line);border-radius:9px;padding:0 10px;margin-bottom:8px}
+details.fold>summary{cursor:pointer;padding:7px 0;font-size:12.5px;color:var(--mut);user-select:none}
+details.fold[open]{padding-bottom:9px}
+details.fold[open]>summary{color:var(--fg)}
+
+/* 开发信预览 */
+.mailhd{border:1px solid var(--line);border-radius:9px 9px 0 0;border-bottom:0;padding:8px 10px;font-size:12.5px;display:grid;gap:2px;background:rgba(127,127,160,.05)}
+.mailhd .sub{font-size:14px;font-weight:600;margin-top:3px}
+.mailfr{display:block;width:100%;height:min(560px,58vh);border:1px solid var(--line);border-radius:0 0 9px 9px;background:#eef2f7}
+.mailtx{border:1px solid var(--line);border-radius:0 0 9px 9px;background:#fff;color:#1a1d26;padding:12px 14px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;max-height:58vh;overflow:auto}
+.tl{display:grid;gap:4px;font-size:12.5px}
+.tl div{display:flex;gap:8px;align-items:center}
+.tl i{flex:none;width:18px;height:18px;border-radius:50%;font:600 11px/18px var(--mono);text-align:center;font-style:normal;background:var(--panel2);border:1px solid var(--line);color:var(--mut)}
+.tl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+html[data-theme=light] .hero{background:#f6f7fb}

@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:localStorage.getItem('sl_jwt')?'discover':'status',health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -15,21 +15,21 @@ async function api(path,opt={}){
   return j;
 }
 let wsTimer=null;
+const rr=()=>{if(S.modal==='real')renderReal();}; /* 只有系统后台弹窗开着时才重画它；节点工作区由主渲染循环自动更新 */
 function connectWS(){
   if(B.ws||!B.tok)return;
   try{const proto=location.protocol==='https:'?'wss:':'ws:';
     const ws=new WebSocket(proto+'//'+location.host+'/ws/events');B.ws=ws;
     ws.onmessage=ev=>{try{const d=JSON.parse(ev.data);B.events.unshift(d);B.events=B.events.slice(0,20);
       if(typeof S!=='undefined'&&S.log){S.log.push({t:S.anim||S.clock||0,sc:d.scene||'lead',f:'',fl:'实时系统',id:d.entity_type==='discovery'?'src':d.entity_type==='research'?'enr':'crm',type:d.event_type==='fail'?'fail':d.event_type==='done'?'done':d.event_type==='rev'?'rev':'run',text:d.message});if(S.log.length>200)S.log.shift();}
-      if(S.modal==='real')renderReal();
-      clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(()=>{if(S.modal==='real')renderReal();}),400);
+      rr();clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(rr),400);
     }catch(_){}};
     ws.onclose=()=>{B.ws=null;if(B.tok)setTimeout(connectWS,5000);};
   }catch(_){}
 }
 async function refreshData(){
   B.health=await fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
-  if(!B.tok)return;
+  if(!B.tok)return injectBtn();
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
     [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([
@@ -37,13 +37,14 @@ async function refreshData(){
     ]);
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
   }catch(_){}
+  injectBtn();
 }
 function injectBtn(){
-  const b=$('#bReal');if(!b)return;
-  fetch(API+'/health').then(r=>r.json()).then(h=>{if(h.ok){b.textContent=B.tok?'真实后端 · 在线':'登录真实后端';b.style.borderColor='#4fc48b';}}).catch(()=>{});
+  const c=$('#conn');if(!c)return;const h=B.health;
+  c.textContent=B.tok?('已连接 · '+(B.user||'admin')):(h&&h.ok?'未登录':'后端未连接');c.className='conn'+(B.tok?' on':'');
 }
 function tabBtns(){
-  return [['discover','找客户'],['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
+  return [['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
     `<button class="${B.tab===k?'on':''}" data-act="realTab" data-v="${k}">${l}</button>`).join('');
 }
 function viewStatus(){
@@ -74,7 +75,7 @@ function viewQuote(){
 }
 function viewCRM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
-  const rows=B.leads.slice(0,12).map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.status)}</td><td>${l.in_crm?tag('f','已入库'):btn('一键入库 + AI 写信','discOnboardDraft',l.id,1)}</td></tr>`).join('');
+  const rows=B.leads.slice(0,12).map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.status)}</td><td>${l.in_crm?tag('f','已入库'):btn('去审阅','discReview',l.id,1)}</td></tr>`).join('');
   const ib=B.inbox||{};
   return `<h5>新增线索（域名/邮箱/电话自动去重）</h5><div class="grid3"><input id="rl-name" placeholder="公司名称"><input id="rl-dom" placeholder="域名如 acme.example"><input id="rl-mail" placeholder="邮箱"></div>
     <div style="margin:6px 0">${btn('录入并去重校验','realAddLead',null,1)}</div>
@@ -101,7 +102,7 @@ const VIEWS={status:viewStatus,quote:viewQuote,crm:viewCRM,doc:viewDoc,llm:viewL
 function renderReal(){
   const fn=VIEWS[B.tab]||viewStatus;
   const body=`<div class="tabs">${tabBtns()}</div>`+fn();
-  showModal('real','真实后端控制台 · raxlio.com',body,btn('刷新数据','realRefresh'),true);
+  showModal('real','系统后台 · raxlio.com',body,btn('刷新数据','realRefresh'),true);
   const h=$('#modal header .demo');if(h){h.className='tag tg-f';h.textContent='真实后端';}
 }
 async function openPdf(kind,id){
@@ -109,35 +110,34 @@ async function openPdf(kind,id){
   if(!r.ok)return toast('PDF 下载失败');
   const url=URL.createObjectURL(await r.blob());window.open(url,'_blank');
 }
-window.__slApi={API,B,VIEWS,api,refreshData,renderReal,injectBtn};
+window.__slApi={API,B,VIEWS,api,refreshData,renderReal,rr,injectBtn};
 Object.assign(A,{
   async realOpen(){await refreshData();renderReal();},
   realTab(v){B.tab=v;renderReal();},
-  async realRefresh(){await refreshData();renderReal();toast('已刷新真实后端数据');},
+  async realRefresh(){await refreshData();rr();toast('已刷新数据');},
   async realLogin(){try{const res=await api('/auth/login',{method:'POST',json:{username:$('#ra-u').value.trim(),password:$('#ra-p').value}});
-    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);B.tab='discover';await refreshData();renderReal();injectBtn();toast('登录成功');}catch(e){toast(e.message);}},
-  realLogout(){B.tok='';B.user='';B.tab='status';localStorage.removeItem('sl_jwt');renderReal();},
+    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();closeModal();toast('登录成功：左侧选择客户，或点击「＋ 找客户」');}catch(e){toast(e.message);}},
+  realLogout(){B.tok='';B.user='';B.tab='status';localStorage.removeItem('sl_jwt');injectBtn();renderReal();},
   async realCreateQuote(){try{const cmd=$('#ra-cmd').value.trim();const pr=await api('/quotes/parse',{method:'POST',json:{command:cmd}});const p=pr.parsed;
     if(!p.customer||!p.product||!p.power||!p.chip||!p.driver||!p.qty||!p.currency)return toast('指令缺少必要字段');
-    await api('/quotes',{method:'POST',json:Object.assign({margin:0.28,source_command:cmd,parsed_by:pr.parsed_by},p)});await refreshData();renderReal();toast('已创建真实报价');}catch(e){toast(e.message);}},
+    await api('/quotes',{method:'POST',json:Object.assign({margin:0.28,source_command:cmd,parsed_by:pr.parsed_by},p)});await refreshData();rr();toast('已创建真实报价');}catch(e){toast(e.message);}},
   async realFillCost(id){const val=prompt('请输入物料 ACC-HC-02 核实成本（USD）：','0.85');if(!val||!(+val>0))return;
     try{await api('/erp/materials/manual',{method:'POST',json:{sku:'ACC-HC-02',name:'蜂窝防眩网',unit_cost_usd:+val}});
-      await api(`/quotes/${id}`,{method:'PATCH',json:{}});await refreshData();renderReal();toast('成本已补录并重算报价');}catch(e){toast(e.message);}},
+      await api(`/quotes/${id}`,{method:'PATCH',json:{}});await refreshData();rr();toast('成本已补录并重算报价');}catch(e){toast(e.message);}},
   async realQAct(v){const [act,id]=v.split(':');try{
     if(act==='reject'){const reason=prompt('退回原因：','利润率偏低')||'请调整';await api(`/quotes/${id}/reject`,{method:'POST',json:{reason}});}
     else await api(`/quotes/${id}/${act}`,{method:'POST',json:{}});
-    await refreshData();renderReal();toast('操作成功');}catch(e){toast(e.message);}},
+    await refreshData();rr();toast('操作成功');}catch(e){toast(e.message);}},
   async realAddLead(){try{const r=await api('/leads',{method:'POST',json:{name:$('#rl-name').value.trim()||'Test Co.',domain:$('#rl-dom').value.trim(),email:$('#rl-mail').value.trim()}});
-    await refreshData();renderReal();toast(r.deduped?'命中去重规则：已关联既有客户':'新线索已入待确认队列');}catch(e){toast(e.message);}},
-  async realLeadOk(id){try{await api(`/leads/${id}/confirm-crm`,{method:'POST'});await refreshData();renderReal();toast('已确认入库 CRM');}catch(e){toast(e.message);}},
+    await refreshData();rr();toast(r.deduped?'命中去重规则：已关联既有客户':'新线索已入待确认队列');}catch(e){toast(e.message);}},
   async realUploadDoc(){const f=$('#rd-file').files[0];if(!f)return toast('请选择 .step/.stp/.igs/.stl 文件');
     const fd=new FormData();fd.append('file',f);fd.append('model_code',$('#rd-model').value.trim()||'TL-20');
-    try{await api('/docs/upload',{method:'POST',body:fd});await refreshData();renderReal();toast('模型已上传并加入队列');}catch(e){toast(e.message);}},
-  async realDocOk(id){try{await api(`/docs/${id}/approve`,{method:'POST'});await refreshData();renderReal();toast('资料已审批并生成 Data Sheet PDF');}catch(e){toast(e.message);}},
+    try{await api('/docs/upload',{method:'POST',body:fd});await refreshData();rr();toast('模型已上传并加入队列');}catch(e){toast(e.message);}},
+  async realDocOk(id){try{await api(`/docs/${id}/approve`,{method:'POST'});await refreshData();rr();toast('资料已审批并生成 Data Sheet PDF');}catch(e){toast(e.message);}},
   async realSaveKey(p){const k=$(`#rk-${p}`).value.trim();if(!k)return toast('请先输入密钥');
-    try{await api(`/llm/providers/${p}`,{method:'PUT',json:{api_key:k}});await refreshData();renderReal();toast('密钥已保存至服务器');}catch(e){toast(e.message);}},
-  async realTestKey(p){try{const r=await api(`/llm/providers/${p}/test`,{method:'POST'});await refreshData();renderReal();toast(`连接成功（${r.count} 个模型）`);}catch(e){toast(e.message);}},
-  async realTaskMode(v){const [k,m,p]=v.split(':');try{await api(`/llm/tasks/${k}`,{method:'PUT',json:{mode:m,provider:p}});await refreshData();renderReal();toast('任务路由已更新');}catch(e){toast(e.message);}},
+    try{await api(`/llm/providers/${p}`,{method:'PUT',json:{api_key:k}});await refreshData();rr();toast('密钥已保存至服务器');}catch(e){toast(e.message);}},
+  async realTestKey(p){try{const r=await api(`/llm/providers/${p}/test`,{method:'POST'});await refreshData();rr();toast(`连接成功（${r.count} 个模型）`);}catch(e){toast(e.message);}},
+  async realTaskMode(v){const [k,m,p]=v.split(':');try{await api(`/llm/tasks/${k}`,{method:'PUT',json:{mode:m,provider:p}});await refreshData();rr();toast('任务路由已更新');}catch(e){toast(e.message);}},
   realPdf(v){const [k,id]=v.split(':');openPdf(k,id);}
 });
 injectBtn();

@@ -54,9 +54,9 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   inp:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`每日自动搜客计划 ${B.campaigns.filter(x=>x.enabled).length} 条启用（东南亚）`:'登录后同步真实搜客计划';},proc:'Gemini Google Search 联网搜客 + 官网实时抓取核验',
   out:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`累计真实客户 ${B.leads.length} 家`:'尚未加载';},
   extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
-  acts:()=>[B('打开找客户面板','realOpen',null,1),B('同步官网产品库','discSyncCatalog')],
+  acts:()=>[B('登录系统后台','realOpen',null,1)],
   params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
- N('enr','析','深度背调与PDF',255,30,{deps:['src'],dur:8,ai:'enr',
+ N('enr','析','深度背调',255,30,{deps:['src'],dur:8,ai:'enr',
   task:c=>c.f&&c.f.realLead?`对 ${c.f.realLead.name} 做深度背调并生成 PDF`:`分析客户资料`,
   inp:c=>c.f&&c.f.realLead?`官网：${c.f.realLead.domain||'未知'} · 来源：${c.f.realLead.source}`:'公开网页与全网检索',
   proc:'多页面抓取官网产品/案例/联系方式 + Gemini 全网搜索 + 生成 A4 中文背调 PDF',
@@ -64,10 +64,10 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
     if(rl.research_status==='done')return `已完成背调（官网产品 ${p} 项 · 案例 ${cs} 项 · PDF 已生成）`;
     if(rl.research_status==='running')return '正在深度抓取官网与全网搜索…';return '待执行深度背调（点击下方开始）';},
   extra:c=>c.f&&c.f.realLead&&c.f.realLead.ai_note?`<span class="sec">背调核心结论</span><div class="note" style="margin-top:0;white-space:pre-line">${esc(c.f.realLead.ai_note)}</div>`:'',
-  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('去找客户','findOpen',null,1)];
     if(rl.research_status==='done')return [B('查看背调报告','discViewResearch',rl.id,1),B('打开 A4 PDF','discOpenPdf',rl.id),B('重新背调','discResearch',rl.id)];
-    return [B('立即深度背调','discResearch',rl.id,1),B('打开找客户面板','realOpen')];}}),
- N('crm','确','负责人审阅入库',510,30,{deps:['enr'],dur:2,type:'human',
+    return [B('立即深度背调','discResearch',rl.id,1),B('去找客户','findOpen')];}}),
+ N('crm','确','审阅入库',510,30,{deps:['enr'],dur:2,type:'human',
   task:c=>c.f&&c.f.realLead?`审阅 ${c.f.realLead.name} 背调 PDF 并决定是否入库`:'等待真实线索',
   inp:'第 2 步深度背调 PDF（产品、案例、联系方式与匹配建议）',proc:'按域名 / 邮箱 / 电话自动去重；真人查看背调 PDF 无误后点击确认入库 CRM',
   fin(c){setSt(c,'review','待确认');},
@@ -75,13 +75,13 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   out:c=>c.f&&c.f.realLead&&c.f.realLead.in_crm?'已确认写入真实 CRM 客户库':'尚未入库',
   extra:c=>{const rl=c.f&&c.f.realLead;if(!rl)return '';const rj=rl.research_json||{};const st=rl.research_status==='done'?`已背调（${(rj.website_products||[]).length} 产品 / ${(rj.project_cases||[]).length} 案例）`:'尚未背调';
     return `<span class="sec">背调与联系方式核验</span><div class="note" style="margin-top:0">背调：${st}<br>官网：${esc(rl.domain||'未知')}<br>邮箱：${esc(rl.email||'未查到')}<br>电话：${esc(rl.phone||'未知')}</div>`;},
-  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('去找客户','findOpen',null,1)];
     if(rl.status==='pending_confirm'){
       if(rl.research_status==='done')return [B('先看背调 PDF','discViewResearch',rl.id,1),B('确认入库 + AI 写信','discOnboardDraft',rl.id,1),B('仅入库','realLeadOk',rl.id),B('不跟进','discDrop',rl.id)];
       return [B('先执行深度背调','discResearch',rl.id,1),B('不跟进','discDrop',rl.id)];
     }
     if(rl.in_crm)return [B('查看背调报告','discViewResearch',rl.id),B(rl.touch_count>0?'预览开发信':'AI 写开发信',rl.touch_count>0?'discPreview':'discDraft',rl.id,1)];
-    return [B('打开找客户面板','realOpen')];}}),
+    return [B('去找客户','findOpen')];}}),
  N('out','信','营销触达',765,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
   enter(c){c.n.phase='draft';c.D.letter='';c.D.letterAI=false;runNode(c);},
   task:c=>c.f&&c.f.realLead?`为 ${c.f.realLead.name} 匹配 artdonlighting.com 产品写信`:'等待确认入库',
@@ -93,7 +93,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   why:'开发信必须经过你预览并批准排程后才会发送',
   out:c=>{const rl=c.f&&c.f.realLead;if(rl&&rl.touch_count>0)return `已生成 ${rl.touch_count} 次触达计划（状态：${rl.draft_status}）`;return '尚未起草开发信';},
   extra:c=>{const rl=c.f&&c.f.realLead;return rl&&rl.touch_count>0?`<div class="note">点击下方「预览开发信」即可直接在网页中查看完整主题、正文与匹配的官网产品链接。</div>`:'';},
-  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('打开找客户面板','realOpen',null,1)];
+  acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('去找客户','findOpen',null,1)];
     if(rl.status==='pending_confirm')return [B('一键入库 + AI 写信','discOnboardDraft',rl.id,1)];
     if(rl.touch_count>0)return [B('预览开发信','discPreview',rl.id,1),B('重新 AI 生成','discDraft',rl.id),B('批准排程','discApproveOut',rl.id)];
     return [B('AI 写开发信','discDraft',rl.id,1)];}}),
@@ -107,17 +107,17 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   why:c=>c.n.status==='review'?'询盘 / 报价类回复必须审批后才发送':'关键信息缺失时不自行猜测，等待客户补充',
   out:c=>`需求已确认：${cfgS(c.D.p)} · ${c.D.p.qty} 套 · ${c.D.p.currency}`,
   acts:c=>c.n.status==='review'?[B('审阅回复草稿','work','rep',1)]:c.n.status==='wait'?[B('模拟客户补充信息','custSupp',null,1),B('查看对话','work','rep')]:c.n.status==='done'?[B('查看对话与需求','work','rep')]:[]}),
- N('match','配','产品匹配',1275,330,{deps:['rep'],dur:5,type:'rule',
+ N('match','配','产品匹配',0,330,{deps:['rep'],dur:5,type:'rule',
   task:c=>`在产品库中匹配 ${c.D.p.power}W ${c.D.p.product}`,inp:'已确认的需求',proc:'产品库检索 + 配置规则筛选',
   out:c=>`推荐 ${model(c.D.p)} 系列 · ${cfgS(c.D.p)}`,
   extra:c=>c.n.status==='done'?matchHTML(c.D):''}),
- ...tail({cfg:[1020,245],cost:[1020,415],quo:[765,330],appr:[510,330],conf:[255,330],ord:[0,330]},'match'),
+ ...tail({cfg:[255,245],cost:[255,415],quo:[510,330],appr:[765,330],conf:[1020,330],ord:[1275,330]},'match'),
  R('r1','CRM（自建）',543,-48,['crm'],'客户档案与潜在客户名单由自建 CRM 管理。演示中只展示关联关系，不连接真实 CRM。'),
  R('r2','邮件 / WhatsApp / 官网',906,-48,['out','rep'],'对外通道。演示中所有发送都是模拟；WhatsApp 的真实接入方式取决于账号类型，见左侧工具条「WhatsApp 接入说明」。',190),
- R('r3','产品库',1308,478,['match'],'产品与配置规则由产品管理系统提供。演示中使用写在前端的示例产品库。'),
- R('r4','易飞 ERP · 成本',1053,560,['cost'],'成本、库存、交期在真实运行时必须来自业务系统，不能由语言模型生成。演示中使用示例价格表。'),
- R('r5','报价系统',798,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
- R('r6','易飞 ERP · 订单',33,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
+ R('r3','产品库',33,478,['match'],'产品与配置规则由产品管理系统提供。演示中使用写在前端的示例产品库。'),
+ R('r4','易飞 ERP · 成本',288,560,['cost'],'成本、库存、交期在真实运行时必须来自业务系统，不能由语言模型生成。演示中使用示例价格表。'),
+ R('r5','报价系统',543,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
+ R('r6','易飞 ERP · 订单',1308,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
  ],init(sc){
   sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
   mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});

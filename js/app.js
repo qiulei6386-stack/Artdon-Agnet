@@ -17,8 +17,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='fsel'){const sc=cur();sc.fi=+t.value;S.sel=null;toast('已切换到：'+F().label);}
-  else if(t.dataset.plan){const c=cx('out');if(c.n.status!=='review')return;const el=$('#letter');if(el)c.D.letter=el.value;c.D.plan[t.dataset.plan]=t.value;mkTouches(c.D);WORK.out();}
+  if(t.dataset.plan){const c=cx('out');if(c.n.status!=='review')return;const el=$('#letter');if(el)c.D.letter=el.value;c.D.plan[t.dataset.plan]=t.value;mkTouches(c.D);WORK.out();}
   else if(t.dataset.cfg){const path=t.dataset.cfg.split('.');let o=CFG;for(const k of path.slice(0,-1))o=o[k];o[path[path.length-1]]=t.type==='checkbox'?t.checked:t.value.trim();
     if(path[0]==='tasks'&&path[2]==='prov')CFG.tasks[path[1]].model='';saveCfg();
     if(S.modal==='cfg'&&(t.tagName==='SELECT'||t.type==='checkbox'))WORK.cfg();}
@@ -41,7 +40,7 @@ stage.addEventListener('pointermove',e=>{
 });
 function ptrEnd(){
   if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag');
-  if(!p.moved){S.inboxOpen=false;if(p.id)S.sel=S.sel===p.id?null:p.id;else S.sel=null;}
+  if(!p.moved){S.inboxOpen=false;if(p.id)S.sel=p.id;}
 }
 stage.addEventListener('pointerup',ptrEnd);stage.addEventListener('pointercancel',ptrEnd);
 stage.addEventListener('wheel',e=>{

@@ -1,7 +1,7 @@
 /* Soulighting AI Workflow Center · js/fx.js — 流转动画与操作反馈：连线粒子、交接彗星、节点状态切换特效、完成庆祝、浮层 / 待办 / 指令卡反馈 */
 'use strict';
 /* 持续性的流动由模拟时钟驱动（暂停即停）；一次性的反馈用 CSS 动画（css/fx.css）。系统开启「减少动态效果」时全部关闭 */
-const FXS={key:'',prev:{},hand:{},clock:0,todo:-1,popId:null,dock:{},rm:!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)};
+const FXS={key:'',prev:{},hand:{},clock:0,todo:-1,popId:null,popF:'',dock:{},rm:!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)};
 const FXS_NODE=['fx-run','fx-wait','fx-rev','fx-done','fx-fail','fx-idle','fx-held'];
 function fxRestart(el,cls,drop){el.classList.remove(cls,...(drop||[]));void el.offsetWidth;el.classList.add(cls);}
 /* 从节点向外迸发的小光点：整条流程走完，或人工审批通过时出现 */
@@ -29,7 +29,7 @@ function fxNodes(sc,f,vs){
     const w=vs[id],st=w.held?'held':w.cls,pv=FXS.prev[id];FXS.prev[id]=st;
     if(quiet||FXS.rm||pv===undefined||pv===st)continue;
     const r=els.n[id],el=r.el;
-    if(pv==='idle'&&st==='run'&&!sc.defs[id].agg)FXS.hand[id]=clk;
+    if(pv==='idle'&&st!=='idle'&&st!=='held'&&!sc.defs[id].agg)FXS.hand[id]=clk; /* 这一步被唤醒：上游连线跑一颗彗星过来 */
     fxRestart(el,'fx-'+st,FXS_NODE);fxRestart(r.bd,'bump');
     clearTimeout(el._fx);el._fx=setTimeout(()=>{el.classList.remove(...FXS_NODE);r.bd.classList.remove('bump');},1200); /* 页面在后台时 animationend 可能不触发，定时兜底 */
     if(st==='done'){const last=!sc.edges.some(e=>e.a===id&&!e.res);if(last)fxBurst(el,16,'var(--done)');else if(pv==='rev')fxBurst(el,9,'var(--done)');}
@@ -42,12 +42,13 @@ function fxEdge(o,c){
   if(!o.fx){const mk=(t,cl,r)=>{const e=document.createElementNS(NS,t);e.setAttribute('class',cl);if(r)e.setAttribute('r',r);edgeG.append(e);return e;};
     o.fx={tr:mk('path','e-trail'),hd:mk('circle','e-comet',4.6),dots:[0,1,2].map(()=>mk('circle','e-dot',2.7))};}
   const x=o.fx;if(x.d!==o._d){x.d=o._d;x.tr.setAttribute('d',o._d);x.len=o.b.getTotalLength();}
-  const act=c==='act',clk=fxClock();
+  const pend=c==='pend',act=c==='act'||pend,clk=fxClock(),sp=pend?.14:Math.min(.5,150/Math.max(120,x.len)),nd=pend?1:3;
+  if(x.c!==c){x.c=c;for(const d of x.dots)d.setAttribute('class','e-dot'+(pend?' pend':''));}
   for(let i=0;i<3;i++){const d=x.dots[i];
-    if(!act){if(d._on){d._on=0;d.style.display='none';}continue;}
-    const p=o.b.getPointAtLength(((clk*.42+i/3)%1)*x.len);d.setAttribute('cx',p.x.toFixed(1));d.setAttribute('cy',p.y.toFixed(1));
+    if(!act||i>=nd){if(d._on){d._on=0;d.style.display='none';}continue;}
+    const p=o.b.getPointAtLength(((clk*sp+i/3)%1)*x.len);d.setAttribute('cx',p.x.toFixed(1));d.setAttribute('cy',p.y.toFixed(1));
     if(!d._on){d._on=1;d.style.display='inline';}}
-  const t0=FXS.hand[o.e.b],p=t0==null?2:(clk-t0)/.6;
+  const t0=FXS.hand[o.e.b],p=t0==null?2:(clk-t0)/Math.max(.6,x.len/900);
   if(p>=0&&p<=1){
     const seg=Math.min(64,x.len*.5),at=p*(x.len+seg),h=o.b.getPointAtLength(Math.min(x.len,at));
     x.tr.setAttribute('stroke-dasharray',`${seg.toFixed(1)} ${(x.len+seg*2).toFixed(1)}`);x.tr.setAttribute('stroke-dashoffset',(seg-at).toFixed(1));
@@ -59,7 +60,9 @@ function fxEdge(o,c){
 function fxUI(){
   if(FXS.rm)return;
   const n=todo().length;if(FXS.todo>=0&&n!==FXS.todo)fxRestart($('#bInbox'),n>FXS.todo?'ping':'bump',['ping','bump']);FXS.todo=n;
-  const id=pop.hidden?null:S.scene+'|'+S.sel;if(id&&id!==FXS.popId)fxRestart(pop,'pin');FXS.popId=id;
+  const id=pop.hidden?null:S.scene+'|'+S.sel,fk=id&&(id+'|'+cur().fi);
+  if(id&&!FXS.popId)fxRestart(pop,'open',['pin']);else if(fk&&fk!==FXS.popF)fxRestart(pop,'pin',['open']);FXS.popId=id;FXS.popF=fk;
+  if(pop.classList.contains('pin')||pop.classList.contains('open')){clearTimeout(pop._fx);pop._fx=setTimeout(()=>pop.classList.remove('pin','open'),450);}
   if(!$('#dkRes').hidden&&!$('#dkBody').hidden)for(const k of ['rb1','rb2','rb3','rb4']){
     const el=$('#'+k),b=el.querySelector('h4 .badge'),v=b?b.className:'';
     if(FXS.dock[k]!==undefined&&v&&FXS.dock[k]!==v)fxRestart(el,'flash');FXS.dock[k]=v;}
@@ -71,6 +74,7 @@ document.addEventListener('animationend',e=>{
   else if(e.animationName==='fx-bump'||e.animationName==='fx-ping')c.remove('bump','ping');
   else if(e.animationName==='fx-tap')c.remove('tap');
   else if(e.animationName==='fx-flash')c.remove('flash');
+  else if(t.id==='pop'||t.id==='pScroll')$('#pop').classList.remove('pin','open');
 });
 /* 按钮按下的反馈 */
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&!FXS.rm)fxRestart(b,'tap');},true);

@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Artdon AI Workflow Center</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("sl_theme")||"dark";if(localStorage.getItem("sl_lang")==="en")document.documentElement.lang="en";}catch(e){document.documentElement.dataset.theme="dark";}</script>
-<link rel="stylesheet" href="css/styles.css?v=20261206c">
-<link rel="stylesheet" href="css/robots.css?v=20261206c">
-<link rel="stylesheet" href="css/fx.css">
+<link rel="stylesheet" href="css/styles.css?v=20261207a">
+<link rel="stylesheet" href="css/shell.css?v=20261207a">
+<link rel="stylesheet" href="css/panels.css?v=20261207a">
+<link rel="stylesheet" href="css/robots.css?v=20261207a">
+<link rel="stylesheet" href="css/fx.css?v=20261207a">
 </head>
 <body>
 <header id="top">
@@ -21,24 +23,30 @@
     <button data-act="scene" data-v="quote">② 一句话报价</button>
     <button data-act="scene" data-v="doc">③ 技术资料</button>
   </nav>
-  <div class="seg" id="modes" aria-label="模式">
-    <button data-act="mode" data-v="run">运行查看</button>
-    <button data-act="mode" data-v="edit">流程编辑</button>
-  </div>
+  <span class="sp"></span>
+  <button id="bInbox" data-act="inbox">待我处理 0</button>
   <div class="seg" id="prefs" aria-label="界面">
     <button id="bLang" data-act="lang" data-notr title="切换中英文界面">EN</button>
     <button id="bTheme" data-act="theme" title="切换浅色或深色界面">☀ 浅色</button>
   </div>
   <div id="ctrl">
-    <button class="pri" id="bReal" data-act="realOpen" data-notr>找客户 / 工作台</button>
-    <button data-act="realRefresh" data-notr>刷新</button>
+    <span id="conn" class="conn">未连接</span>
+    <button id="bReal" data-act="realOpen">系统后台</button>
   </div>
 </header>
 
+<div id="shell">
+<aside id="side">
+  <div class="sd-top"><b id="sdTitle">客户</b><span class="dim" id="sdCnt"></span><span class="sp"></span><button class="ghost" data-act="realRefresh" title="刷新数据" aria-label="刷新数据">↻</button><button class="pri sm" data-act="findOpen" title="打开「客户搜寻」工作区">＋ 找客户</button></div>
+  <input id="sdQ" type="search" placeholder="筛选：名称 / 国家" aria-label="筛选客户">
+  <div class="sd-f" id="sdF"></div>
+  <div id="sdList"></div>
+</aside>
 <main id="stage">
   <div id="world"><svg id="edges"><defs>
     <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#474d6b"/></marker>
     <marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#a9b3ff"/></marker>
+    <marker id="m-pend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#c9a252"/></marker>
     <marker id="m-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#58619c"/></marker>
     <marker id="m-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#8a4a52"/></marker>
   </defs><g id="edgeG"></g></svg><div id="nodes"></div></div>
@@ -54,29 +62,23 @@
     <button data-act="work" data-v="guide" data-tip="三个场景的体验指引"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 3 1.7c-.7.5-1 .9-1 1.8M10 14.2v.3"/></svg></button>
     <button data-act="work" data-v="wa" data-tip="WhatsApp 接入说明（真实接入前需确认）"><svg viewBox="0 0 20 20"><path d="M4 16l1-3.2A6.5 6.5 0 1 1 7.4 15L4 16z"/><path d="M8 8.5c.3 1.6 1.6 2.9 3.2 3.3"/></svg></button>
     <hr>
+    <button data-act="modeToggle" id="tEdit" data-tip="流程编辑：拖拽节点、修改名称与参数"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.4L13.6 3.8l2.6 2.6-8.8 8.8L4 16zM12 5.4l2.6 2.6"/></svg></button>
     <button class="rsv" data-act="rsv" data-v="添加节点" data-tip="添加节点（规划中）"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M10 7v6M7 10h6"/></svg></button>
     <button class="rsv" data-act="rsv" data-v="连线编辑" data-tip="连线编辑（规划中）"><svg viewBox="0 0 20 20"><circle cx="5" cy="14" r="2"/><circle cx="15" cy="6" r="2"/><path d="M7 13c4-1 3-5 6-6"/></svg></button>
   </div>
 
   <div id="cbar" class="ui card">
     <span class="dim" id="cbLabel">当前客户</span>
-    <select id="fsel" aria-label="选择客户流程"></select>
+    <b id="cbName"></b>
     <span class="stg" id="cbStage"></span>
-    <span class="sp"></span>
     <button class="sm" id="bTake" data-act="take">人工接管</button>
   </div>
-
-  <div id="strip" class="ui card">
+  <div id="strip" class="ui">
     <span class="lg s-idle badge">待执行</span><span class="lg s-run badge">处理中</span><span class="lg s-wait badge">等待回复</span><span class="lg s-rev badge">待审批</span><span class="lg s-done badge">已完成</span><span class="lg s-fail badge">失败</span>
-    <button id="bInbox" data-act="inbox">待我处理 0</button>
   </div>
   <div id="inbox" class="ui card" hidden></div>
   <div id="editTip" class="ui card" hidden>流程编辑：拖拽节点调整布局，点击节点修改名称与示例参数（增删节点、连线为规划中功能）</div>
-  <div id="hint" class="ui">滚轮缩放 · 拖动空白处平移 · 拖动节点调整位置 · 点击节点看详情</div>
-
-  <div id="pop" class="ui card" hidden>
-    <div id="pHead"></div><div id="pProg"></div><div id="pBody"></div><div id="pAct"></div><div id="pX"></div><div id="pEv"></div><div id="pEdit"></div>
-  </div>
+  <div id="hint" class="ui">滚轮缩放 · 拖动空白处平移 · 点击节点，在右侧打开它自己的工作区</div>
 
   <div id="logPanel" class="ui card" hidden>
     <header><span>事件日志</span><small id="logCnt" class="dim" style="font-weight:400"></small><span class="sp"></span><button class="ghost" data-act="log" aria-label="关闭日志">✕</button></header>
@@ -110,28 +112,35 @@
   <div id="toast" class="ui card" role="status"></div>
   <div id="modal" class="ui" hidden></div>
 </main>
+<aside id="pop" hidden>
+  <div id="pHead"></div>
+  <div id="pScroll"><div id="pProg"></div><div id="pLive"></div><div id="pBody"></div><div id="pAct"></div><div id="pX"></div><div id="pEv"></div><div id="pEdit"></div></div>
+</aside>
+</div>
 
 <!-- 普通脚本按依赖顺序加载（defer 保证在 DOM 解析完成后依次执行，双击 file:// 打开也可用） -->
-<script defer src="js/data.js"></script>
-<script defer src="js/engine.js"></script>
-<script defer src="js/nodes.js?v=20261206b"></script>
-<script defer src="js/llm.js"></script>
-<script defer src="js/modals.js"></script>
-<script defer src="js/actions.js"></script>
-<script defer src="js/canvas.js?v=20261206c"></script>
-<script defer src="js/robots.js?v=20261206c"></script>
-<script defer src="js/fx.js?v=20261206c"></script>
-<script defer src="js/i18n-dict-1.js"></script>
-<script defer src="js/i18n-dict-2.js"></script>
-<script defer src="js/i18n-dict-3.js"></script>
-<script defer src="js/i18n-dict-4.js"></script>
-<script defer src="js/i18n-dict-5.js"></script>
-<script defer src="js/i18n-dict-6.js"></script>
-<script defer src="js/i18n.js"></script>
-<script defer src="js/app.js?v=20261206c"></script>
-<script defer src="js/api.js?v=20261206c"></script>
-<script defer src="js/api-discovery.js?v=20261206d"></script>
-<script defer src="js/api-research.js?v=20261206b"></script>
-<script defer src="js/api-canvas.js?v=20261206c"></script>
+<script defer src="js/data.js?v=20261207a"></script>
+<script defer src="js/engine.js?v=20261207a"></script>
+<script defer src="js/nodes.js?v=20261207a"></script>
+<script defer src="js/llm.js?v=20261207a"></script>
+<script defer src="js/modals.js?v=20261207a"></script>
+<script defer src="js/actions.js?v=20261207a"></script>
+<script defer src="js/canvas.js?v=20261207a"></script>
+<script defer src="js/panel.js?v=20261207a"></script>
+<script defer src="js/robots.js?v=20261207a"></script>
+<script defer src="js/fx.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-1.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-2.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-3.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-4.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-5.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-6.js?v=20261207a"></script>
+<script defer src="js/i18n-dict-7.js?v=20261207a"></script>
+<script defer src="js/i18n.js?v=20261207a"></script>
+<script defer src="js/app.js?v=20261207a"></script>
+<script defer src="js/api.js?v=20261207a"></script>
+<script defer src="js/api-panels.js?v=20261207a"></script>
+<script defer src="js/api-actions.js?v=20261207a"></script>
+<script defer src="js/api-canvas.js?v=20261207a"></script>
 </body>
 </html>

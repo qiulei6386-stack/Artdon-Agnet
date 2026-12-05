@@ -9,27 +9,33 @@ function build(){
   for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
   for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
-    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div>`;
+    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div>`;
       els.n[id]={el,nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
       el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);}
     el.style.width=l.w+'px';nodesEl.append(el);}
-  pop._edit=null;$('#fsel')._h=null;
+  pop._edit=null;
   if(!sc.fitted){sc.fitted=true;fit();}
   fxEnter(sc);
 }
-function pads(){return {l:64,r:20,t:64,b:dock.offsetHeight+30};}
+function pads(){return {l:64,r:24,t:64,b:(dock.hidden?0:dock.offsetHeight)+38};}
 function fit(){
   const sc=cur(),W=stage.clientWidth,H=stage.clientHeight;if(!W||!H)return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id of sc.order){const n=sc.lay[id];x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+n.w);y1=Math.max(y1,n.y+n.h);}
   const p=pads(),aw=Math.max(120,W-p.l-p.r),ah=Math.max(120,H-p.t-p.b);
   const k=Math.max(.25,Math.min(1.15,aw/(x1-x0),ah/(y1-y0)));
   sc.view={k,x:p.l+(aw-(x1-x0)*k)/2-x0*k,y:p.t+(ah-(y1-y0)*k)/2-y0*k};sc.touched=false;
+  /* 画布太窄、整张图会小到看不清时：改为以选中的节点为中心，保持可读的大小（仍可拖动、缩放查看其他部分） */
+  const n=S.sel&&sc.lay[S.sel];if(n&&k<.5){const kk=Math.min(.72,Math.max(.5,aw/760));sc.view={k:kk,x:p.l+aw/2-(n.x+n.w/2)*kk,y:p.t+ah/2-(n.y+n.h/2)*kk};}
 }
+let glideT;function refit(){world.classList.add('glide');clearTimeout(glideT);glideT=setTimeout(()=>world.classList.remove('glide'),380);fit();}
 function zoomAt(px,py,f){const v=cur().view,k=Math.max(.25,Math.min(2.2,v.k*f)),wx=(px-v.x)/v.k,wy=(py-v.y)/v.k;v.k=k;v.x=px-wx*k;v.y=py-wy*k;cur().touched=true;}
 function zoomBy(f){zoomAt(stage.clientWidth/2,stage.clientHeight/2,f);}
 function port(n,s){const cx=n.x+n.w/2,cy=n.y+n.h/2;return s==='r'?[n.x+n.w,cy,1,0]:s==='l'?[n.x,cy,-1,0]:s==='b'?[cx,n.y+n.h,0,1]:[cx,n.y,0,-1];}
 function edgePath(a,b){
   const dx=(b.x+b.w/2)-(a.x+a.w/2),dy=(b.y+b.h/2)-(a.y+a.h/2);let sa,sb;
+  if(b.x+b.w<a.x&&b.y>a.y+a.h+20){ /* 换行：从上一行末尾走到下一行开头，沿两行之间的通道折返，不穿过节点 */
+    const ax=a.x+a.w/2,ay=a.y+a.h,bx=b.x+b.w/2,my=Math.min(ay+42,(ay+b.y)/2),r=Math.min(18,(b.y-my)/2,my-ay);
+    return `M${ax},${ay} L${ax},${my-r} Q${ax},${my} ${ax-r},${my} L${bx+r},${my} Q${bx},${my} ${bx},${my+r} L${bx},${b.y}`;}
   if(Math.abs(dx)>=Math.abs(dy)*.9){sa=dx>0?'r':'l';sb=dx>0?'l':'r';}else{sa=dy>0?'b':'t';sb=dy>0?'t':'b';}
   const p=port(a,sa),q=port(b,sb),d=Math.max(30,Math.hypot(q[0]-p[0],q[1]-p[1])*.42);
   return `M${p[0]},${p[1]} C${p[0]+p[2]*d},${p[1]+p[3]*d} ${q[0]+q[2]*d},${q[1]+q[3]*d} ${q[0]},${q[1]}`;
@@ -60,7 +66,10 @@ function whyLine(v){
   return '';
 }
 const isLive=()=>!!(window.__slApi&&window.__slApi.B&&window.__slApi.B.tok);
+const live_tick=()=>{const a=window.__slApi;if(a&&a.tickLive)a.tickLive();};
 function render(){
+  live_tick();
+  {const sc=cur(),k=S.sel+'|'+stage.clientWidth+'|'+stage.clientHeight;if(sc._fk!==k){const first=!sc._fk;sc._fk=k;if(!sc.touched&&!first)refit();stage.classList.toggle('narrow',stage.clientWidth<820);}}
   const sc=cur(),v=sc.view,f=F(),live=isLive(),clk=S.running?S.clock:(live?(S.anim||0):S.clock);
   world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
   stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
@@ -86,12 +95,12 @@ function render(){
     if(o._d!==d){o._d=d;o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
     let c='res';
     if(!o.e.res){const A1=sc.defs[o.e.a].agg||f.nodes[o.e.a].status==='done',B1=vs[o.e.b],bs=B1.n.status;
-      c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&bs!=='idle')?'done':'idle';}
+      c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&(bs==='review'||bs==='wait')&&!B1.held)?'pend':(A1&&bs!=='idle')?'done':'idle';}
     if(o._c!==c){o._c=c;o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
     if(c==='act')o.f.setAttribute('stroke-dashoffset',off.toFixed(1));
     fxEdge(o,c);
   }
-  renderTop(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
+  renderTop(sc,f);renderSide(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
   fxNodes(sc,f,vs);fxUI();
 }
 function others(sc,f,id){const r=[];for(const x of sc.flows){if(x===f)continue;const w=vw(sc,x,id);if(['running','queued','wait','review','failed'].includes(w.n.status))r.push({f:x,cls:w.cls,txt:w.txt});}return r;}
@@ -99,65 +108,16 @@ function stageOf(sc,f){for(const id of sc.order){const d=sc.defs[id];if(d.kind==
 function todo(){const r=[];for(const k in S.scenes){const sc=S.scenes[k];for(const f of sc.flows)for(const id of sc.order){const n=f.nodes[id];if(n&&(n.status==='review'||n.status==='failed'))r.push({sc,f,id,n});}}return r;}
 function renderTop(sc,f){
   document.querySelectorAll('#scenes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.scene));
-  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode));
-  if($('#bPlay'))setText($('#bPlay'),!S.started?'开始演示':S.running?'暂停':'继续');
-  if($('#bSpeed'))setText($('#bSpeed'),S.speed+'×');
-  if($('#clk'))setHTML($('#clk'),`${!S.started?'未开始':S.running?'运行中':'已暂停'} · <b>${mmss(S.clock)}</b>`);
-  $('#editTip').hidden=S.mode!=='edit';
+  $('#editTip').hidden=S.mode!=='edit';$('#tEdit').classList.toggle('on',S.mode==='edit');
   $('#tLog').classList.toggle('on',S.logOpen);
-  setText($('#cbLabel'),sc.def.flowLabel);
-  const fs=$('#fsel'),h=sc.flows.map((x,i)=>`<option value="${i}">${esc(x.label)}${x.data.c?' · '+esc(x.data.c.country):''}</option>`).join('');
-  if(fs._h!==h){fs._h=h;fs.innerHTML=h;}if(+fs.value!==sc.fi)fs.value=sc.fi;fs.disabled=sc.flows.length<2;
+  setText($('#cbLabel'),sc.def.flowLabel);setText($('#cbName'),f.label);
   setText($('#cbStage'),(f.takeover?'人工接管中 · ':'')+stageOf(sc,f));
   const bt=$('#bTake');setText(bt,f.takeover?'交还自动流程':'人工接管');bt.classList.toggle('pri',f.takeover);
   const td=todo(),bi=$('#bInbox');setText(bi,'待我处理 '+td.length);bi.classList.toggle('has',td.length>0);
   const ib=$('#inbox');ib.hidden=!S.inboxOpen;
-  if(S.inboxOpen)setHTML(ib,'<h4>待我处理</h4>'+(td.length?td.map(t=>`<button class="it" data-act="goto" data-v="${t.sc.id}|${t.f.id}|${t.id}"><span class="s-${ST[t.n.status][0]}">●</span> ${esc(t.f.label)} · ${esc(t.sc.lay[t.id].name)}<small>${esc(taskLine(vw(t.sc,t.f,t.id)))}</small></button>`).join(''):'<div class="note">当前没有需要人工处理的事项，流程正在自动推进。</div>')+'<div class="note">只列出需要确认、审批、补充或重试的事项；其余步骤自动继续。</div>');
+  if(S.inboxOpen)setHTML(ib,'<h4>待我处理</h4>'+(td.length?td.map(t=>`<button class="it" data-act="goto" data-v="${t.sc.id}|${t.f.id}|${t.id}"><span class="s-${ST[t.n.status][0]}">●</span> ${esc(t.f.label)} · ${esc(t.sc.lay[t.id].name)}<small>${esc(taskLine(vw(t.sc,t.f,t.id)))}</small></button>`).join(''):'<div class="note">当前没有需要你处理的事项。</div>')+'<div class="note">只列出需要确认、审批、补充或重试的事项。</div>');
 }
 const evHTML=l=>l.map(e=>`<li><time>${mmss(e.t)}</time><span class="d s-${({run:'run',done:'done',rev:'rev',fail:'fail'})[e.type]||'idle'}"></span><span>${e.name?`<b>${esc(e.name)}</b>`:''}${esc(e.text)}</span></li>`).join('');
-function renderPop(sc,f,vs){
-  const id=S.sel,d=id&&sc.defs[id];
-  if(!d){pop.hidden=true;return;}
-  pop.hidden=false;const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
-  const closeBtn='<button class="ghost" data-act="close" aria-label="关闭详情">✕</button>';
-  if(d.kind==='res'){
-    setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${closeBtn}</h3><div class="meta">关联资源 · 不参与任务执行</div>`);
-    setHTML(P,'');setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`);setHTML(X,'');
-    setHTML(AC,`<div class="acts"><button data-act="rsv" data-v="${esc(l.name)} 的真实连接">连接真实系统（规划中）</button></div>`);setHTML(E,'');
-  }else{
-    const w=vs[id],n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
-    setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id)}</span><span class="t">${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${closeBtn}</h3><div class="meta">机器人：${robotMood(w)} · ${TYPE[d.type][1]}${d.agg?'':' · '+esc(f.label)}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
-    setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}${(S.running||isLive())?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
-    setHTML(Bd,`<div class="kv"><label>当前任务</label><div>${esc(taskLine(w))}</div></div>
-      <div class="kv"><label>输入</label><div>${esc(T(d.inp,c))}</div></div>
-      <div class="kv"><label>处理内容</label><div>${esc(d.proc||'')}</div></div>
-      ${aiLine(c)?`<div class="kv"><label>模型</label><div>${esc(aiLine(c))}</div></div>`:''}
-      <div class="kv"><label>输出</label><div>${n.status==='done'||d.agg?esc(T(d.out,c)):'<span class="dim">尚未产生</span>'}</div></div>
-      ${why?`<div class="kv"><label>等待原因</label><div>${esc(why)}</div></div>`:''}`);
-    let x=d.extra?d.extra(c):'';
-    if(d.preview){const ready=n.status==='done'||n.status==='review';x+='<span class="sec">示例预览</span>'+(ready?'<div class="thumbs">'+d.preview.map(k=>`<button class="thumb" data-act="preview" data-v="${k}">${ART[k].svg()}<span>${ART[k].tag}</span></button>`).join('')+'</div>':'<div class="note">节点完成后可预览。</div>');}
-    if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);if(ot.length)x+='<span class="sec">其他客户也在此节点</span><div class="acts" style="margin-top:3px">'+ot.map(o=>`<button class="sm" data-act="goto" data-v="${sc.id}|${o.f.id}|${id}"><span class="s-${o.cls}">●</span> ${esc(o.f.label)} · ${esc(o.txt)}</button>`).join('')+'</div>';}
-    setHTML(X,x);
-    const acts=(d.acts?d.acts(c):[]).slice();if(n.status==='failed'){acts.unshift(B('重试','retry',id,1));if(n.aiErr)acts.push(B('改用演示输出','useDemo',id),B('模型设置','work','cfg'));}
-    else if(d.ai&&T(d.ai,c))acts.push(B('模型设置','work','cfg'));
-    setHTML(AC,acts.length?'<span class="sec" style="margin-top:8px">可执行操作</span><div class="acts" style="margin-top:3px">'+acts.map(a=>btn(esc(a.t),a.a,a.v,a.p)).join('')+'</div>':'');
-    const lg=S.log.filter(e=>e.sc===sc.id&&e.id===id&&(d.agg||e.f===f.id)).slice(-4).reverse();
-    setHTML(E,`<span class="sec" style="margin-top:8px">最近事件</span><ul class="evs">${lg.length?evHTML(lg):'<li><span class="dim">暂无事件</span></li>'}</ul>`);
-  }
-  const ek=S.mode==='edit'?sc.id+id:'';
-  if(pop._edit!==ek){pop._edit=ek;
-    ED.innerHTML=!ek?'':`<div class="fm"><span class="sec">编辑节点（示例参数）</span>
-      <label>节点名称<input data-ed="name" value="${esc(trv(l.name))}"></label>
-      ${d.kind!=='res'&&!d.durOf?`<label>处理时长（秒）<input data-ed="dur" type="number" min="1" max="60" value="${l.dur}"></label>`:''}
-      ${l.params.map((p,i)=>`<label>${esc(p.label)}<input data-ed="p${i}" value="${esc(trv(p.v))}"></label>`).join('')}
-      <div class="note">修改立即作用于本次演示；增删节点与连线是规划中的功能。</div></div>`;}
-  /* 浮层贴在节点旁边，并保持在画布内 */
-  const v=sc.view,W=stage.clientWidth,Hh=stage.clientHeight,pw=pop.offsetWidth,ph=pop.offsetHeight;
-  const nl=v.x+l.x*v.k,nr=nl+l.w*v.k,nt=v.y+l.y*v.k;
-  let left=nr+12;if(left+pw>W-8)left=nl-12-pw;if(left<8)left=Math.max(8,Math.min(W-pw-8,nr+12));
-  const top=Math.max(8,Math.min(Hh-ph-8,nt));
-  pop.style.left=Math.round(left)+'px';pop.style.top=Math.round(top)+'px';
-}
 function renderLog(sc){
   const p=$('#logPanel');p.hidden=!S.logOpen;if(!S.logOpen)return;
   const lg=S.log.filter(e=>e.sc===sc.id);
@@ -172,9 +132,9 @@ function syncDock(){
 const chip=w=>`<span class="badge s-${w.cls}">${esc(w.txt)}</span>`;
 function renderDock(){
   const sc=S.scenes.quote,f=sc.flows[0],D=f.data,inQ=S.scene==='quote',open=inQ&&S.dockOpen;
+  if(dock.hidden===inQ){dock.hidden=!inQ;if(!cur().touched)fit();}
   $('#dkBody').hidden=!open;$('#bDock').hidden=!inQ;setText($('#bDock'),S.dockOpen?'收起':'展开');
   setText($('#dkSub'),inQ?'前端规则解析 · 不调用 AI · 价格来自示例价格表':'发送后会切换到「② 一句话报价」');
-  $('#hint').hidden=inQ&&S.dockOpen&&D.submitted;
   $('#dkCard').hidden=$('#dkRes').hidden=!D.submitted;
   if(!open||!D.submitted)return;
   const g=id=>vw(sc,f,id),p=D.p,m=missing(p),cmd=g('cmd'),ok=cmd.n.status==='done',lock=!!D.oid||f.nodes.conf.status==='done';

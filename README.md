@@ -3,6 +3,29 @@
 Bản mẫu web cho máy tính, giao diện quản trị tiếng Trung, chạy hoàn toàn bằng dữ liệu minh họa.
 Không có đăng nhập, cơ sở dữ liệu, API key hay backend. Không gửi email hoặc WhatsApp thật, không tạo báo giá, đơn hàng hay sửa ERP thật.
 
+## Cập nhật 2026-12-06: bố cục bàn làm việc mới
+
+Giao diện hiện đã nối với backend thật (thư mục `backend/`), nên phần mô tả "bản mẫu chỉ có dữ liệu minh họa" bên dưới chỉ còn đúng cho kịch bản ② và ③. Bố cục và cách thao tác được thiết kế lại như sau:
+
+- **Ba cột.** Bên trái là danh sách khách hàng (lọc theo tên / quốc gia, tab `待我处理`), ở giữa là sơ đồ quy trình, bên phải là khu làm việc của nút đang chọn. Khu làm việc nằm cố định bên phải nên không che sơ đồ; nút `⇤ / ⇥` đổi độ rộng.
+- **Mỗi nút một khu làm việc riêng.** `客户搜寻` chỉ có việc tìm khách (tìm ngay, kế hoạch tìm hằng ngày, nhập CSV); `深度背调` chỉ có báo cáo điều tra của khách đang chọn; `审阅入库` chỉ có căn cứ và nút quyết định; `营销触达` chỉ có thư, lịch gửi và nút phê duyệt. Không còn cửa sổ dùng chung. `系统后台` (góc phải trên) chỉ còn phần quản trị: đăng nhập, báo giá / đơn hàng, tài liệu, mô hình phía máy chủ.
+- **Bấm khách hàng là tới đúng bước đang chờ.** Hàng chip số bước ở đầu khu làm việc để chuyển nhanh giữa các bước.
+- **Sơ đồ đi từ trái sang phải ở cả hai hàng**, có đánh số bước; đường nối giữa hai hàng đi vòng theo lối giữa, không cắt qua nút. Khi khu làm việc mở và sơ đồ quá nhỏ, sơ đồ tự lấy nút đang chọn làm tâm.
+- **Robot và đường nối đi theo việc thật.** Khi backend đang tìm khách, điều tra, hoặc AI đang viết thư, nút đó chuyển sang `处理中`: robot làm việc, thanh tiến độ chạy, đường nối vào nút có điểm sáng chạy. Khi xong, robot nhảy mừng, một vệt sáng chạy sang nút kế tiếp và robot ở đó nhảy lên nhận việc. Đường nối dẫn tới bước đang chờ người xử lý có một điểm sáng màu hổ phách chạy chậm.
+- Thông báo ngắn hiện ở cạnh dưới sơ đồ; mỗi thao tác đang chạy hiện ngay trong thẻ hành động của nút đó.
+
+Tệp thêm trong lần này: `css/shell.css` (ba cột), `css/panels.css` (nội dung khu làm việc), `js/panel.js` (danh sách khách và khu làm việc), `js/api-panels.js` (bốn khu làm việc nối backend), `js/api-actions.js` (thao tác của bốn nút đó), `js/i18n-dict-7.js` (từ điển cho giao diện mới). `js/api-discovery.js` và `js/api-research.js` đã được thay bằng hai tệp `api-panels` / `api-actions`.
+
+Xem thử trên máy mà không đụng tới máy chủ thật:
+
+```bash
+python3 dev/mock_api.py 8769
+```
+
+Mở `http://127.0.0.1:8769/`, đăng nhập bằng tài khoản và mật khẩu bất kỳ. Dữ liệu là giả, khởi động lại là về như cũ.
+
+Đã kiểm tra bằng backend giả này: đăng nhập; chọn khách; điều tra (chờ → đang chạy → xong, báo cáo tự hiện); nhập kho rồi AI viết thư; sửa nội dung, phê duyệt và xếp lịch; khu tìm khách; kịch bản ② và ③; giao diện Sáng; tiếng Anh. Chưa kiểm tra với backend thật trên raxlio.com, và chưa quan sát chuyển động bằng mắt vì trình duyệt kiểm tra bật chế độ giảm chuyển động.
+
 ## Tệp
 
 | Tệp | Nội dung |
