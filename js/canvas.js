@@ -11,7 +11,7 @@ function build(){
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
     else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div>`;
       els.n[id]={el,nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
-      el.querySelector('.ic').textContent=d.ic;}
+      el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);}
     el.style.width=l.w+'px';nodesEl.append(el);}
   pop._edit=null;$('#fsel')._h=null;
   if(!sc.fitted){sc.fitted=true;fit();}
@@ -62,7 +62,7 @@ function render(){
   const sc=cur(),v=sc.view,f=F();
   world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
   stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
-  stage.classList.toggle('edit',S.mode==='edit');
+  stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running);
   world.style.setProperty('--pulse',(0.5+0.5*Math.sin(S.clock*3.2)).toFixed(3));
   const vs={};
   for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
@@ -70,7 +70,7 @@ function render(){
     setText(r.nm,l.name);if(r.nm._tt!==l.name){r.nm._tt=l.name;r.nm.title=l.name;}
     const sel=S.sel===id,dg=r.el.classList.contains('drag')?' drag':'';
     if(d.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+dg;}continue;}
-    const w=vs[id]=vw(sc,f,id),n=w.n,c='node st-'+w.cls+(sel?' sel':'');
+    const w=vs[id]=vw(sc,f,id),n=w.n,c='node st-'+w.cls+(w.held?' held':'')+(sel?' sel':'');
     if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+w.cls;}
     setText(r.bd,w.txt);setText(r.tk,taskLine(w));if(r.tk._tt!==r.tk._t){r.tk._tt=r.tk._t;r.tk.title=r.tk._t;}
     const pc=Math.round(n.progress*100);setText(r.pc,(n.status==='running'&&!w.held?pc+'%':'')+(n.attempt>1?' 第'+n.attempt+'次':''));
@@ -122,7 +122,7 @@ function renderPop(sc,f,vs){
     setHTML(AC,`<div class="acts"><button data-act="rsv" data-v="${esc(l.name)} 的真实连接">连接真实系统（规划中）</button></div>`);setHTML(E,'');
   }else{
     const w=vs[id],n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
-    setHTML(H,`<h3><span class="t">${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${closeBtn}</h3><div class="meta">${TYPE[d.type][1]}${d.agg?'':' · '+esc(f.label)}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
+    setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id)}</span><span class="t">${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${closeBtn}</h3><div class="meta">机器人：${robotMood(w)} · ${TYPE[d.type][1]}${d.agg?'':' · '+esc(f.label)}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
     setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}${S.running?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
     setHTML(Bd,`<div class="kv"><label>当前任务</label><div>${esc(taskLine(w))}</div></div>
       <div class="kv"><label>输入</label><div>${esc(T(d.inp,c))}</div></div>

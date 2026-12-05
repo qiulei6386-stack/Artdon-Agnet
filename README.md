@@ -16,7 +16,10 @@ Không có đăng nhập, cơ sở dữ liệu, API key hay backend. Không gử
 | `js/modals.js` | Các đoạn HTML và toàn bộ nội dung cửa sổ (`WORK`). |
 | `js/actions.js` | Toàn bộ thao tác người dùng (`A`) và chuyển trạng thái nghiệp vụ. |
 | `js/canvas.js` | Vẽ canvas và hình minh họa SVG (`ART`). |
+| `css/robots.css` | Màu và chuyển động của robot theo trạng thái nút. |
+| `js/robots.js` | Hình robot SVG của từng nút: kiểu đầu theo quy trình, ăng-ten, dụng cụ, màu. |
 | `js/i18n-dict-1.js` … `js/i18n-dict-5.js` | Từ điển Trung–Anh chia làm 5 phần, mỗi phần khoảng 300 dòng, đăng ký vào `window.DICT_PARTS`. |
+| `js/i18n-dict-6.js` | Phần từ điển bổ sung cho robot. |
 | `js/i18n.js` | Ghép từ điển, bộ dịch, MutationObserver, chuyển ngôn ngữ và giao diện Sáng/Tối. |
 | `js/app.js` | Sự kiện DOM, kéo / phóng to canvas, khởi động vòng lặp chính và `window.__sl`. |
 
@@ -86,6 +89,35 @@ Nhánh kết xuất và nhánh CAD chạy song song; Data Sheet chỉ được t
 - Chế độ `流程编辑`: kéo nút, sửa tên, thời lượng và tham số mẫu.
 
 Chức năng dự kiến, đã ghi nhãn `规划中` trên giao diện: thêm nút, sửa đường nối, thêm nguồn khách hàng, kết nối hệ thống thật.
+
+## Robot trên từng nút
+
+Mỗi nút nhiệm vụ có một robot nhỏ ở góc trái thẻ, thay cho ô chữ trước đây. Robot cũng hiện trong bảng chi tiết của nút, kèm dòng mô tả nó đang làm gì.
+
+Phân loại theo quy trình:
+
+| Quy trình | Kiểu đầu robot |
+| --- | --- |
+| `① 获客到订单` | Đầu tròn |
+| `② 一句话报价` | Đầu vuông |
+| `③ 技术资料` | Đầu lục giác |
+
+Trong cùng một quy trình, mỗi nút có ăng-ten, màu và dụng cụ cầm tay riêng theo công việc: kính lúp (tìm khách hàng), biểu đồ (phân tích), phong bì (thư giới thiệu), bong bóng chat (trả lời), bánh răng (ghép sản phẩm), đồng xu (giá thành), con dấu (phê duyệt), đồng hồ (chờ khách xác nhận), hộp (đơn hàng), máy ảnh (kết xuất), thước (ghi kích thước), sách (thư viện tài liệu)...
+
+Trạng thái của robot đi theo trạng thái của nút:
+
+| Trạng thái nút | Robot |
+| --- | --- |
+| `待执行` | Đứng yên, nhắm mắt, mờ đi, có chữ z |
+| `处理中` | Nhún người, tay cầm dụng cụ làm việc, mắt đảo, ăng-ten và đèn ngực nhấp nháy |
+| `等待回复` | Thân đứng yên, mắt nhìn trái phải chậm, ăng-ten đung đưa |
+| `待审批` | Giơ tay vẫy, dấu chấm than màu vàng nhấp nháy trên đầu |
+| `已完成` | Đứng yên, mắt cười, dấu tích xanh |
+| `失败` | Mắt chữ X, nghiêng người, rung ba lần rồi đứng yên, dấu chấm than đỏ |
+
+Khi bấm `暂停`, mọi robot dừng tại chỗ. Khi một luồng được tiếp quản thủ công, robot của luồng đó dừng, các robot khác vẫn chạy. Nếu hệ điều hành bật "giảm chuyển động", robot không chuyển động nhưng vẫn đổi mắt và dấu hiệu theo trạng thái.
+
+Bảng minh họa sáu trạng thái nằm trong hướng dẫn (nút `?`).
 
 ## Ngôn ngữ giao diện và giao diện Sáng / Tối
 
@@ -161,6 +193,14 @@ Chạy trong trình duyệt ở khung 1440×860, không có lỗi console.
   - "bản nháp chờ tra giá thành": lần đầu đo khi cả hai nhánh đã xong; lần chạy lại xác nhận kiểm tra cấu hình xong, tra giá thành còn dừng thì chưa có bản nháp.
   - "từ chối nhận liên hệ": lần đầu chạy khi cả ba lần liên hệ đã gửi hết; lần chạy lại xác nhận hai lần liên hệ chưa gửi bị hủy và không có gì được gửi thêm.
 - Các điểm trong danh sách nghiệm thu đều có phép kiểm đạt: xác nhận trước khi vào CRM, duyệt trước khi gửi, hai nhánh xong mới có bản nháp, trả lại và gửi lại, xác nhận của khách hàng trước khi tạo đơn, giá đổi theo tham số, hủy liên hệ khi có phản hồi, lỗi API và thử lại không tạo đơn trùng, sự kiện trùng bị bỏ qua, tài liệu chỉ vào thư viện sau khi duyệt, trạng thái giữ nguyên khi đổi kịch bản.
+
+Robot (bổ sung sau):
+
+- Đủ 12 robot ở kịch bản ①, kiểu đầu đúng theo từng quy trình; nút tài nguyên không có robot.
+- Chuyển động đúng theo trạng thái: đang xử lý, chờ trả lời, chờ duyệt, lỗi; nút chờ thực hiện và nút đã xong đứng yên.
+- `暂停` làm mọi robot dừng, `继续` chạy lại; tiếp quản thủ công chỉ dừng robot của luồng đó.
+- Giao diện tiếng Anh không sót chữ Trung; đã chụp màn hình ở giao diện Tối và Sáng.
+- Trình duyệt kiểm tra đang bật chế độ giảm chuyển động, nên phần chuyển động được kiểm tra bằng cách tạm bỏ quy tắc đó và đọc thuộc tính animation; tôi chưa quan sát trực tiếp robot chuyển động trên màn hình.
 
 Song ngữ và giao diện Sáng (bổ sung sau):
 

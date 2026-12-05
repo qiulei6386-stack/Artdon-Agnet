@@ -238,7 +238,6 @@ html[data-theme=light] #m-idle path{fill:#b3b9cc} html[data-theme=light] #m-act 
 html[data-theme=light] .node{box-shadow:0 2px 8px rgba(20,30,60,.08)}
 html[data-theme=light] .node:hover{border-color:#b9c0d4}
 html[data-theme=light] .node.sel{box-shadow:0 0 0 2px rgba(75,91,214,.25),0 2px 8px rgba(20,30,60,.1)}
-html[data-theme=light] .ic{background:#e8ebfb;color:#3c4bc4}
 html[data-theme=light] .ty{border-color:#d3d7e2}
 html[data-theme=light] .ty.t-ai{color:#6a43c9;border-color:#cdbff3}
 html[data-theme=light] .ty.t-api{color:#1f6fb8;border-color:#b7d3ef}
