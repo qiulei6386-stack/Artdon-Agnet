@@ -7,7 +7,20 @@ Không có đăng nhập, cơ sở dữ liệu, API key hay backend. Không gử
 
 | Tệp | Nội dung |
 | --- | --- |
-| `index.html` | Toàn bộ bản mẫu trong một tệp, không phụ thuộc CDN. |
+| `index.html` | Khung HTML; nạp `css/styles.css` và các tệp `js/` theo thứ tự. Giữ đoạn script nhỏ trong `<head>` đọc `localStorage` để đặt giao diện và ngôn ngữ trước khi trang hiện, tránh nháy màn hình. |
+| `css/styles.css` | Toàn bộ kiểu dáng, gồm biến màu của giao diện Tối và Sáng. |
+| `js/data.js` | Hàm tiện ích, thư viện sản phẩm, quy tắc cấu hình, bảng giá mẫu, lịch theo múi giờ, khách hàng mẫu. |
+| `js/engine.js` | Nguồn trạng thái duy nhất `S` và đồng hồ mô phỏng. |
+| `js/nodes.js` | Định nghĩa nút và đường nối của ba kịch bản. |
+| `js/llm.js` | Kết nối mô hình, phân công tác vụ, lưu khóa API, nhật ký lệnh gọi. |
+| `js/modals.js` | Các đoạn HTML và toàn bộ nội dung cửa sổ (`WORK`). |
+| `js/actions.js` | Toàn bộ thao tác người dùng (`A`) và chuyển trạng thái nghiệp vụ. |
+| `js/canvas.js` | Vẽ canvas và hình minh họa SVG (`ART`). |
+| `js/i18n-dict-1.js` … `js/i18n-dict-5.js` | Từ điển Trung–Anh chia làm 5 phần, mỗi phần khoảng 300 dòng, đăng ký vào `window.DICT_PARTS`. |
+| `js/i18n.js` | Ghép từ điển, bộ dịch, MutationObserver, chuyển ngôn ngữ và giao diện Sáng/Tối. |
+| `js/app.js` | Sự kiện DOM, kéo / phóng to canvas, khởi động vòng lặp chính và `window.__sl`. |
+
+Không dùng công cụ build và không dùng `type="module"`, nên vẫn mở được bằng nhấp đúp. Các tệp script thường được nạp với `defer` theo đúng thứ tự trên; mỗi tệp không quá 350 dòng.
 | `index-v1-backup.html` | Bản mẫu cũ trước lần viết lại này, giữ để đối chiếu. |
 | `index-v2-backup.html` | Bản trước khi thêm phần cài đặt mô hình. |
 | `index-v3-backup.html` | Bản trước khi thêm song ngữ và giao diện Sáng. |
