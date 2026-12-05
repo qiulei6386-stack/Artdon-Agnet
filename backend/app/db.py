@@ -70,6 +70,11 @@ def init_db() -> None:
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS research_json JSONB NOT NULL DEFAULT '{}'::jsonb")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS dossier_pdf_path TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS researched_at TIMESTAMPTZ")
+            cur.execute("ALTER TABLE outreach_touches ADD COLUMN IF NOT EXISTS html_body TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS scene_image_url TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS catalogue_pdf_url TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS specs_json JSONB NOT NULL DEFAULT '{}'::jsonb")
             pw_hash = hash_password(settings.admin_password)
             cur.execute(
                 """INSERT INTO users (username, password_hash, role)

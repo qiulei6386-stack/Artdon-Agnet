@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS outreach_touches (
     touch_name TEXT NOT NULL,
     subject TEXT NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
+    html_body TEXT NOT NULL DEFAULT '',
     scheduled_utc TIMESTAMPTZ,
     status TEXT NOT NULL DEFAULT 'draft',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -242,6 +243,21 @@ CREATE TABLE IF NOT EXISTS product_catalog (
     name TEXT NOT NULL,
     headline TEXT NOT NULL DEFAULT '',
     summary TEXT NOT NULL DEFAULT '',
+    image_url TEXT NOT NULL DEFAULT '',
+    scene_image_url TEXT NOT NULL DEFAULT '',
+    catalogue_pdf_url TEXT NOT NULL DEFAULT '',
+    specs_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    url TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS artdon_projects (
+    slug TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sector TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    image_url TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

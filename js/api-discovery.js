@@ -47,8 +47,8 @@ SAPI.setDraftPreview=function(leadId,res,leadObj){
   const ld=leadObj||B.leads.find(x=>x.id===+leadId)||{};
   draftPreview={
     lead_id:+leadId,name:ld.name||`客户 #${leadId}`,email:ld.email||'',tz:ld.tz_offset??7,
-    generated_by:res.generated_by||'saved',matched:res.matched_products||[],
-    subject:t0.subject||'',body:t0.body||'',status:t0.status||'pending_approval',
+    generated_by:res.generated_by||'saved',matched:res.matched_products||[],projects:res.matched_projects||[],
+    subject:t0.subject||'',body:t0.body||'',html_body:t0.html_body||'',status:t0.status||'pending_approval',
     scheduled:t0.scheduled_utc||'',editing:false
   };
 };
@@ -59,21 +59,24 @@ function renderDraftBox(){
   const matchedLinks=(d.matched||[]).map(m=>`<a href="${esc(m.url)}" target="_blank" rel="noopener" style="margin-right:10px">${esc(m.name)}</a>`).join('');
   const recp=d.email?`${esc(d.name)} &lt;${esc(d.email)}&gt;`:`${esc(d.name)} ${tag('u','未查到邮箱')}`;
   const stTag=tag(d.status==='scheduled'?'f':'i',d.status==='scheduled'?'已批准排程':'待审批（未发送）');
+  const headInfo=`<div class="sheet" style="margin-top:6px;padding:10px 12px"><div style="font-size:12px;color:#52586a">
+      <div><b>发件人：</b>Artdon Lighting Sales Team &lt;sales@artdonlighting.com&gt; &nbsp;|&nbsp; <b>收件人：</b>${recp}</div>
+      <div><b>计划发送：</b>${esc(fmtUtcLocal(d.scheduled,d.tz))} &nbsp; ${stTag}</div>
+      <div style="margin-top:4px;font-size:14px;color:#11131a"><b>主题：${esc(d.subject)}</b></div>
+    </div></div>`;
   const bodyPart=d.editing
     ?`<div style="margin:6px 0"><input id="dp-sub" value="${esc(d.subject)}" placeholder="邮件主题"></div><textarea id="dp-body" rows="8">${esc(d.body)}</textarea>`
-    :`<div class="sheet" style="margin-top:6px"><div style="font-size:12px;color:#52586a;border-bottom:1px solid #d5d8e2;padding-bottom:6px;margin-bottom:8px">
-        <div><b>发件人：</b>Artdon Lighting Sales Team &lt;sales@artdonlighting.com&gt;</div>
-        <div><b>收件人：</b>${recp}</div>
-        <div><b>计划发送：</b>${esc(fmtUtcLocal(d.scheduled,d.tz))} &nbsp; ${stTag}</div>
-        <div style="margin-top:4px;font-size:14px;color:#11131a"><b>主题：${esc(d.subject)}</b></div>
-      </div><div style="font-size:13.5px;line-height:1.6;color:#1a1d26">${renderEmailHtml(d.body)}</div></div>`;
-  return `<div class="warnbox"><b>开发信预览（${esc(d.generated_by)} · ${esc(d.name)}）</b>
+    :d.html_body
+      ?`${headInfo}<iframe id="dp-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(d.html_body)}" style="width:100%;height:700px;border:1px solid #cbd5e1;border-radius:8px;background:#eef2f7;margin-top:6px"></iframe>`
+      :`${headInfo}<div class="sheet" style="margin-top:4px;font-size:13.5px;line-height:1.6;color:#1a1d26">${renderEmailHtml(d.body)}</div>`;
+  return `<div class="warnbox"><b>图文开发信预览（${esc(d.generated_by)} · ${esc(d.name)}）</b>
     ${matchedLinks?`<div class="note" style="margin:4px 0">匹配官网产品：${matchedLinks}</div>`:''}
     ${bodyPart}
     <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
-      ${btn(d.editing?'预览效果':'编辑文本','discToggleEdit')}
+      ${d.html_body&&!d.editing?btn('全屏打开邮件效果','discPopEmail'):''}
+      ${btn(d.editing?'预览图文效果':'编辑正文文案','discToggleEdit')}
       ${btn(d.editing?'保存并批准排程':'批准并按客户时区排程',d.editing?'discApproveEdited':'discApproveOut',d.lead_id,1)}
-      ${btn('重新 AI 生成','discDraft',d.lead_id)}
+      ${btn('重新 AI 生成图文邮件','discDraft',d.lead_id)}
       ${btn('关闭预览','discCloseDraft')}
     </div></div>`;
 }
@@ -138,8 +141,13 @@ VIEWS.discover=function(){
 
 Object.assign(A,{
   async discPreview(id){
-    try{const r=await api(`/leads/${id}`);SAPI.setDraftPreview(id,{generated_by:'已保存草稿',touches:r.touches},r.lead);
-      B.tab='discover';await refreshData();renderReal();}catch(e){toast(e.message);}
+    try{const r=await api(`/leads/${id}`);SAPI.setDraftPreview(id,{generated_by:'已保存图文草稿',touches:r.touches},r.lead);
+      B.tab='discover';await refreshData();renderReal();const mb=$('#modal .mb');if(mb)mb.scrollTop=0;}catch(e){toast(e.message);}
+  },
+  discPopEmail(){
+    if(!draftPreview||!draftPreview.html_body)return;
+    const u=URL.createObjectURL(new Blob([draftPreview.html_body],{type:'text/html'}));
+    window.open(u,'_blank');
   },
   discToggleEdit(){
     if(!draftPreview)return;
@@ -154,9 +162,9 @@ Object.assign(A,{
     try{const r=await api('/leads/bulk-confirm',{method:'POST',json:{}});await refreshData();renderReal();toast(`已批量入库 ${r.confirmed} 家客户`);}catch(e){toast(e.message);}
   },
   async discOnboardDraft(id){
-    toast('正在入库并调用 AI 按官网产品起草开发信…');
+    toast('正在入库并生成含官网大图、产品参数与案例的图文开发信…');
     try{const r=await api(`/leads/${id}/onboard-and-draft`,{method:'POST',json:{max_touches:3}});
-      SAPI.setDraftPreview(id,r,r.lead);B.tab='discover';await refreshData();renderReal();toast(`已入库并起草（${r.generated_by}）`);}catch(e){toast(e.message);}
+      SAPI.setDraftPreview(id,r,r.lead);B.tab='discover';await refreshData();renderReal();const mb=$('#modal .mb');if(mb)mb.scrollTop=0;toast(`已入库并起草（${r.generated_by}）`);}catch(e){toast(e.message);}
   },
   async discRun(){
     const [country,city,tz]=$('#ds-preset').value.split('|');
@@ -176,9 +184,9 @@ Object.assign(A,{
     try{await api(`/leads/${id}/drop`,{method:'POST'});await refreshData();renderReal();toast('已标记不跟进');}catch(e){toast(e.message);}
   },
   async discDraft(id){
-    toast('正在调用 AI 匹配 artdonlighting.com 产品写信…');
+    toast('正在生成含官网产品图、参数表与工程案例的图文开发信…');
     try{const r=await api(`/leads/${id}/outreach/draft`,{method:'POST',json:{max_touches:3}});
-      SAPI.setDraftPreview(id,r);B.tab='discover';await refreshData();renderReal();toast(`开发信已起草（${r.generated_by}）`);}catch(e){toast(e.message);}
+      SAPI.setDraftPreview(id,r);B.tab='discover';await refreshData();renderReal();const mb=$('#modal .mb');if(mb)mb.scrollTop=0;toast(`开发信已起草（${r.generated_by}）`);}catch(e){toast(e.message);}
   },
   async discApproveEdited(id){
     try{const sub=$('#dp-sub').value.trim(),body=$('#dp-body').value.trim();
