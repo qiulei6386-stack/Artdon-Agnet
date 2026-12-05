@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soulighting AI Workflow Center · 演示原型</title>
+<style>
+/* 布局：顶栏 + 全幅节点画布；工具条、客户选择、图例、详情浮层、指令框全部浮在画布之上 */
+:root{
+  color-scheme:dark;
+  --bg:#14161b; --dot:rgba(190,198,230,.085); --panel:#1c1f27; --panel2:#232733; --line:#2d3140;
+  --fg:#e7e9f0; --mut:#9aa2b6; --dim:#6d7488;
+  --acc:#7d8bff; --edge:#474d6b;
+  --idle:#8b93a8; --run:#5fa8ff; --wait:#b693ff; --rev:#f1b453; --done:#4fc48b; --fail:#ff6b6b;
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--font);overflow:hidden;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 11px;white-space:nowrap}
+button:hover{border-color:#4a5170;background:#2a2f3d}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:#3b46a8;border-color:#5360d6;color:#fff}
+button.pri:hover{background:#4652c0}
+button.warn{color:#ffb4a8;border-color:#5a3a3a}
+button.ghost{background:transparent;border-color:transparent;color:var(--mut);padding:2px 7px}
+button.ghost:hover{color:var(--fg);background:var(--panel2)}
+button.sm{padding:2px 8px;font-size:12.5px}
+input,select,textarea{background:#12141a;border:1px solid var(--line);border-radius:6px;padding:4px 7px;min-width:0;width:100%}
+textarea{resize:vertical;line-height:1.5}
+.demo{color:#ffd58a;border:1px solid #6b5527;background:#3a2f17;border-radius:5px;padding:0 7px;font-weight:600;letter-spacing:.08em;font-size:12px;white-space:nowrap}
+.dim{color:var(--dim)} .mut{color:var(--mut)} .sp{flex:1}
+
+/* 顶栏 */
+#top{flex:none;display:flex;align-items:center;gap:12px;min-height:50px;padding:6px 14px;background:#191b22;border-bottom:1px solid var(--line);overflow-x:auto}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;white-space:nowrap}
+.seg{display:flex;background:#12141a;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;flex:none}
+.seg button{border:0;background:transparent;color:var(--mut);padding:4px 12px;border-radius:7px}
+.seg button.on{background:#2c3247;color:#fff}
+#ctrl{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+#clk{font:13px var(--mono);color:var(--mut);min-width:112px;text-align:right}
+#clk b{color:var(--fg);font-weight:500}
+
+/* 画布 */
+#stage{flex:1;position:relative;overflow:hidden;min-height:0;cursor:grab;touch-action:none;
+  background-image:radial-gradient(var(--dot) 1.1px,transparent 1.4px);background-size:24px 24px}
+#stage.pan{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#edges path{fill:none}
+.e-base{stroke:var(--edge);stroke-width:1.6}
+.e-base.act{stroke:#5d68c9}
+.e-base.done{stroke:#58619c}
+.e-base.fail{stroke:#8a4a52}
+.e-base.res{stroke:#3d4257;stroke-dasharray:3 6;stroke-width:1.3}
+.e-flow{stroke:#a9b3ff;stroke-width:2.2;stroke-dasharray:7 11;stroke-linecap:round;opacity:0}
+.e-flow.act{opacity:.95}
+
+.node{position:absolute;width:216px;height:104px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 11px 0;cursor:pointer;user-select:none;
+  display:flex;flex-direction:column;gap:3px;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.node:hover{border-color:#4a5170}
+.node.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(125,139,255,.28),0 4px 14px rgba(0,0,0,.3)}
+.node.drag{cursor:grabbing;z-index:5}
+.nh{display:flex;align-items:center;gap:7px}
+.ic{flex:none;width:22px;height:22px;border-radius:6px;background:#2b3048;color:#c3caff;font-size:12px;display:grid;place-items:center}
+.nm{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ty{flex:none;font-size:11px;color:var(--mut);border:1px solid #3a3f52;border-radius:4px;padding:0 5px;line-height:17px}
+.ty.t-ai{color:#c3b4ff;border-color:#514a86}
+.ty.t-api{color:#9fd0ff;border-color:#3d5a7a}
+.ty.t-human{color:#ffd58a;border-color:#6b5527}
+.badge{flex:none;font-size:12px;padding:1px 7px;border-radius:20px;border:1px solid;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-idle{color:var(--idle)} .s-run{color:var(--run)} .s-wait{color:var(--wait)} .s-rev{color:var(--rev)} .s-done{color:var(--done)} .s-fail{color:var(--fail)}
+.s-idle.badge::before{background:transparent;border:1.5px solid currentColor}
+.s-wait.badge::before{border-radius:50% 50% 50% 0}
+.s-rev.badge::before{border-radius:1px;transform:rotate(45deg)}
+.s-fail.badge::before{border-radius:1px}
+.tk{font-size:13px;color:#c9cedc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nf{display:flex;justify-content:space-between;align-items:center;font:11.5px var(--mono);color:var(--dim);margin-top:auto;padding-bottom:8px;gap:6px}
+.nf .badge{font-family:var(--font)}
+.oth{display:inline-flex;gap:3px;align-items:center;font-family:var(--font)}
+.oth i{width:7px;height:7px;border-radius:50%;background:currentColor;display:block}
+.bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#262a36;border-radius:0 0 11px 11px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--idle)}
+.node.st-run{border-color:rgba(95,168,255,calc(.35 + .4*var(--pulse,0)))}
+.node.st-run .bar i{background:var(--run)}
+.node.st-wait{border-color:rgba(182,147,255,.55)} .node.st-wait .bar i{background:var(--wait)}
+.node.st-rev{border-color:rgba(241,180,83,.75)} .node.st-rev .bar i{background:var(--rev)}
+.node.st-done .bar i{background:var(--done)}
+.node.st-fail{border-color:rgba(255,107,107,.8)} .node.st-fail .bar i{background:var(--fail)}
+.node.st-idle{background:#191c23} .node.st-idle .nm{color:#c2c7d6}
+.edit .node{border-style:dashed}
+.node.res{height:38px;padding:0 11px;flex-direction:row;align-items:center;gap:7px;border-radius:20px;background:#181a21;border-style:dashed;box-shadow:none;font-size:13px;color:#b9c0d4}
+.node.res::before{content:"";width:8px;height:8px;border-radius:2px;background:#6f79b8;flex:none}
+
+/* 浮层通用 */
+.ui{position:absolute;z-index:20;cursor:default}
+.card{background:rgba(28,31,39,.97);border:1px solid var(--line);border-radius:11px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#toolbar{left:12px;top:12px;display:flex;flex-direction:column;gap:3px;padding:5px}
+#toolbar button{width:34px;height:34px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;position:relative;color:#c5cbdc}
+#toolbar button:hover{background:var(--panel2)}
+#toolbar button.on{background:#2c3247;color:#fff}
+#toolbar button.rsv{color:var(--dim)}
+#toolbar hr{border:0;border-top:1px solid var(--line);margin:2px 4px;width:26px}
+#toolbar button::after{content:attr(data-tip);position:absolute;left:42px;top:50%;transform:translateY(-50%);background:#0e1014;border:1px solid var(--line);padding:3px 8px;border-radius:6px;font-size:12px;white-space:nowrap;opacity:0;pointer-events:none;color:var(--fg);z-index:5}
+#toolbar button:hover::after{opacity:1}
+#toolbar svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#cbar{left:62px;top:12px;display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:12.5px;max-width:calc(100% - 640px);min-width:300px}
+#cbar select{width:auto;max-width:220px;padding:3px 6px}
+#cbar .stg{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#strip{right:12px;top:12px;display:flex;align-items:center;gap:9px;padding:5px 10px;font-size:12px;color:var(--mut)}
+#strip .lg{border:0;padding:0;font-size:12px}
+#bInbox{font-size:12.5px;padding:2px 9px}
+#bInbox.has{border-color:#6b5527;color:#ffd58a}
+#inbox{right:12px;top:54px;width:340px;max-height:60%;overflow:auto;padding:8px 10px;z-index:35;font-size:13px}
+#inbox h4{margin:0 0 4px;font-size:13px}
+#inbox button.it{display:block;width:100%;text-align:left;white-space:normal;margin:4px 0;padding:6px 9px}
+#inbox button.it small{display:block;color:var(--mut)}
+#hint{left:62px;bottom:10px;font-size:12px;color:var(--dim);pointer-events:none}
+#editTip{left:50%;top:56px;transform:translateX(-50%);padding:4px 12px;font-size:12.5px;color:#cfd4ff;border-color:#4a5296;white-space:nowrap}
+
+/* 详情浮层 */
+#pop{width:332px;max-height:min(78%,560px);overflow:auto;padding:11px 12px;font-size:13px;z-index:40}
+#pop h3{margin:0;font-size:15px;display:flex;align-items:center;gap:7px}
+#pop h3 span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font-size:12px;color:var(--dim);margin:2px 0 7px}
+.pg{height:5px;background:#262a36;border-radius:3px;overflow:hidden;margin:2px 0 3px}
+.pg i{display:block;height:100%;background:var(--run)}
+.pgt{font-size:12px;color:var(--mut);margin-bottom:6px}
+.kv{margin:6px 0}
+.kv label,.sec{display:block;font-size:11.5px;color:var(--dim);letter-spacing:.06em;margin-bottom:1px}
+.kv div{color:#d7dbe7}
+.acts{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0 4px}
+.note{font-size:12px;color:var(--mut);margin:5px 0}
+.warnbox{font-size:12.5px;color:#ffd9a0;background:#33290f;border:1px solid #5d4a1c;border-radius:7px;padding:5px 9px;margin:6px 0}
+.evs{margin:3px 0 0;padding:0;list-style:none}
+.evs li{display:flex;gap:7px;padding:2px 0;font-size:12.5px;color:#c4c9d8}
+.evs time{font:11.5px var(--mono);color:var(--dim);flex:none;padding-top:1px}
+.evs .d{flex:none;width:6px;height:6px;border-radius:50%;margin-top:7px;background:currentColor}
+.evs b{font-weight:500;color:#aeb7ff;margin-right:4px}
+.fm{border-top:1px dashed var(--line);margin-top:9px;padding-top:8px;display:grid;gap:6px}
+.fm label{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
+.opt{display:grid;gap:5px;margin:6px 0}
+.opt button{text-align:left;white-space:normal;padding:6px 9px}
+.opt button.on{border-color:var(--acc);background:#252a44}
+.opt small{display:block;color:var(--mut)}
+.thumbs{display:flex;gap:7px;flex-wrap:wrap;margin:7px 0}
+.thumb{width:140px;border:1px solid var(--line);border-radius:7px;overflow:hidden;cursor:zoom-in;background:#0f1115;padding:0;white-space:normal}
+.thumb svg{display:block;width:100%;height:auto}
+.thumb span{display:block;font-size:11.5px;color:var(--mut);padding:2px 5px;text-align:left}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:4px 0}
+table.t th{font-weight:500;color:var(--dim);text-align:left;font-size:11.5px;padding:2px 6px 2px 0;border-bottom:1px solid var(--line)}
+table.t td{padding:3px 6px 3px 0;border-bottom:1px solid #242835;vertical-align:top;color:#d3d8e6}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t td.c{font:11.5px var(--mono);color:#aeb6cf;white-space:nowrap}
+.tag{display:inline-block;font-size:11.5px;border-radius:4px;padding:0 6px;border:1px solid;white-space:nowrap}
+.tg-f{color:var(--done);border-color:#2c6a4d} .tg-i{color:var(--rev);border-color:#6b5527} .tg-u{color:var(--idle);border-color:#454b5e} .tg-m{color:var(--run);border-color:#345a85} .tg-x{color:var(--fail);border-color:#6a3338}
+.ok{color:var(--done)} .bad{color:var(--fail)}
+
+/* 事件日志 */
+#logPanel{left:62px;top:56px;width:380px;max-height:56%;display:flex;flex-direction:column;font-size:12.5px;z-index:30}
+#logPanel header{display:flex;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);font-weight:600;gap:8px}
+#logList{overflow:auto;padding:5px 10px 8px}
+
+/* 指令框（场景二） */
+#dock{left:50%;bottom:12px;transform:translateX(-50%);width:min(1040px,calc(100% - 28px));padding:8px 12px;z-index:25;max-height:calc(100% - 70px);overflow:auto}
+.dk-top{display:flex;align-items:center;gap:9px;font-size:12.5px;margin-bottom:5px}
+.dk-top b{font-size:13.5px}
+.cmd{display:flex;gap:8px;align-items:stretch}
+.cmd textarea{flex:1;resize:none;height:36px;font-size:14px;line-height:1.45}
+#dkCard{margin-top:9px;border:1px solid #474f8f;background:#1c2036;border-radius:9px;padding:8px 10px}
+#dkCard .hd{display:flex;align-items:center;gap:9px;font-size:13px;margin-bottom:6px}
+#dkParams{display:grid;grid-template-columns:1.5fr 1.2fr .7fr 1fr 1fr 1.1fr .8fr .8fr;gap:7px}
+#dkParams label{display:grid;gap:2px;font-size:11.5px;color:var(--dim)}
+#dkParams label.miss input,#dkParams label.miss select{border-color:var(--fail);background:#2a1a1d}
+#dkParams label.miss span::after{content:" · 待补充";color:var(--fail)}
+#dkRes{display:grid;grid-template-columns:1fr 1.45fr 1fr 1fr;gap:8px;margin-top:9px}
+.rb{background:#171a21;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;min-width:0}
+.rb h4{margin:0 0 4px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;color:#cfd3e0}
+.rb .big{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rb .row{display:flex;justify-content:space-between;gap:8px;color:#c0c6d6;font-variant-numeric:tabular-nums}
+.rb.pend .val{opacity:.45}
+.rb small{color:var(--dim)}
+.rb .acts{margin:6px 0 2px}
+.rb input.s{width:64px;padding:2px 5px}
+@media(max-width:1180px){#strip .lg{display:none}#cbar{max-width:calc(100% - 200px)}}
+@media(max-width:900px){#dkParams{grid-template-columns:repeat(2,1fr)}#dkRes{grid-template-columns:1fr 1fr}#hint{display:none}#cbar .stg{display:none}#cbar{min-width:0}}
+
+#toast{left:50%;top:14px;transform:translateX(-50%);padding:7px 14px;font-size:13px;z-index:90;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70%;text-align:center;border-color:#4a5296}
+#toast.on{opacity:1}
+#modal{inset:0;z-index:80;background:rgba(8,9,12,.78);display:grid;place-items:center;padding:20px}
+#modal .box{width:min(820px,100%);max-height:100%;display:flex;flex-direction:column}
+#modal .box.wide{width:min(960px,100%)}
+#modal header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:15px}
+#modal .mb{padding:10px 14px;overflow:auto;font-size:13px}
+#modal footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}
+#modal h5{margin:10px 0 4px;font-size:12.5px;color:#b9c0ff;font-weight:600}
+#modal h5:first-child{margin-top:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 10px}
+.fl{display:grid;gap:2px;font-size:11.5px;color:var(--dim)}
+.tabs{display:flex;gap:4px;margin-bottom:6px}
+.tabs button{padding:3px 10px;font-size:12.5px}
+.tabs button.on{border-color:var(--acc);background:#252a44;color:#fff}
+.msg{border:1px solid var(--line);border-radius:8px;padding:6px 9px;margin:5px 0;background:#171a21;white-space:pre-wrap;font-size:12.5px}
+.msg.out{background:#1b2136;border-color:#3a4270;margin-left:22px}
+.msg small{display:block;color:var(--dim);margin-bottom:2px}
+.sheet{background:#fff;color:#1d2030;border-radius:8px;padding:14px 16px;font-size:12.5px;position:relative;overflow:hidden}
+.sheet h4{margin:0 0 2px;font-size:16px}
+.sheet table{width:100%;border-collapse:collapse;margin:8px 0}
+.sheet td,.sheet th{border:1px solid #d5d8e0;padding:4px 7px;text-align:left}
+.sheet th{background:#f1f2f6;font-weight:600}
+.sheet .wm{position:absolute;right:-30px;top:26px;transform:rotate(28deg);background:#b0364a;color:#fff;font-weight:700;padding:2px 46px;letter-spacing:.2em;font-size:12px}
+.sheet .r{text-align:right}
+#modal svg.art{display:block;width:min(760px,100%);height:auto;max-height:66vh;border-radius:6px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="5" cy="11" r="3" fill="#7d8bff"/><circle cx="17" cy="5" r="2.6" fill="#5fa8ff"/><circle cx="17" cy="17" r="2.6" fill="#4fc48b"/><path d="M8 10 L14.5 6 M8 12 L14.5 16" stroke="#6b7399" stroke-width="1.5" fill="none"/></svg>
+    <span>Soulighting AI Workflow Center</span>
+    <span class="demo" title="本页所有客户、价格、订单、图片均为演示数据，不连接任何真实系统">演示数据</span>
+  </div>
+  <nav class="seg" id="scenes" aria-label="流程切换">
+    <button data-act="scene" data-v="lead">① 获客到订单</button>
+    <button data-act="scene" data-v="quote">② 一句话报价</button>
+    <button data-act="scene" data-v="doc">③ 技术资料</button>
+  </nav>
+  <div class="seg" id="modes" aria-label="模式">
+    <button data-act="mode" data-v="run">运行查看</button>
+    <button data-act="mode" data-v="edit">流程编辑</button>
+  </div>
+  <div id="ctrl">
+    <span id="clk"></span>
+    <button class="pri" id="bPlay" data-act="play">暂停</button>
+    <button data-act="reset">重置</button>
+    <button class="warn" data-act="fault" title="让当前流程里一个正在运行的接口/模型调用失败">模拟接口故障</button>
+    <button data-act="dup" title="把最近一条外部事件原样再投递一次，验证不会重复执行业务操作">模拟重复事件</button>
+    <button id="bSpeed" data-act="speed" title="演示速度">1×</button>
+  </div>
+</header>
+
+<main id="stage">
+  <div id="world"><svg id="edges"><defs>
+    <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#474d6b"/></marker>
+    <marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#a9b3ff"/></marker>
+    <marker id="m-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#58619c"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#8a4a52"/></marker>
+  </defs><g id="edgeG"></g></svg><div id="nodes"></div></div>
+
+  <div id="toolbar" class="ui card" aria-label="画布工具">
+    <button data-act="zoomIn" data-tip="放大"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17M9 6.8v4.4M6.8 9h4.4"/></svg></button>
+    <button data-act="zoomOut" data-tip="缩小"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17M6.8 9h4.4"/></svg></button>
+    <button data-act="fit" data-tip="适应屏幕（显示全部节点）"><svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><rect x="7" y="7" width="6" height="6" rx="1"/></svg></button>
+    <button data-act="layout" data-tip="恢复默认布局"><svg viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5M4 3v3h3"/></svg></button>
+    <hr>
+    <button data-act="log" id="tLog" data-tip="事件日志"><svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h8"/></svg></button>
+    <button data-act="work" data-v="guide" data-tip="三个场景的体验指引"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 3 1.7c-.7.5-1 .9-1 1.8M10 14.2v.3"/></svg></button>
+    <button data-act="work" data-v="wa" data-tip="WhatsApp 接入说明（真实接入前需确认）"><svg viewBox="0 0 20 20"><path d="M4 16l1-3.2A6.5 6.5 0 1 1 7.4 15L4 16z"/><path d="M8 8.5c.3 1.6 1.6 2.9 3.2 3.3"/></svg></button>
+    <hr>
+    <button class="rsv" data-act="rsv" data-v="添加节点" data-tip="添加节点（规划中）"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M10 7v6M7 10h6"/></svg></button>
+    <button class="rsv" data-act="rsv" data-v="连线编辑" data-tip="连线编辑（规划中）"><svg viewBox="0 0 20 20"><circle cx="5" cy="14" r="2"/><circle cx="15" cy="6" r="2"/><path d="M7 13c4-1 3-5 6-6"/></svg></button>
+  </div>
+
+  <div id="cbar" class="ui card">
+    <span class="dim" id="cbLabel">当前客户</span>
+    <select id="fsel" aria-label="选择客户流程"></select>
+    <span class="stg" id="cbStage"></span>
+    <span class="sp"></span>
+    <button class="sm" id="bTake" data-act="take">人工接管</button>
+  </div>
+
+  <div id="strip" class="ui card">
+    <span class="lg s-idle badge">待执行</span><span class="lg s-run badge">处理中</span><span class="lg s-wait badge">等待回复</span><span class="lg s-rev badge">待审批</span><span class="lg s-done badge">已完成</span><span class="lg s-fail badge">失败</span>
+    <button id="bInbox" data-act="inbox">待我处理 0</button>
+  </div>
+  <div id="inbox" class="ui card" hidden></div>
+  <div id="editTip" class="ui card" hidden>流程编辑：拖拽节点调整布局，点击节点修改名称与示例参数（增删节点、连线为规划中功能）</div>
+  <div id="hint" class="ui">滚轮缩放 · 拖动空白处平移 · 拖动节点调整位置 · 点击节点看详情</div>
+
+  <div id="pop" class="ui card" hidden>
+    <div id="pHead"></div><div id="pProg"></div><div id="pBody"></div><div id="pAct"></div><div id="pX"></div><div id="pEv"></div><div id="pEdit"></div>
+  </div>
+
+  <div id="logPanel" class="ui card" hidden>
+    <header><span>事件日志</span><small id="logCnt" class="dim" style="font-weight:400"></small><span class="sp"></span><button class="ghost" data-act="log" aria-label="关闭日志">✕</button></header>
+    <div id="logList"></div>
+  </div>
+
+  <div id="dock" class="ui card">
+    <div class="dk-top"><b>一句话报价</b><span class="dim" id="dkSub">前端规则解析 · 不调用 AI · 价格来自示例价格表</span><span class="sp"></span><button class="ghost" id="bDock" data-act="dockToggle">收起</button></div>
+    <div class="cmd">
+      <textarea id="cmd" aria-label="报价指令" spellcheck="false">给示例客户 Aurora Lighting 做一份报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。</textarea>
+      <button class="pri" data-act="sendCmd">发送指令</button>
+    </div>
+    <div id="dkBody">
+      <div id="dkCard" hidden>
+        <div class="hd"><b>解析结果 · 请核对</b><span id="dkState" class="mut"></span><span class="sp"></span><button class="pri sm" id="bCmdOk" data-act="cmdOk">确认并开始</button></div>
+        <div id="dkParams">
+          <label data-k="customer"><span>客户名称</span><input id="p-customer" data-p="customer"></label>
+          <label data-k="product"><span>产品</span><select id="p-product" data-p="product"><option value="">请选择</option><option>导轨射灯</option><option>嵌入式筒灯</option><option>磁吸轨道灯</option></select></label>
+          <label data-k="power"><span>功率（W）</span><input id="p-power" data-p="power" type="number" min="1"></label>
+          <label data-k="chip"><span>芯片</span><select id="p-chip" data-p="chip"><option value="">请选择</option><option>CREE</option><option>Osram</option><option>Bridgelux</option><option>三安</option></select></label>
+          <label data-k="driver"><span>电源</span><select id="p-driver" data-p="driver"><option value="">请选择</option><option>Tridonic</option><option>Philips</option><option>Lifud</option><option>Inventronics</option></select></label>
+          <label data-k="acc"><span>配件</span><select id="p-acc" data-p="acc"><option>无</option><option>防眩罩</option><option>蜂窝防眩网</option></select></label>
+          <label data-k="qty"><span>数量（套）</span><input id="p-qty" data-p="qty" type="number" min="1"></label>
+          <label data-k="currency"><span>币种</span><select id="p-currency" data-p="currency"><option value="">请选择</option><option>USD</option><option>CNY</option><option>EUR</option></select></label>
+        </div>
+      </div>
+      <div id="dkRes" hidden><div class="rb" id="rb1"></div><div class="rb" id="rb2"></div><div class="rb" id="rb3"></div><div class="rb" id="rb4"></div></div>
+    </div>
+  </div>
+
+  <div id="toast" class="ui card" role="status"></div>
+  <div id="modal" class="ui" hidden></div>
+</main>
+
+<script>
+'use strict';
+/* ================= 工具 ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function setHTML(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;}}
+function setText(el,t){if(el._t!==t){el._t=t;el.textContent=t;}}
+const p2=n=>String(n).padStart(2,'0');
+const mmss=t=>{t=Math.max(0,Math.floor(t));return p2(Math.floor(t/60))+':'+p2(t%60);};
+const money=(v,c)=>({USD:'$',CNY:'¥',EUR:'€'}[c]||'')+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const T=(v,c)=>typeof v==='function'?v(c):(v||'');
+
+/* ================= 示例产品库 / 规则 / 价格表（全部为假设数据） ================= */
+const PRODUCTS={'导轨射灯':{code:'TL',body:[3.10,0.085],pw:[10,50],install:'导轨安装'},'嵌入式筒灯':{code:'DL',body:[2.60,0.070],pw:[7,40],install:'嵌入式安装'},'磁吸轨道灯':{code:'MG',body:[4.40,0.095],pw:[6,30],install:'磁吸轨道 DC48V'}};
+const CHIPS={CREE:0.085,Osram:0.078,Bridgelux:0.060,'三安':0.042};
+const DRIVERS={Tridonic:{c:[4.80,0.060],pw:[10,50],v48:false},Philips:{c:[4.40,0.055],pw:[10,60],v48:false},Lifud:{c:[2.60,0.040],pw:[6,40],v48:true},Inventronics:{c:[3.40,0.050],pw:[20,100],v48:true}};
+const ACCS={'无':{code:'',c:0},'防眩罩':{code:'ACC-AG-01',c:0.45},'蜂窝防眩网':{code:'ACC-HC-02',c:null}}; /* ACC-HC-02 故意缺成本，用来演示「成本缺失」 */
+const FX={USD:1,CNY:7.10,EUR:0.92};
+const KEYS=[['customer','客户名称'],['product','产品'],['power','功率'],['chip','芯片'],['driver','电源'],['qty','数量'],['currency','币种']];
+function missing(p){if(!p)return KEYS.map(k=>k[1]);return KEYS.filter(([k])=>{const v=p[k];return v===''||v==null||((k==='qty'||k==='power')&&!(+v>0));}).map(k=>k[1]);}
+const model=p=>p&&PRODUCTS[p.product]&&+p.power>0?`${PRODUCTS[p.product].code}-${+p.power}`:'—';
+const cfgS=p=>p?`${p.power||'?'}W ${p.product||'灯具'} · ${p.chip||'?'} 芯片 · ${p.driver||'?'} 电源${p.acc&&p.acc!=='无'?' · '+p.acc:''}`:'尚无配置';
+/* 配置规则（示例规则，规则引擎，不调用 AI） */
+function cfgCheck(p){
+  if(missing(p).length)return [];
+  const P=PRODUCTS[p.product],d=DRIVERS[p.driver],W=+p.power,r=[];
+  r.push({ok:W>=P.pw[0]&&W<=P.pw[1],t:`${p.product} 功率范围 ${P.pw[0]}–${P.pw[1]}W（当前 ${W}W）`});
+  r.push({ok:W>=d.pw[0]&&W<=d.pw[1],t:`${p.driver} 电源适配 ${d.pw[0]}–${d.pw[1]}W`});
+  r.push({ok:p.product!=='磁吸轨道灯'||d.v48,t:p.product==='磁吸轨道灯'?`磁吸轨道灯需 DC48V 电源（${p.driver}${d.v48?' 支持':' 不支持'}）`:'电源输入方式与安装方式匹配'});
+  r.push({ok:p.chip!=='三安'||W<=30,t:p.chip==='三安'?'三安 COB 单颗上限 30W':`${p.chip} 芯片在该功率档可用`});
+  r.push({ok:!(p.acc==='蜂窝防眩网'&&p.product==='嵌入式筒灯'),t:p.acc&&p.acc!=='无'?`配件「${p.acc}」与${p.product}的适配`:'未选配件，无需校验'});
+  return r;
+}
+/* 成本查询：逐个物料编码返回成本；缺失成本为 null，绝不当作 0 */
+function costItems(D){
+  const p=D.p;if(missing(p).length)return [];
+  const P=PRODUCTS[p.product],d=DRIVERS[p.driver],W=+p.power,a=ACCS[p.acc||'无']||ACCS['无'],man=D.manual||{};
+  const it=[{code:`LB-${P.code}-${W}`,name:'灯体结构件',cost:P.body[0]+P.body[1]*W},
+    {code:`LED-${p.chip==='三安'?'SANAN':p.chip.toUpperCase()}-COB`,name:p.chip+' 芯片',cost:CHIPS[p.chip]*W},
+    {code:`DRV-${p.driver.slice(0,3).toUpperCase()}-${W}`,name:p.driver+' 电源',cost:d.c[0]+d.c[1]*W}];
+  if(a.code)it.push({code:a.code,name:p.acc,cost:a.c});
+  it.push({code:'PK-STD-01',name:'包装辅料',cost:0.65},{code:'LAB-ASM-01',name:'组装测试工时',cost:1.20,src:'工时标准（示例）'});
+  for(const i of it){i.src=i.src||'易飞 ERP 物料成本（模拟）';if(i.cost==null&&+man[i.code]>0){i.cost=+man[i.code];i.src='人工补录';}}
+  return it;
+}
+/* 报价计算：同一套确定性规则；相同参数永远得到相同结果 */
+function calc(D){
+  const it=costItems(D);if(!it.length||it.some(i=>i.cost==null))return null;
+  const p=D.p,q=Math.round(+p.qty),sum=it.reduce((s,i)=>s+i.cost,0);
+  const tier=q<100?1.08:q<500?1:q<1000?0.96:0.93,cost=sum*tier,margin=D.margin;
+  const unit=Math.round(cost/(1-margin)*FX[p.currency]*100)/100;
+  return {it,sum,tier,cost,margin,unit,total:unit*q,qty:q,cur:p.currency,lead:q<500?20:q<2000?25:35};
+}
+const quoteLine=D=>{const q=calc(D);return q?`${D.qid} v${D.ver} · ${money(q.unit,q.cur)}/套 × ${q.qty.toLocaleString()} = ${money(q.total,q.cur)}`:'—';};
+/* 前端规则解析器：不调用 AI */
+function parseCmd(t){
+  const p={customer:'',product:'',power:'',chip:'',driver:'',acc:'无',qty:'',currency:''};
+  let m=t.match(/(?:给|为)\s*(?:示例)?(?:客户)?\s*([A-Za-z][A-Za-z0-9 &.\-]*[A-Za-z0-9.])\s*(?=做|出|报|发|写|准备|生成|[，,：:]|$)/)||t.match(/(?:for|cho)\s+(?:khách hàng\s+)?(?:mẫu\s+)?([A-Z][A-Za-z0-9 &.\-]*[A-Za-z0-9.])\s*[:：,]/);
+  if(m)p.customer=m[1].trim();
+  m=t.match(/(\d[\d,]*)\s*(?:套|个|只|台|件|pcs|sets?|bộ)/i); if(m)p.qty=+m[1].replace(/,/g,'');
+  if(/美元|美金|USD|\$/i.test(t))p.currency='USD';else if(/人民币|RMB|CNY|[￥¥]/i.test(t))p.currency='CNY';else if(/欧元|EUR|€/i.test(t))p.currency='EUR';
+  m=t.match(/(\d+(?:\.\d+)?)\s*(?:W\b|瓦)/i); if(m)p.power=+m[1];
+  if(/磁吸|magnetic|nam châm/i.test(t))p.product='磁吸轨道灯';else if(/导轨|轨道射灯|track|rọi ray/i.test(t))p.product='导轨射灯';else if(/筒灯|downlight|âm trần/i.test(t))p.product='嵌入式筒灯';
+  for(const [k,r] of [['CREE',/cree|科锐/i],['Osram',/osram|欧司朗/i],['Bridgelux',/bridgelux|普瑞/i],['三安',/三安|sanan/i]])if(r.test(t)){p.chip=k;break;}
+  for(const [k,r] of [['Tridonic',/tridonic|锐高/i],['Philips',/philips|飞利浦/i],['Inventronics',/inventronics|英飞特/i],['Lifud',/lifud|莱福德/i]])if(r.test(t)){p.driver=k;break;}
+  if(/蜂窝/.test(t))p.acc='蜂窝防眩网';else if(/防眩罩/.test(t))p.acc='防眩罩';
+  return p;
+}
+
+/* ================= 演示时间与排程（按客户时区与工作时间） ================= */
+const BASE=Date.UTC(2026,11,7,7,0); /* 演示基准时刻：北京时间 2026-12-07 周一 15:00 */
+function slots(tz,hm,gap,n){
+  const [h,mi]=hm.split(':').map(Number),out=[],loc=new Date(BASE+tz*36e5);
+  const wk=t=>{while([0,6].includes(new Date(t).getUTCDay()))t+=864e5;return t;};
+  let day=Date.UTC(loc.getUTCFullYear(),loc.getUTCMonth(),loc.getUTCDate(),h,mi);
+  if(day<=loc.getTime())day+=864e5;
+  day=wk(day);
+  for(let i=0;i<n;i++){out.push(day-tz*36e5);day=wk(day+gap*864e5);}
+  return out;
+}
+function fmtAt(ms,tz){const d=new Date(ms+tz*36e5);return `${d.getUTCMonth()+1}/${d.getUTCDate()} 周${'日一二三四五六'[d.getUTCDay()]} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;}
+const utc=tz=>'UTC'+(tz>=0?'+':'')+tz;
+
+/* ================= 示例客户（全部虚构） ================= */
+const CUST=[
+ {id:'au',name:'Aurora Lighting',country:'德国',city:'汉堡',lang:'英语（可用德语）',mlang:'英语',tz:1,type:'工程照明方案商',site:'aurora-lighting.example',email:'lena@aurora-lighting.example',phone:'+49 40 5550 0117',contact:'Lena Hoffmann（项目采购）',src:'官网询盘',
+  biz:'零售与展厅照明方案设计、供货',need:'导轨射灯稳定供货，关注芯片与电源品牌',fit:'询盘点名 CREE + Tridonic 组合，与我们导轨射灯主力配置一致',cert:{type:'i',need:'f',fit:'i'},unk:['年采购额','现有供应商'],
+  dup:'官网询盘、邮件、WhatsApp 三条来源按域名 / 邮箱 / 电话关联为同一客户，未新建重复记录',
+  ids:[['域名','aurora-lighting.example'],['邮箱','lena@aurora-lighting.example'],['WhatsApp','+49 40 5550 0117']],
+  hook:'designs lighting for retail and showroom projects',
+  pre:[{ch:'web',dir:'in',text:'[官网询盘表单] Company: Aurora Lighting · Message: Looking for a track spotlight supplier for showroom projects. Please contact us.'}],
+  msg:{id:'M-AU-0412',ch:'email',text:'Hello,\nWe need track spotlights for a showroom project: 20W, CREE COB, Tridonic driver, 500 sets.\nPlease quote in USD. Delivery to Hamburg.\nRegards, Lena',att:'showroom-plan.pdf（示例附件：模拟读取出安装方式「导轨安装」）'},
+  post:[{ch:'wa',dir:'in',text:'Hi, this is Lena from Aurora Lighting. Did you receive our email? Sharing a photo of the existing track. [图片：现有导轨照片（示例）]'}],
+  req:{product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{scene:'展厅',install:'导轨安装（来自附件）',cct:'',beam:'',target:'',dest:'德国 汉堡'},miss:['色温','光束角'],supp:{cct:'3000K',beam:'24°'},suppText:'3000K please, beam angle 24°. Thanks!'},
+ {id:'vl',name:'Viet Lumen Co.',country:'越南',city:'胡志明市',lang:'英语（可用越南语）',mlang:'英语',tz:7,type:'照明经销商',site:'vietlumen.example',email:'purchasing@vietlumen.example',phone:'',contact:'Nguyen Minh（采购）',src:'网络搜索',
+  biz:'商业照明批发与工程配套，覆盖零售店铺与酒店项目',need:'导轨射灯、嵌入式筒灯的稳定供货与贴牌',fit:'主营品类与我们的导轨射灯、筒灯产品线重合，以项目配套为主',cert:{contact:'i',phone:'u',need:'i',fit:'i'},unk:['电话','年采购额','决策人'],
+  dup:'',ids:[['域名','vietlumen.example'],['邮箱','purchasing@vietlumen.example']],
+  hook:'supplies commercial lighting to retail and hotel projects in Vietnam',pre:[],
+  msg:{id:'M-VL-0388',ch:'email',text:'Hello, thanks for your introduction.\nWe need track spotlights for a retail chain project: 20W, CREE COB, Tridonic driver, anti-glare cover, 3000K, 24 degree, about 800 sets.\nPlease quote in USD, delivery to Ho Chi Minh City.',att:''},post:[],
+  req:{product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'防眩罩',qty:800,currency:'USD'},ext:{scene:'连锁零售店铺',install:'导轨安装',cct:'3000K',beam:'24°',target:'',dest:'越南 胡志明市'},miss:[],supp:{}},
+ {id:'nd',name:'Nordlys Retail AS',country:'挪威',city:'奥斯陆',lang:'英语',mlang:'英语',tz:1,type:'连锁零售商（自有门店）',site:'nordlys-retail.example',email:'ole@nordlys-retail.example',phone:'+47 22 55 01 39',contact:'Ole Berg（门店工程）',src:'线下收集（展会名片）',
+  biz:'家居连锁零售，门店翻新时自行采购灯具',need:'门店翻新用嵌入式筒灯',fit:'展会现场询问过筒灯与显色指数，属于自有门店项目型客户',cert:{need:'i',fit:'i'},unk:['翻新门店数量','采购周期'],
+  dup:'',ids:[['域名','nordlys-retail.example'],['邮箱','ole@nordlys-retail.example'],['电话','+47 22 55 01 39']],
+  hook:'is refurbishing its stores',pre:[],
+  msg:{id:'M-ND-0127',ch:'email',text:'Hi, good to hear from you after the fair.\nWe are looking at recessed downlights, 12W, Osram chips, Philips driver, 4000K, 36 degree, 1200 pcs. Quote in EUR please, delivery to Oslo.',att:''},post:[],
+  req:{product:'嵌入式筒灯',power:12,chip:'Osram',driver:'Philips',acc:'无',qty:1200,currency:'EUR'},ext:{scene:'家居零售门店',install:'嵌入式安装',cct:'4000K',beam:'36°',target:'',dest:'挪威 奥斯陆'},miss:[],supp:{}},
+ {id:'sg',name:'Saigon Decor JSC',country:'越南',city:'胡志明市',lang:'越南语',mlang:'越南语',tz:7,type:'室内装饰工程公司',site:'saigondecor.example',email:'',phone:'+84 90 555 0163',contact:'Tran Thu（设计师）',src:'WhatsApp 新线索',
+  biz:'商业空间室内设计与施工',need:'磁吸轨道灯，用于精品店项目',fit:'通过 WhatsApp 直接询问磁吸轨道灯与防眩配件',cert:{email:'u',biz:'i',fit:'f'},unk:['邮箱','项目规模'],
+  dup:'',ids:[['WhatsApp','+84 90 555 0163'],['域名','saigondecor.example']],
+  hook:'designs boutique retail interiors',pre:[],
+  msg:{id:'M-SG-0093',ch:'wa',text:'Xin chào, bên mình cần đèn ray nam châm 12W, chip Bridgelux, nguồn Lifud, có lưới tổ ong chống chói, 3000K, 300 bộ. Báo giá USD giúp mình nhé.',att:''},post:[],
+  req:{product:'磁吸轨道灯',power:12,chip:'Bridgelux',driver:'Lifud',acc:'蜂窝防眩网',qty:300,currency:'USD'},ext:{scene:'精品店',install:'磁吸轨道 DC48V',cct:'3000K',beam:'',target:'',dest:'越南 胡志明市'},miss:[],supp:{}}
+];
+const PF=[['name','公司名称'],['site','网站'],['country','国家 / 城市'],['lang','语言'],['biz','主营业务'],['type','客户类型'],['contact','联系人'],['email','邮箱'],['phone','电话'],['need','潜在需求'],['fit','匹配理由']];
+const CERT={f:['f','已查到'],i:['i','推测'],u:['u','未知'],m:['m','人工确认']};
+const CH={email:'邮件',wa:'WhatsApp',web:'官网询盘'};
+function mkProf(c){const o={};for(const [k] of PF){const ce=(c.cert&&c.cert[k])||'f';o[k]={v:ce==='u'?'':(k==='country'?`${c.country} · ${c.city}`:c[k]),c:ce};}return o;}
+const certCount=D=>{const r={f:0,i:0,u:0,m:0};for(const [k] of PF)r[D.prof[k].c]++;return r;};
+function draftLetter(D){const c=D.c;return `Subject: Commercial lighting for ${c.name} projects\n\nDear ${c.contact.split('（')[0]},\n\nI'm writing from Soulighting, a manufacturer of commercial lighting: track spotlights, recessed downlights and magnetic track systems.\nWe noticed that ${c.name} ${c.hook}. Our ${D.p.product==='嵌入式筒灯'?'recessed downlight':D.p.product==='磁吸轨道灯'?'magnetic track':'track spotlight'} range is built with branded LED chips and drivers and can be configured per project.\n\nWould it be useful if I sent a short product summary and data sheets?\n\nBest regards,\nSoulighting Sales（示例署名）`;}
+function draftReply(D){const c=D.c,who=c.contact.split('（')[0];
+  if(D.miss.length){const q={'色温':'the colour temperature you need (e.g. 3000K / 4000K)','光束角':'the beam angle (e.g. 24° / 36°)'};
+    return `Dear ${who},\n\nThank you for your inquiry. We can offer the ${D.p.power}W configuration with ${D.p.chip} chip and ${D.p.driver} driver.\nTo prepare an accurate quotation, could you please confirm:\n${D.miss.map((m,i)=>`${i+1}) ${q[m]||m}`).join('\n')}\n\nBest regards,\nSoulighting Sales（示例署名）`;}
+  return `Dear ${who},\n\nThank you for the details. We have everything we need and are preparing the quotation for ${D.p.qty} sets. You will receive it shortly.\n\nBest regards,\nSoulighting Sales（示例署名）`;}
+function mkTouches(D){const pl=D.plan,at=slots(D.c.tz,pl.time,Math.max(1,+pl.gap||3),Math.max(1,Math.min(4,+pl.max||3)));D.touches=at.map((ms,i)=>({k:i+1,name:i?`跟进 ${i}`:'开发信',at:ms,st:'待审批'}));}
+const MACH=[{name:'办公室 M4 Max · 64GB',queue:4,dur:9,note:'办公室工作站，前面排 1 个任务（模拟）'},{name:'Windows 渲染机',queue:6,dur:6,note:'可选资源名称，前面排 2 个任务（模拟）'}];
+
+/* ================= 唯一状态源 ================= */
+const S={scene:'lead',mode:'run',running:true,started:true,speed:1,clock:0,sel:null,logOpen:false,inboxOpen:false,dockOpen:true,tab:'email',modal:'',log:[],ledger:{},lastIn:null,fault:false,seq:{},scenes:{}};
+const ST={idle:['idle','待执行'],queued:['idle','排队中'],running:['run','处理中'],wait:['wait','等待回复'],review:['rev','待审批'],done:['done','已完成'],failed:['fail','失败'],stop:['idle','已停止']};
+const TYPE={ai:['AI','AI 任务（调用模型）'],rule:['规则','规则校验 / 检索（不调用 AI）'],calc:['计算','规则计算 / 模板合成（不调用 AI）'],api:['API','系统接口查询或写入'],human:['人工','人工确认 / 审批'],mix:['汇总','汇总任务（多来源，不属于某一位客户）']};
+const cur=()=>S.scenes[S.scene];
+const F=(sc=cur())=>sc.flows[sc.fi];
+function C(sc,f,id){const d=sc.defs[id];return {sc,f,id,d,n:d.agg?sc.agg[id]:f.nodes[id],D:f?f.data:null,lay:sc.lay[id]};}
+const cx=id=>C(cur(),F(),id);
+const pv=(sc,id,k)=>{const x=sc.lay[id].params.find(a=>a.k===k);return x?x.v:'';};
+function L(c,type,text,t){S.log.push({t:t==null?S.clock:t,sc:c.sc.id,f:c.d&&c.d.agg?'':(c.f?c.f.id:''),fl:c.d&&c.d.agg?'汇总':(c.f?c.f.label:''),id:c.id,type,text});}
+function nextId(k){S.seq[k]=(S.seq[k]||0)+1;return `${k}-DEMO-${1200+S.seq[k]}`;}
+/* 幂等账本：所有「发送 / 写入 / 建单」和外部入站事件都带幂等键，同一键只执行一次 */
+function effect(c,key,desc,fn){
+  if(S.ledger[key]!=null){L(c,'info',`幂等拦截：「${desc}」此前已执行（${key}），本次不重复执行`);return false;}
+  S.ledger[key]=S.clock;fn();return true;
+}
+function inbound(c,key,desc,fn){
+  S.lastIn={sc:c.sc.id,f:c.f.id,id:c.id,key,desc};
+  if(S.ledger[key]!=null){L(c,'info',`重复事件已忽略：「${desc}」（事件 ${key} 已处理过），未产生任何业务操作`);return false;}
+  S.ledger[key]=S.clock;fn();return true;
+}
+function setSt(c,st,label){c.n.status=st;c.n.label=label||'';if(st==='review'||st==='wait')c.n.progress=1;if(st==='review')attn(c);}
+function attn(c){if(c.sc.id!=='quote'&&c.sc===cur()&&c.f===F()&&!S.modal&&(!S.sel||S.sel===c.id))S.sel=c.id;} /* 场景二的人工步骤都在底部指令卡里处理，不自动弹出节点浮层 */
+function finish(c){c.n.status='done';c.n.label='';c.n.progress=1;L(c,'done','完成：'+T(c.d.out,c));}
+function resetNodes(f,ids){for(const id of ids)Object.assign(f.nodes[id],{status:'idle',label:'',progress:0,err:'',fx:false,phase:'',timer:0});}
+function runNode(c,why){
+  Object.assign(c.n,{status:'running',label:'',progress:0,fx:false,err:''});
+  L(c,'run',(why||'开始')+'：'+T(c.d.task,c));
+  if(S.fault&&c.sc===cur()&&(c.d.type==='api'||c.d.type==='ai')){S.fault=false;failNode(c);}
+}
+function failNode(c){
+  const d=c.d,n=c.n;n.status='failed';n.label='';
+  n.err=d.type==='ai'?'模型 API 返回 503（模拟故障），本步骤未产生输出':(n.fx?`${d.api||'接口'}回执超时：操作可能已执行但未收到确认（模拟故障）`:`${d.api||'上游接口'}超时，未返回数据（模拟故障）`);
+  L(c,'fail','失败：'+n.err);if(c.sc===cur()&&c.f===F())S.sel=c.id;
+}
+const depDone=(sc,f,id)=>sc.defs[id].agg||f.nodes[id].status==='done';
+const durOf=c=>Math.max(.5,c.d.durOf?c.d.durOf(c):(+c.lay.dur||1));
+
+/* ================= 模拟引擎（唯一时钟） ================= */
+function stepFlow(sc,f,dt){
+  if(f.takeover)return; /* 人工接管：该流程的自动任务全部暂停 */
+  for(const id of sc.order){const d=sc.defs[id];if(d.kind==='res'||d.agg)continue;
+    const n=f.nodes[id],c={sc,f,id,d,n,D:f.data,lay:sc.lay[id]};
+    if(n.status==='idle'){if(!n.gate&&d.deps.every(x=>depDone(sc,f,x))){if(d.enter)d.enter(c);else runNode(c);}}
+    else if(n.status==='running'){
+      n.progress+=dt/durOf(c);
+      if(d.fx&&!n.fx&&n.progress>=d.fxAt){n.fx=true;d.fx(c);}
+      if(n.progress>=1){n.progress=1;if((d.fin?d.fin(c):'done')==='done')finish(c);}
+    }
+    else if(d.tick&&(n.status==='wait'||n.status==='queued'))d.tick(c,dt);
+  }
+}
+function stepAgg(sc,dt){
+  const n=sc.agg.src;if(!n)return;const c=C(sc,null,'src'),on=n.tasks.filter(t=>t.on);
+  if(!on.length){n.status='idle';n.label='已全部停用';n.progress=0;return;}
+  if(n.status!=='running'){n.status='running';n.label='';}
+  if(!n.tasks[n.idx].on){n.idx=n.tasks.findIndex(t=>t.on);n.progress=0;}
+  n.progress+=dt/durOf(c);
+  if(n.progress<1)return;
+  const t=n.tasks[n.idx];t.runs++;const add=t.y[(t.runs-1)%t.y.length];t.found+=add;
+  L(c,'done',`完成：${srcTask(sc,t)} · 新增线索 ${add} 条（示例）`);
+  if(t.k==='wa'&&t.runs===1)L(c,'info','去重：WhatsApp 新消息来自 +49 40 5550 0117，按电话号码关联到已有客户 Aurora Lighting，未新建客户');
+  if(t.k==='site'&&t.runs===1)L(c,'info','去重：官网询盘邮箱域名 vietlumen.example 已存在，合并到 Viet Lumen Co.，未新建客户');
+  let i=n.idx;do{i=(i+1)%n.tasks.length;}while(!n.tasks[i].on);n.idx=i;n.progress=0;
+  L(c,'run','开始：'+srcTask(sc,n.tasks[i]));
+}
+const srcTask=(sc,t)=>t.k==='web'?`搜索${pv(sc,'src','market')}照明经销商`:t.task;
+function tick(dt){S.clock+=dt;for(const k in S.scenes){const sc=S.scenes[k];stepAgg(sc,dt);for(const f of sc.flows)stepFlow(sc,f,dt);}}
+
+/* ================= 节点定义 ================= */
+function N(id,ic,name,x,y,o){return Object.assign({id,ic,name,x,y,w:216,h:104,deps:[],dur:6,type:'ai',params:[]},o);}
+function R(id,name,x,y,links,desc,w){return {id,name,x,y,w:w||150,h:38,kind:'res',links,desc,deps:[],params:[]};}
+const B=(t,a,v,p)=>({t,a,v,p});
+/* 报价尾段：场景一与场景二共用同一套节点与规则 */
+function tail(pos,first){return [
+ N('cfg','校','配置校验',pos.cfg[0],pos.cfg[1],{deps:[first],dur:4,type:'rule',
+  task:c=>c.D.p?`校验 ${cfgS(c.D.p)}`:'等待配置',inp:'芯片、电源、功率、配件组合',proc:'按配置规则逐条检查',
+  fin(c){const bad=cfgCheck(c.D.p).filter(x=>!x.ok);if(!bad.length)return 'done';setSt(c,'review','待调整');L(c,'rev','配置不符合规则：'+bad.map(x=>x.t).join('；')+'。需修改配置后重新校验');},
+  revT:'配置不符合规则，需修改',why:'规则未通过时不会生成报价草稿',
+  out:c=>`配置符合规则（${cfgCheck(c.D.p).length} 项全部通过）`,
+  extra:c=>c.n.status==='done'||c.n.status==='review'?rulesHTML(c.D.p):'',
+  acts:c=>c.n.status==='review'?[B(c.sc.id==='quote'?'在下方修改配置':'修改配置',c.sc.id==='quote'?'dockFocus':'work','params',1)]:[]}),
+ N('cost','本','成本查询',pos.cost[0],pos.cost[1],{deps:[first],dur:6,type:'api',api:'易飞 ERP 成本接口',
+  task:c=>c.D.p?`查询 ${costItems(c.D).length} 个物料的成本`:'等待配置',inp:'按配置展开的物料编码',proc:'逐个物料编码查询成本（演示用示例价格表代替）',
+  fin(c){const m=costItems(c.D).filter(i=>i.cost==null);if(!m.length)return 'done';setSt(c,'review','待补充');L(c,'rev',`物料 ${m.map(i=>i.code).join('、')} 成本缺失：不按 0 处理，等待补充或转人工`);},
+  revT:c=>'成本缺失：'+costItems(c.D).filter(i=>i.cost==null).map(i=>i.code).join('、'),why:'缺失的成本不会被当作 0；补录或人工处理后才会继续',
+  out:c=>{const q=calc(c.D);return q?`单套成本 ${money(q.cost,'USD')}（示例，含数量阶梯）`:'—';},
+  extra:c=>c.n.status==='idle'?'':costHTML(c.D,c.n.status),
+  acts:c=>c.n.status==='review'?[B('补录成本','work','cost',1),B('转人工处理','take')]:[]}),
+ N('quo','价','报价草稿',pos.quo[0],pos.quo[1],{deps:['cfg','cost'],dur:4,type:'calc',
+  task:c=>`生成报价草稿 v${c.D.ver}`,inp:'配置校验结果 + 物料成本（两个分支都完成才开始）',proc:'成本 × 数量阶梯 ÷（1 − 目标利润率）× 汇率，全部来自规则与价格表',
+  fin(c){const D=c.D;D.qid=D.qid||nextId('Q');D.drafted=true;if(D.auto&&!D.returned){L(c,'info',`草稿 v${D.ver} 已生成并自动提交审批`);return 'done';}
+    setSt(c,'review',D.returned?'待修改':'待提交');L(c,'rev',`草稿 v${D.ver} 已生成，等待提交审批`);},
+  revT:c=>c.D.returned?`被退回：${c.D.rej||'请修改后重新提交'}`:`草稿 v${c.D.ver} 待提交审批`,why:c=>c.D.returned?'审批人退回了报价，需要修改后重新提交':'草稿需要提交后才进入审批',
+  out:c=>quoteLine(c.D),
+  acts:c=>c.n.status==='review'?[B('查看 / 修改草稿','work','quote',1),B(c.D.returned?'重新提交审批':'提交审批','quoSubmit')]:c.n.status==='done'?[B('预览报价单','work','quote')]:[]}),
+ N('appr','审','报价审批',pos.appr[0],pos.appr[1],{deps:['quo'],dur:1.5,type:'human',
+  task:'整理审批材料',inp:c=>`报价草稿 v${c.D.ver}`,proc:'人工审批：正式报价必须经过审批',
+  fin(c){setSt(c,'review','待审批');L(c,'rev',`报价 v${c.D.ver} 等待人工审批`);},
+  revT:c=>`报价 v${c.D.ver} 等待人工审批`,why:'正式报价必须审批后才能发给客户',
+  out:c=>`审批通过（v${c.D.ver}）· 仅代表可以发给客户，不代表成交`,
+  acts:c=>c.n.status==='review'?[B('审阅报价','work','quote',1),B('通过','apprOk'),B('退回修改','apprBack')]:[]}),
+ N('conf','确','客户确认',pos.conf[0],pos.conf[1],{deps:['appr'],dur:3,type:'api',api:'邮件发送通道',
+  task:'发送正式报价（模拟）',inp:'已审批的报价单',proc:'模拟发送报价，然后等待客户答复',fxAt:.5,
+  fx(c){effect(c,`send:quote:${c.D.qid}:v${c.D.ver}`,`发送报价 ${c.D.qid} v${c.D.ver}`,()=>{c.D.sent=c.D.ver;L(c,'info',`报价 ${c.D.qid} v${c.D.ver} 已模拟发送（未发出任何真实邮件）`);});},
+  fin(c){setSt(c,'wait','等待客户确认');L(c,'info','报价已审批并发出，尚未成交：等待客户确认');},
+  waitT:'报价已发出，等待客户确认（尚未成交）',why:'审批通过不等于成交；客户确认后才会创建订单',
+  out:'客户已确认（模拟）',
+  acts:c=>c.n.status==='wait'?[B('模拟客户确认','custOk',null,1),B('模拟客户议价','custNego')]:[]}),
+ N('ord','单','ERP 订单（模拟）',pos.ord[0],pos.ord[1],{deps:['conf'],dur:6,type:'api',api:'易飞 ERP 订单接口',
+  task:'创建易飞销售订单（模拟）',inp:'客户确认记录 + 已审批报价',proc:'模拟建单，并保留 客户 → 报价 → 订单 的关联',fxAt:.55,
+  fx(c){effect(c,`order:${c.D.qid}`,`为报价 ${c.D.qid} 创建销售订单`,()=>{c.D.oid=nextId('SO');L(c,'info',`模拟订单 ${c.D.oid} 已创建`);});},
+  out:c=>`模拟订单 ${c.D.oid} · ${c.D.p.customer} → 报价 ${c.D.qid} v${c.D.ver} → 订单 ${c.D.oid}（未写入任何真实系统）`})
+];}
+
+const SRC=[{k:'web',name:'网络搜索',task:'',y:[5,3,4],f0:12},{k:'off',name:'线下收集',task:'整理展会收集的客户资料',y:[2,1],f0:6},{k:'imp',name:'名单导入',task:'解析手动导入的客户名单',y:[8,0],f0:8},{k:'site',name:'官网询盘',task:'识别官网新询盘',y:[1,2],f0:3},{k:'wa',name:'邮件 / WhatsApp',task:'识别邮件与 WhatsApp 中的新线索',y:[1,1],f0:2}];
+const DEFS={
+lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
+ N('src','搜','客户搜寻',0,30,{agg:true,type:'mix',dur:7,
+  task:c=>{const n=c.n;return n.status==='running'?srcTask(c.sc,n.tasks[n.idx]):'所有来源已停用';},
+  inp:c=>`已启用来源 ${c.n.tasks.filter(t=>t.on).length} / ${c.n.tasks.length} · 目标市场：${pv(c.sc,'src','market')}`,proc:'轮流处理各个线索来源；第三方获客平台尚未确定，入口做成可配置',
+  out:c=>`累计线索 ${c.n.tasks.reduce((s,t)=>s+t.found,0)} 条（示例）`,
+  extra:c=>'<span class="sec">线索来源（可开关）</span><div class="opt">'+c.n.tasks.map((t,i)=>`<button class="${t.on?'on':''}" data-act="srcToggle" data-v="${t.k}">${t.on?'✓':'○'} ${esc(t.name)}${c.n.status==='running'&&i===c.n.idx?' · 处理中':''}<small>${esc(srcTask(c.sc,t))} · 累计 ${t.found} 条</small></button>`).join('')+'</div>',
+  acts:()=>[B('添加来源（规划中）','rsv','添加线索来源')],
+  params:[{k:'market',label:'目标市场',v:'越南'},{k:'platform',label:'搜索平台',v:'待定（可配置）'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
+ N('enr','析','资料补全与分析',255,30,{deps:['src'],dur:8,
+  task:c=>`补全并分析 ${c.D.c.name} 的资料`,inp:c=>`线索来源：${c.D.c.src}；公开网页与来往消息（均为示例）`,proc:'AI 汇总公司信息，并把每一项标为「已查到 / 推测 / 未知」',
+  out:c=>{const k=certCount(c.D);return `客户画像：${c.D.c.type} · 已查到 ${k.f+k.m} 项 / 推测 ${k.i} 项 / 未知 ${k.u} 项`;},
+  extra:c=>c.n.status==='done'?`<span class="sec">待核实</span><div class="note" style="margin-top:0">${esc(c.D.c.unk.join('、'))}</div>`:'',
+  acts:c=>c.n.status==='done'?[B('查看客户档案','work','crm')]:[]}),
+ N('crm','确','负责人确认入库',510,30,{deps:['enr'],dur:2,type:'human',
+  task:c=>`去重比对并整理 ${c.D.c.name} 的档案`,inp:'AI 补全的客户档案',proc:'先按域名 / 邮箱 / 电话去重，再由负责人确认',
+  fin(c){setSt(c,'review','待确认');L(c,'rev','档案已整理，等待负责人确认；确认前不会写入 CRM');},
+  revT:'等待负责人确认档案',why:'AI 补充的资料必须由负责人确认，才进入 CRM 潜在客户名单',
+  out:c=>'已写入 CRM 潜在客户名单（模拟）',
+  extra:c=>`<span class="sec">去重结果</span><div class="note" style="margin-top:0">${esc(c.D.c.dup||'按域名、邮箱、电话比对：未发现重复记录')}</div>`,
+  acts:c=>c.n.status==='review'?[B('审阅并修改档案','work','crm',1),B('确认入库','crmOk')]:c.n.status==='stop'?[B('恢复跟进','crmUndrop')]:c.n.status==='done'?[B('查看客户档案','work','crm')]:[]}),
+ N('out','信','营销触达',765,30,{deps:['crm'],dur:7,durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
+  enter(c){c.n.phase='draft';c.D.letter=draftLetter(c.D);mkTouches(c.D);runNode(c);},
+  task:c=>c.n.phase==='send'?`发送开发信（模拟）给 ${c.D.c.name}`:`为 ${c.D.c.name} 起草个性化开发信与跟进计划`,
+  inp:'已确认的客户档案 + 产品资料',proc:'AI 起草开发信；发送时间按客户所在时区的工作时间排程',fxAt:.5,
+  fx(c){if(c.n.phase==='send')effect(c,`send:out:${c.f.id}:1`,'发送开发信 #1',()=>{c.D.touches[0].st='已发送';L(c,'info','开发信已模拟发送（未发出任何真实邮件）');});},
+  fin(c){if(c.n.phase==='draft'){setSt(c,'review','待审批');L(c,'rev','开发信与跟进计划已起草，等待审批；批准前不会排程或发送');}
+    else{setSt(c,'wait','等待回复');c.n.timer=FOLLOW;L(c,'info','等待客户回复；后续跟进按计划排程');}},
+  tick(c,dt){const n=c.n,D=c.D;n.timer-=dt;if(n.timer>0)return;
+    if(n.label==='已排程'){n.phase='send';runNode(c,'到达排程时间');return;}
+    const t=D.touches.find(x=>x.st==='已排程');
+    if(t){effect(c,`send:out:${c.f.id}:${t.k}`,`发送跟进 #${t.k}`,()=>{t.st='已发送';L(c,'info',`第 ${t.k} 次触达「${t.name}」已模拟发送`);});n.timer=FOLLOW;}
+    else if(!D.maxed){D.maxed=true;L(c,'info','已达到最多触达次数：停止自动跟进，继续等待回复');n.timer=1e9;}},
+  revT:'开发信待审批',waitT:c=>c.n.label==='已排程'?`已排程：客户当地 ${fmtAt(c.D.touches[0].at,c.D.c.tz)}`:'开发信已发送，等待客户回复',
+  why:c=>c.n.status==='review'?'开发信与营销计划需要审批后才会排程':c.n.status==='stop'?'客户拒收，已停止全部自动联系':c.n.label==='已排程'?'等待到达客户当地的工作时间（演示中已压缩等待时间）':'等待客户回复；回复、拒收、成交或人工接管都会取消未发送的跟进',
+  out:c=>'客户已回复；未发送的跟进已取消',
+  extra:c=>c.D.touches.length?touchHTML(c.D):'',
+  acts:c=>{const n=c.n,sent=c.D.touches[0]&&c.D.touches[0].st==='已发送';
+    return n.status==='review'?[B('审阅开发信与计划','work','out',1)]:n.status==='wait'&&sent?[B('模拟客户回复','custReply',null,1),B('模拟客户拒收','optOut'),B('查看开发信','work','out')]:n.status==='stop'?[B('恢复为等待回复','optIn')]:c.D.letter?[B('查看开发信与计划','work','out')]:[];}}),
+ N('rep','复','回复与需求解析',1020,30,{deps:['out'],dur:8,durOf:c=>c.n.phase==='supp'?3:+c.lay.dur,
+  enter(c){c.n.phase='read';runNode(c);},
+  task:c=>c.n.phase==='supp'?'合并客户补充的信息':`读取${CH[c.D.c.msg.ch]}回复并提取需求`,
+  inp:c=>`${c.D.c.name} 在 ${[...new Set(c.D.thread.map(m=>CH[m.ch]))].join('、')||'各渠道'} 的消息（同一客户档案）`,proc:'AI 读取文字、图片与附件并提取需求；缺失信息生成追问，不自行猜测',
+  fin(c){const D=c.D;if(c.n.phase==='supp')return 'done';D.reply=draftReply(D);D.round=(D.round||0)+1;setSt(c,'review','待审批');
+    L(c,'rev',D.miss.length?`需求已提取，客户未提供：${D.miss.join('、')}；追问草稿待审批`:'需求已提取；回复草稿待审批，批准前不会发送');},
+  revT:c=>c.D.miss.length?`追问草稿待审批（缺 ${c.D.miss.join('、')}）`:'回复草稿待审批',waitT:c=>`已追问，等待客户补充：${c.D.miss.join('、')}`,
+  why:c=>c.n.status==='review'?'询盘 / 报价类回复必须审批后才发送':'关键信息缺失时不自行猜测，等待客户补充',
+  out:c=>`需求已确认：${cfgS(c.D.p)} · ${c.D.p.qty} 套 · ${c.D.p.currency}`,
+  acts:c=>c.n.status==='review'?[B('审阅回复草稿','work','rep',1)]:c.n.status==='wait'?[B('模拟客户补充信息','custSupp',null,1),B('查看对话','work','rep')]:c.n.status==='done'?[B('查看对话与需求','work','rep')]:[]}),
+ N('match','配','产品匹配',1275,330,{deps:['rep'],dur:5,type:'rule',
+  task:c=>`在产品库中匹配 ${c.D.p.power}W ${c.D.p.product}`,inp:'已确认的需求',proc:'产品库检索 + 配置规则筛选',
+  out:c=>`推荐 ${model(c.D.p)} 系列 · ${cfgS(c.D.p)}`,
+  extra:c=>c.n.status==='done'?matchHTML(c.D):''}),
+ ...tail({cfg:[1020,245],cost:[1020,415],quo:[765,330],appr:[510,330],conf:[255,330],ord:[0,330]},'match'),
+ R('r1','CRM（自建）',543,-48,['crm'],'客户档案与潜在客户名单由自建 CRM 管理。演示中只展示关联关系，不连接真实 CRM。'),
+ R('r2','邮件 / WhatsApp / 官网',906,-48,['out','rep'],'对外通道。演示中所有发送都是模拟；WhatsApp 的真实接入方式取决于账号类型，见左侧工具条「WhatsApp 接入说明」。',190),
+ R('r3','产品库',1308,478,['match'],'产品与配置规则由产品管理系统提供。演示中使用写在前端的示例产品库。'),
+ R('r4','易飞 ERP · 成本',1053,560,['cost'],'成本、库存、交期在真实运行时必须来自业务系统，不能由语言模型生成。演示中使用示例价格表。'),
+ R('r5','报价系统',798,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
+ R('r6','易飞 ERP · 订单',33,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
+ ],init(sc){
+  sc.agg.src={status:'running',label:'',progress:.35,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:t.f0}))};
+  L(C(sc,null,'src'),'run','开始：'+srcTask(sc,sc.agg.src.tasks[0]),28);
+  for(const c of CUST)mkFlow(sc,c.id,c.name,{c,prof:mkProf(c),p:{customer:c.name,...c.req},ext:{...c.ext},miss:[...c.miss],thread:c.pre.map(m=>({...m})),margin:.28,manual:{},ver:1,auto:true,plan:{lang:c.mlang,time:'09:30',gap:3,max:3},touches:[],letter:''});
+  const fl=id=>sc.flows.find(f=>f.id===id),g=(f,id)=>C(sc,f,id);
+  const pre=(f,ids)=>{let t=2;for(const id of ids){const c=g(f,id);c.n.status='done';c.n.progress=1;L(c,'done','完成：'+T(c.d.out,c),t);t+=3;}};
+  const sentOut=(f,replied)=>{const D=f.data;D.inCRM=true;S.ledger['crm:'+f.id]=0;D.letter=draftLetter(D);mkTouches(D);D.touches.forEach((t,i)=>t.st=i?(replied?'已取消（客户已回复）':'已排程'):'已发送');S.ledger[`send:out:${f.id}:1`]=0;
+    if(replied){const m=D.c.msg;D.thread.push({ch:m.ch,dir:'in',text:m.text,att:m.att},...D.c.post.map(x=>({...x})));S.ledger['evt:msg:'+m.id]=0;}};
+  /* Viet Lumen：档案待负责人确认 */
+  let f=fl('vl');pre(f,['enr']);let c=g(f,'crm');c.n.status='review';c.n.label='待确认';c.n.progress=1;L(c,'rev','档案已整理，等待负责人确认；确认前不会写入 CRM',9);
+  /* Aurora：客户已回复，追问草稿待审批 */
+  f=fl('au');sentOut(f,true);pre(f,['enr','crm','out']);f.nodes.out.label='已回复';S.lastIn={sc:'lead',f:'au',id:'out',key:'evt:msg:'+f.data.c.msg.id,desc:'客户回复消息'};
+  c=g(f,'rep');f.data.reply=draftReply(f.data);f.data.round=1;c.n.phase='read';c.n.status='review';c.n.label='待审批';c.n.progress=1;L(c,'rev','需求已提取，客户未提供：色温、光束角；追问草稿待审批',22);
+  /* Nordlys：开发信已发送，等待回复 */
+  f=fl('nd');sentOut(f,false);pre(f,['enr','crm']);c=g(f,'out');c.n.phase='send';c.n.status='wait';c.n.label='等待回复';c.n.progress=1;c.n.timer=18;L(c,'info','开发信已模拟发送，等待客户回复',16);
+  /* Saigon Decor：配置校验与成本查询并行处理中 */
+  f=fl('sg');sentOut(f,true);pre(f,['enr','crm','out','rep','match']);f.nodes.out.label='已回复';f.data.round=1;
+  c=g(f,'cfg');c.n.status='running';c.n.progress=.5;L(c,'run','开始：'+T(c.d.task,c),27);c=g(f,'cost');c.n.status='running';c.n.progress=.25;L(c,'run','开始：'+T(c.d.task,c),27);
+  sc.fi=0;
+ }},
+quote:{title:'一句话报价',flowLabel:'当前任务',nodes:[
+ N('cmd','令','指令解析',0,120,{dur:2,type:'rule',gate:true,
+  task:'解析报价指令（前端规则，不调用 AI）',idleText:'等待下方输入指令',inp:c=>c.D.cmd?`“${c.D.cmd}”`:'尚未收到指令',proc:'用预设规则从一句话里识别客户、产品、配置、数量、币种',
+  fin(c){const m=missing(c.D.p);setSt(c,'review',m.length?'待补充':'待确认');L(c,'rev',m.length?'指令已解析，缺少关键字段：'+m.join('、'):'指令已解析，等待确认解析结果');},
+  revT:c=>{const m=missing(c.D.p);return m.length?'待补充：'+m.join('、'):'等待确认解析结果';},why:'解析结果需要确认后才会触发校验与成本查询',
+  out:c=>`已确认：${c.D.p.customer} · ${c.D.p.qty} 套 · ${c.D.p.currency} · ${cfgS(c.D.p)}`,
+  acts:c=>c.n.status==='review'?[B('在下方核对并确认','dockFocus',null,1)]:[]}),
+ ...tail({cfg:[265,10],cost:[265,230],quo:[530,120],appr:[795,120],conf:[1060,120],ord:[1325,120]},'cmd'),
+ R('r7','示例价格表',298,362,['cost'],'写在前端里的假设价格表：灯体、芯片、电源、配件、包装、工时与数量阶梯。所有金额均为演示数据。'),
+ R('r8','易飞 ERP · 订单',1358,252,['ord'],'客户确认后才会建单。演示中只生成模拟订单号，不写入任何真实系统。')
+ ],init(sc){mkFlow(sc,'q','一句话报价任务',{p:null,cmd:'',submitted:false,margin:.28,manual:{},ver:1,auto:false});}},
+doc:{title:'技术资料生成',flowLabel:'当前型号',nodes:[
+ N('up','传','示例模型上传',0,150,{dur:4,type:'api',api:'文件存储',task:'登记 TL-20 示例模型',inp:'TL-20_demo.step（示例文件名，未真实上传）',proc:'只登记文件信息；本阶段不做真实 STP / STEP / X_T 转换',out:'示例模型已登记'}),
+ N('mdl','模','模型处理',255,150,{deps:['up'],dur:7,type:'calc',task:'整理零件层级与命名（模拟）',inp:'示例模型',proc:'拆出两份数据，分别给渲染分支与 CAD 分支',out:'输出两份：渲染用模型、CAD 几何体'}),
+ N('mat','材','材质与灯光',510,20,{deps:['mdl'],dur:6,type:'rule',task:c=>`套用「${pv(c.sc,'mat','mat')}」材质与「${pv(c.sc,'mat','hdr')}」灯光`,inp:'渲染用模型',proc:'按预设套用材质与灯光方案',out:'材质灯光方案 1 套（示例）',params:[{k:'mat',label:'材质预设',v:'哑黑喷涂'},{k:'hdr',label:'灯光预设',v:'柔光棚'}]}),
+ N('rnd','渲','3D 渲染',765,20,{deps:['mat'],type:'api',api:'渲染队列',durOf:c=>MACH[c.D.machine].dur,
+  enter(c){setSt(c,'queued','排队中');c.n.progress=0;c.n.timer=MACH[c.D.machine].queue;L(c,'info',`进入队列：${MACH[c.D.machine].name}`);},
+  tick(c,dt){c.n.timer-=dt;if(c.n.timer<=0)runNode(c,'开始渲染');},
+  task:c=>`渲染产品图 · ${MACH[c.D.machine].name}`,inp:'材质灯光方案',proc:'把渲染任务派给办公室渲染机并排队；本阶段不做真实 GPU 渲染',
+  why:'等待渲染机空闲（模拟排队）',out:c=>`产品图 1 张（演示素材）· 执行机器：${MACH[c.D.machine].name}`,preview:['lamp'],
+  extra:c=>'<span class="sec">渲染资源</span><div class="opt">'+MACH.map((m,i)=>`<button class="${c.D.machine===i?'on':''}" data-act="machine" data-v="${i}">${esc(m.name)}<small>${esc(m.note)}</small></button>`).join('')+'</div>'}),
+ N('cad','投','CAD 几何投影',510,290,{deps:['mdl'],dur:6,type:'calc',task:'由 CAD 几何体生成三视图投影',inp:'CAD 几何体（不使用渲染图）',proc:'从几何体投影出视图；本阶段不做真实几何测量',out:'侧视 / 俯视投影（示例）'}),
+ N('dim','尺','尺寸标注',765,290,{deps:['cad'],dur:5,type:'calc',task:'在投影视图上标注尺寸',inp:'CAD 投影视图',proc:'尺寸来自 CAD 几何，不从渲染图推测',out:'尺寸图 1 张（演示尺寸，来自 CAD 分支）',preview:['dims']}),
+ N('ds','表','Data Sheet 合成',1020,150,{deps:['rnd','dim'],dur:6,type:'calc',task:c=>`合并产品图、尺寸图与参数（v${c.D.ver}）`,inp:'产品图 + 尺寸图 + 产品参数（两个分支都完成才开始）',proc:'按模板合成 Data Sheet',out:c=>`Data Sheet 草稿 v${c.D.ver}（演示素材）`,preview:['sheet']}),
+ N('dappr','审','资料审批',1275,150,{deps:['ds'],dur:1.5,type:'human',task:'整理审批材料',inp:c=>`Data Sheet 草稿 v${c.D.ver}`,proc:'人工审批：通过后才入库',
+  fin(c){setSt(c,'review','待审批');L(c,'rev',`Data Sheet v${c.D.ver} 等待人工审批`);},revT:c=>`Data Sheet v${c.D.ver} 等待人工审批`,why:'资料审批通过后才会进入产品资料库',
+  out:c=>`资料审批通过（v${c.D.ver}）`,preview:['sheet'],
+  acts:c=>c.n.status==='review'?[B('通过','docOk',null,1),B('退回：重排 Data Sheet','docBack','ds'),B('退回：重做渲染','docBack','mat'),B('退回：重做尺寸图','docBack','cad')]:[]}),
+ N('lib','库','产品资料库',1275,345,{deps:['dappr'],dur:5,type:'api',api:'产品库 / 官网资料接口',task:'归档并同步到产品库与官网资料区（模拟）',inp:'已审批的资料',proc:'模拟同步；不写入任何真实系统',fxAt:.5,
+  fx(c){effect(c,`lib:TL-20:v${c.D.ver}`,`同步 TL-20 资料包 v${c.D.ver}`,()=>{c.D.synced=c.D.ver;L(c,'info',`TL-20 资料包 v${c.D.ver} 已模拟同步到产品库与官网资料区`);});},
+  out:c=>`已归档 TL-20 资料包 v${c.D.ver}，并模拟同步到产品库与官网资料区`,preview:['lamp','dims','sheet']}),
+ R('r9','易飞 ERP',1053,288,['ds'],'Data Sheet 中的物料编码与参数在真实运行时来自 ERP 与产品库。演示中仅展示关联关系。'),
+ R('r10','公司官网',1050,366,['lib'],'审批通过后，资料同步到官网的资料下载区（模拟）。不为每个资源单独做管理后台。'),
+ R('r11','销售网站',1050,420,['lib'],'销售网站的产品页从资料库取用 Data Sheet（模拟）。')
+ ],init(sc){
+  const f=mkFlow(sc,'tl20','TL-20 导轨射灯（示例型号）',{machine:0,ver:1}),g=id=>C(sc,f,id);
+  for(const [id,t] of [['up',3],['mdl',10]]){const c=g(id);c.n.status='done';c.n.progress=1;L(c,'done','完成：'+T(c.d.out,c),t);}
+  let c=g('mat');c.n.status='running';c.n.progress=.55;L(c,'run','开始：'+T(c.d.task,c),24);c=g('cad');c.n.status='running';c.n.progress=.4;L(c,'run','开始：'+T(c.d.task,c),24);
+ }}
+};
+const FOLLOW=16,TAIL=['cfg','cost','quo','appr','conf','ord'];
+
+function mkScene(id){
+  const def=DEFS[id],sc={id,def,defs:{},order:[],edges:[],lay:{},view:{x:0,y:0,k:1},fitted:false,flows:[],fi:0,agg:{}};
+  for(const d of def.nodes){sc.defs[d.id]=d;sc.order.push(d.id);
+    sc.lay[d.id]={x:d.x,y:d.y,w:d.w,h:d.h,name:d.name,dur:d.dur,params:(d.params||[]).map(p=>({...p}))};
+    for(const dep of d.deps)sc.edges.push({a:dep,b:d.id});
+    if(d.kind==='res')for(const l of d.links)sc.edges.push({a:d.id,b:l,res:true});}
+  return sc;
+}
+function mkFlow(sc,id,label,data){
+  const f={id,label,data,nodes:{},takeover:false};
+  for(const nid of sc.order){const d=sc.defs[nid];if(d.kind==='res'||d.agg)continue;f.nodes[nid]={status:'idle',label:'',progress:0,attempt:1,err:'',fx:false,gate:!!d.gate,phase:'',timer:0};}
+  sc.flows.push(f);return f;
+}
+function initAll(){S.clock=30;S.log=[];S.ledger={};S.lastIn=null;S.fault=false;S.seq={};
+  for(const k in DEFS){const sc=S.scenes[k]||(S.scenes[k]=mkScene(k));sc.flows=[];sc.agg={};sc.fi=0;sc.def.init(sc);}}
+
+/* ================= 片段 HTML ================= */
+const tag=(k,t)=>`<span class="tag tg-${k}">${t}</span>`;
+function rulesHTML(p){return '<span class="sec">规则检查</span><table class="t">'+cfgCheck(p).map(r=>`<tr><td class="${r.ok?'ok':'bad'}">${r.ok?'✓':'✗'}</td><td>${esc(r.t)}</td></tr>`).join('')+'</table>';}
+function costHTML(D,st){const it=costItems(D);if(!it.length)return '';
+  return '<span class="sec">物料成本（USD / 套 · 示例）</span><table class="t"><tr><th>物料编码</th><th>名称</th><th>状态</th><th style="text-align:right">成本</th></tr>'+it.map(i=>{
+    const s=st==='running'?tag('u','查询中'):i.cost==null?tag('x','成本缺失'):i.src==='人工补录'?tag('m','人工补录'):tag('f','已查到');
+    return `<tr><td class="c">${i.code}</td><td>${esc(i.name)}</td><td>${s}</td><td class="n">${st==='running'||i.cost==null?'—':i.cost.toFixed(2)}</td></tr>`;}).join('')+'</table><div class="note">数据来源：易飞 ERP 物料成本（模拟）、工时标准（示例）。缺失的成本不按 0 计算。</div>';}
+function touchHTML(D){const tz=D.c.tz;return `<span class="sec">触达计划（按客户当地工作时间 · ${utc(tz)}）</span><table class="t"><tr><th>#</th><th>内容</th><th>客户当地</th><th>北京时间</th><th>状态</th></tr>`+D.touches.map(t=>`<tr><td>${t.k}</td><td>${t.name}</td><td>${fmtAt(t.at,tz)}</td><td>${fmtAt(t.at,8)}</td><td>${tag(t.st==='已发送'?'f':t.st==='已排程'?'m':t.st==='待审批'?'i':'u',esc(t.st))}</td></tr>`).join('')+'</table>';}
+function matchHTML(D){const p=D.p,e=D.ext,df=[];
+  if(!e.beam)df.push('光束角客户未指定，按标准 24° 起草，需与客户确认');
+  if(!e.target)df.push('客户未给目标价，按标准利润率起草');
+  if(p.acc!=='无')df.push(`配件「${p.acc}」需单独确认成本与交期`);
+  return `<span class="sec">推荐理由</span><div class="note" style="margin-top:0">${esc(model(p))} 系列功率档、安装方式（${esc(PRODUCTS[p.product].install)}）与客户需求一致；${esc(p.chip)} / ${esc(p.driver)} 为可选标准配置。</div><span class="sec">仍需确认的差异</span><div class="note" style="margin-top:0">${df.length?df.map(esc).join('；'):'无'}</div>`;}
+function reqRows(D){const p=D.p,e=D.ext,r=[['产品类型',p.product],['使用场景',e.scene],['安装方式',e.install],['功率',p.power+'W'],['色温',e.cct],['光束角',e.beam],['芯片',p.chip],['电源',p.driver],['配件',p.acc==='无'?'未要求':p.acc],['数量',p.qty+' 套'],['币种',p.currency],['目标价',e.target],['项目国家 / 交付',e.dest]];
+  return '<table class="t">'+r.map(([k,v])=>`<tr><td class="mut" style="width:96px">${k}</td><td>${v?esc(v):'<span class="bad">未提供</span>'}</td><td style="text-align:right">${v?tag('f','客户已提供'):tag('x','待追问')}</td></tr>`).join('')+'</table>';}
+function sheetHTML(D,stText){const q=calc(D),p=D.p;if(!q)return '<div class="note">报价尚未生成。</div>';
+  return `<div class="sheet"><div class="wm">演示数据</div><h4>报价单 QUOTATION</h4><div>编号 ${D.qid||'（草稿）'} · 版本 v${D.ver} · 状态：${esc(stText)}</div>
+  <table><tr><th>客户</th><td>${esc(p.customer)}</td><th>币种</th><td>${q.cur}</td></tr><tr><th>产品</th><td>${esc(model(p))} ${esc(p.product)}</td><th>数量</th><td>${q.qty.toLocaleString()} 套</td></tr><tr><th>配置</th><td colspan="3">${esc(cfgS(p))}</td></tr></table>
+  <table><tr><th>成本依据（USD / 套）</th><th class="r">金额</th><th>来源</th></tr>${q.it.map(i=>`<tr><td>${esc(i.name)} <span style="color:#7a8196">${i.code}</span></td><td class="r">${i.cost.toFixed(2)}</td><td>${esc(i.src)}</td></tr>`).join('')}
+  <tr><td>数量阶梯系数</td><td class="r">× ${q.tier.toFixed(2)}</td><td>阶梯规则（示例）</td></tr><tr><th>单套成本</th><th class="r">${q.cost.toFixed(2)}</th><th></th></tr></table>
+  <table><tr><th>售价依据</th><td>成本 ÷（1 − 目标利润率 ${Math.round(q.margin*100)}%）${q.cur!=='USD'?` × 示例汇率 ${FX[q.cur]}`:''}</td></tr><tr><th>单价</th><td><b>${money(q.unit,q.cur)}</b> / 套</td></tr><tr><th>合计</th><td><b>${money(q.total,q.cur)}</b></td></tr><tr><th>交期</th><td>${q.lead} 天（示例规则）</td></tr></table>
+  <div style="color:#b0364a">演示数据：价格、成本、交期均为示例，未发送给任何真实客户。</div></div>`;}
+
+/* ================= 处理窗口（弹窗） ================= */
+function showModal(key,title,body,foot,wide){S.modal=key;const m=$('#modal');
+  m.innerHTML=`<div class="box card${wide?' wide':''}"><header><b>${title}</b><span class="demo">演示数据</span><span class="sp"></span><button class="ghost" data-act="modalClose" aria-label="关闭">✕</button></header><div class="mb">${body}</div><footer>${foot||''}<button data-act="modalClose">关闭</button></footer></div>`;m.hidden=false;}
+const btn=(t,a,v,p)=>`<button${p?' class="pri"':''} data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
+const WORK={
+ crm(){const c=cx('crm'),D=c.D,cu=D.c,ed=c.n.status==='review';
+  const rows=PF.map(([k,l])=>{const x=D.prof[k];return `<tr><td class="mut" style="width:92px">${l}</td><td><input id="pf-${k}" value="${esc(x.v)}" placeholder="未知 · 待核实"${ed?'':' disabled'}></td><td style="width:74px;text-align:right">${tag(CERT[x.c][0],CERT[x.c][1])}</td></tr>`;}).join('');
+  showModal('crm',`客户档案 · ${esc(cu.name)}`,`<div class="cols"><div><h5>AI 补全的档案（可修改）</h5><table class="t">${rows}</table></div>
+   <div><h5>信息可信度</h5><div class="note">${tag('f','已查到')} 有明确来源；${tag('i','推测')} 由 AI 根据上下文推断，需核实；${tag('u','未知')} 未找到，不填猜测值。</div>
+   <h5>已知来源</h5><div class="note">线索来源：${esc(cu.src)}；公司官网、公开网页、来往消息（均为示例）。</div>
+   <h5>待核实内容</h5><div class="note">${esc(cu.unk.join('、'))}</div>
+   <h5>去重与渠道身份</h5><div class="note">${esc(cu.dup||'按域名、邮箱、电话比对：未发现重复记录。')}</div><table class="t">${cu.ids.map(i=>`<tr><td class="mut" style="width:92px">${i[0]}</td><td>${esc(i[1])}</td></tr>`).join('')}</table>
+   <div class="warnbox">${D.inCRM?'该客户已在 CRM 潜在客户名单中（模拟）。':'尚未写入 CRM：只有点击「确认入库」后才会进入潜在客户名单。'}</div></div></div>`,
+   ed?btn('确认入库','crmOk',null,1)+btn('退回重新补全','crmBack')+btn('标记不跟进','crmDrop'):'',true);},
+ out(){const c=cx('out'),D=c.D,cu=D.c,ed=c.n.status==='review',pl=D.plan,dis=ed?'':' disabled';
+  const sel=(k,opts)=>`<select data-plan="${k}"${dis}>${opts.map(o=>`<option${String(pl[k])===String(o)?' selected':''}>${o}</option>`).join('')}</select>`;
+  showModal('out',`开发信与营销计划 · ${esc(cu.name)}`,`<div class="cols"><div><h5>个性化开发信（AI 起草，可修改）</h5><textarea id="letter" rows="14"${dis}>${esc(D.letter)}</textarea>
+   <h5>推荐产品摘要</h5><div class="note">${esc(model(D.p))} ${esc(D.p.product)}：${esc(D.p.chip)} 芯片 + ${esc(D.p.driver)} 电源，${esc(PRODUCTS[D.p.product].install)}（示例）。</div>
+   <h5>建议附带的资料</h5><div class="note">${esc(model(D.p))} Data Sheet、产品目录节选、认证清单（示例文件名，未真实发送）。</div></div>
+   <div><h5>营销计划（可配置）</h5><div class="grid2"><label class="fl">目标客户 / 国家<input value="${esc(cu.name)} · ${esc(cu.country)}" disabled></label><label class="fl">沟通语言${sel('lang',['英语','越南语','德语','中文'])}</label>
+   <label class="fl">发送时间（客户当地）${sel('time',['09:30','10:30','14:30'])}</label><label class="fl">跟进间隔（工作日，天）${sel('gap',[2,3,5,7])}</label><label class="fl">最多触达次数${sel('max',[1,2,3,4])}</label><label class="fl">客户时区<input value="${utc(cu.tz)} · 工作日 09:00–18:00" disabled></label></div>
+   <h5>停止条件</h5><div class="note">客户回复、客户拒收、已成交、转人工处理 —— 任一发生，未发送的触达会被取消或挂起。</div>
+   ${touchHTML(D)}<div class="note">排程按客户所在时区计算，不使用服务器时区。演示中等待时间已压缩。真实运行时的发送对象、频率与授权规则需另行确定。</div></div></div>`,
+   ed?btn('批准并排程','outOk',null,1)+btn('退回重写','outBack'):'',true);},
+ rep(){const c=cx('rep'),D=c.D,cu=D.c,ed=c.n.status==='review',th=D.thread.filter(m=>m.ch===S.tab);
+  const tabs=Object.keys(CH).map(k=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${CH[k]}（${D.thread.filter(m=>m.ch===k).length}）</button>`).join('');
+  showModal('rep',`客户对话与需求 · ${esc(cu.name)}`,`<div class="cols"><div><h5>客户原始内容（同一客户档案下的全部渠道）</h5><div class="tabs">${tabs}</div>
+   ${S.tab==='wa'?'<div class="warnbox">模拟界面：尚未接入真实 WhatsApp。真实接入前需确认账号类型，见「WhatsApp 接入说明」。</div>':''}
+   ${th.length?th.map(m=>`<div class="msg ${m.dir==='out'?'out':''}"><small>${m.dir==='out'?'我方（模拟发送）':esc(cu.contact)} · ${CH[m.ch]}</small>${esc(m.text)}${m.att?`\n<span class="mut">附件：${esc(m.att)}</span>`:''}</div>`).join(''):'<div class="note">该渠道暂无消息。</div>'}</div>
+   <div><h5>提取的需求（AI 提取；未提供的不猜测）</h5>${D.thread.some(m=>m.dir==='in'&&m.text===cu.msg.text)?reqRows(D):'<div class="note">客户尚未回复需求。</div>'}
+   <h5>${D.miss.length?'AI 建议的追问':'AI 建议的回复'}（可修改）</h5><textarea id="reply" rows="9"${ed?'':' disabled'}>${esc(D.reply||'')}</textarea>
+   <div class="warnbox">${ed?`状态：待审批。批准前不会发送；批准后经「${CH[cu.msg.ch]}」模拟发送。`:c.n.status==='wait'?'追问已模拟发送，等待客户补充。':'当前没有待审批的回复。'}</div></div></div>`,
+   ed?btn('批准并模拟发送','repOk',null,1)+btn('退回重写','repBack'):c.n.status==='wait'?btn('模拟客户补充信息','custSupp',null,1):'',true);},
+ quote(){const sc=cur(),f=F(),D=f.data,q=f.nodes.quo.status,a=f.nodes.appr.status,cf=f.nodes.conf.status,o=f.nodes.ord.status;
+  const st=o==='done'?`已生成模拟订单 ${D.oid}`:cf==='done'?'客户已确认':cf==='wait'?'已审批并发出 · 等待客户确认（尚未成交）':a==='review'?'待审批':a==='done'?'已审批':q==='review'?(D.returned?'被退回 · 待修改':'草稿 · 待提交审批'):q==='done'?'已提交审批':'生成中';
+  let x='',ft='';
+  if(q==='review'){x=`<h5>修改草稿</h5><div class="grid4"><label class="fl">目标利润率（%）<input id="mg" type="number" min="5" max="60" value="${Math.round(D.margin*100)}"></label></div>${D.returned?`<div class="warnbox">退回原因：${esc(D.rej||'未填写')}</div>`:''}<div class="note">数量与配置在${sc.id==='quote'?'下方指令卡':'「修改配置」'}中调整；调整后会重新校验配置并重新查询成本。</div>`;
+    ft=btn('应用利润率','quoMargin')+(sc.id==='lead'?btn('修改配置','work','params'):'')+btn(D.returned?'重新提交审批':'提交审批','quoSubmit',null,1);}
+  else if(a==='review'){x='<h5>审批意见</h5><input id="rj" placeholder="退回时填写原因，例如：利润率偏低，请调整">';ft=btn('通过审批','apprOk',null,1)+btn('退回修改','apprBack');}
+  else if(cf==='wait'){x='<div class="warnbox">报价已审批并模拟发送，尚未成交。客户确认后才会创建模拟订单。</div>';ft=btn('模拟客户确认','custOk',null,1);}
+  showModal('quote',`报价单 · ${esc(D.p.customer)}`,sheetHTML(D,st)+x,ft);},
+ cost(){const c=cx('cost'),D=c.D,m=costItems(D).filter(i=>i.cost==null);
+  showModal('cost','补录缺失成本',costHTML(D,c.n.status)+(m.length?`<h5>补录</h5>${m.map(i=>`<label class="fl" style="max-width:260px">${i.code} ${esc(i.name)}（USD / 套）<input class="mc" data-code="${i.code}" type="number" min="0.01" step="0.01" placeholder="请填写核实后的成本"></label>`).join('')}<div class="warnbox">成本缺失时流程停在这里：不会把缺失成本当作 0，也不会生成报价草稿。</div>`:''),
+   m.length?btn('补录并继续','costFill',null,1)+btn('转人工处理','take'):'');},
+ params(){const f=F(),p=f.data.p,o=(k,list)=>`<select id="m-${k}">${list.map(x=>`<option${p[k]===x?' selected':''}>${x}</option>`).join('')}</select>`;
+  showModal('params',`修改配置 · ${esc(p.customer)}`,`<div class="grid4"><label class="fl">产品${o('product',Object.keys(PRODUCTS))}</label><label class="fl">功率（W）<input id="m-power" type="number" min="1" value="${p.power}"></label><label class="fl">芯片${o('chip',Object.keys(CHIPS))}</label><label class="fl">电源${o('driver',Object.keys(DRIVERS))}</label>
+   <label class="fl">配件${o('acc',Object.keys(ACCS))}</label><label class="fl">数量（套）<input id="m-qty" type="number" min="1" value="${p.qty}"></label><label class="fl">币种${o('currency',Object.keys(FX))}</label></div><div class="note">保存后会重新执行配置校验与成本查询，并生成新版本的报价草稿。</div>`,btn('保存并重新校验','paramsSave',null,1));},
+ guide(){showModal('guide','三个场景的体验指引',`<h5>① 获客到订单</h5><div class="note">左上角切换客户：四位示例客户各自停在不同阶段。「客户搜寻」是汇总任务，其余节点是所选客户自己的流程；节点右下角的小圆点表示还有其他客户停在这个节点。<br>• Aurora Lighting：点「回复与需求解析」→ 审阅回复草稿 → 批准并模拟发送 → 模拟客户补充信息，之后流程自动走到报价审批。<br>• Viet Lumen Co.：点「负责人确认入库」→ 确认后才写入 CRM，随后自动起草开发信等待审批。<br>• Nordlys Retail AS：开发信已发出，在「营销触达」里模拟客户回复或拒收，观察未发送的跟进被取消。<br>• Saigon Decor JSC：成本查询会发现配件 ACC-HC-02 成本缺失，流程停下等待补录。</div>
+   <h5>② 一句话报价</h5><div class="note">在底部输入框发送指令 → 核对解析卡片（可改客户、数量、币种、配置）→ 确认并开始 → 配置校验与成本查询并行 → 报价草稿 → 提交审批 → 通过 / 退回 → 模拟客户确认 → 模拟订单。改数量或配置，成本与报价会按同一套规则重新计算。</div>
+   <h5>③ 技术资料</h5><div class="note">渲染分支与 CAD 分支并行，两边都完成后才合成 Data Sheet；点「3D 渲染」可切换渲染机；资料审批通过后才同步入库，也可以退回任一分支重做。</div>
+   <h5>顶栏</h5><div class="note">暂停 / 继续会同时停住任务进度和连线流动；「模拟接口故障」让当前流程里一个运行中的调用失败，可在节点上重试；「模拟重复事件」把最近一条外部事件再投递一次，系统应识别为重复而不重复执行。「待我处理」列出所有需要人工处理的事项。</div>`);},
+ wa(){showModal('wa','WhatsApp 接入说明（真实接入前需确认）',`<div class="warnbox">本原型没有接入真实 WhatsApp，界面中的 WhatsApp 消息与回复草稿都是模拟。以下内容按 Meta 官方文档整理（2026-12 查阅），接入时须按最新文档与价目表复核。</div>
+   <table class="t"><tr><th style="width:120px">账号类型</th><th>能做什么</th></tr>
+   <tr><td>普通 WhatsApp</td><td>没有官方接口。不能由系统读取消息或自动回复，只能人工在手机上操作。</td></tr>
+   <tr><td>WhatsApp Business App</td><td>手机 App，有问候语、离开消息、快捷回复等内置功能，本身没有可供系统调用的接口。可以通过服务商的 Embedded Signup「共存（Coexistence）」把同一号码同时接到 Cloud API。</td></tr>
+   <tr><td>Business Platform（Cloud API）</td><td>官方接口。通过 Webhook 接收新消息，通过 API 发送回复，可以接入本工作流。</td></tr></table>
+   <h5>可读取的消息类型</h5><div class="note">Cloud API 通过 Webhook 推送客户发来的文本、图片、音视频、文档等富媒体与交互消息；个别不支持的类型会以「unsupported」形式通知。</div>
+   <h5>历史聊天记录</h5><div class="note">Cloud API 不能读取手机里的既有聊天记录。只有走 Business App 共存接入时，客户在接入流程中同意共享后，可同步最近 6 个月的聊天记录，且须在接入后 24 小时内完成同步。因此不能默认承诺读取全部历史记录。</div>
+   <h5>接收与回复</h5><div class="note">新消息由 Webhook 推到我们的服务器；客户最近一次来信后的 24 小时「客户服务窗口」内可以自由格式回复。共存模式下，从手机 App 发出的消息会通过 smb_message_echoes 回传。</div>
+   <h5>主动发消息的条件</h5><div class="note">窗口之外只能发送经 Meta 审核通过的模板消息（营销 / 实用 / 验证三类），并且必须事先取得客户的 opt-in。发送量受消息限额约束，企业认证后才能扩大规模。</div>
+   <h5>需要的账号、权限与服务</h5><div class="note">Meta 商务管理平台（Business Portfolio）、WhatsApp Business 账号、一个注册到平台的业务号码、Meta 开发者应用与访问令牌、可公网访问的 HTTPS Webhook 地址；做大规模主动触达需企业认证。共存接入需要通过服务商（Solution Partner / Tech Provider）。</div>
+   <h5>费用</h5><div class="note">按消息计费、按类别与收件人国家定价，只对企业发给用户的消息收费，客户发来的消息不收费。营销与验证模板按条收费。服务消息与窗口内的实用消息是否收费，Meta 官方页面目前有两种说法：较新的页面写明自 2026-10-01 起按条收费，旧页面仍写免费 —— 接入时以官方价目表为准。Business App 内发出的消息不收费。</div>
+   <h5>接入前要先确认</h5><div class="note">① 现在用的是普通账号、Business App 还是 Business Platform；② 是否保留手机 App 同时使用（共存）；③ 号码所在国家是否支持共存；④ 自动回复的范围 —— 演示中一律为「草稿 + 待审批」。</div>`,'',true);}
+};
+function openArt(k){const a=ART[k];showModal('art',a.tag,a.svg().replace('<svg ','<svg class="art" ')+`<div class="note" style="margin-top:8px">${esc(a.cap)}</div>`);}
+
+/* ================= 用户动作 ================= */
+const run=()=>{if(!S.running){S.started=true;S.running=true;}};
+const closeModal=()=>{const m=$('#modal');m.hidden=true;m.innerHTML='';S.modal='';};
+const q$=sel=>(S.modal&&$('#modal '+sel))||$(sel); /* 弹窗打开时优先取弹窗里的输入框 */
+const A={
+  scene(v){if(S.scene===v)return toast('已在当前流程');S.scene=v;S.sel=null;S.inboxOpen=false;build();toast('已切换到：'+DEFS[v].title+'（各流程状态独立保留）');},
+  mode(v){S.mode=v;toast(v==='edit'?'流程编辑：可拖拽节点、修改名称与示例参数':'运行查看：观察并处理任务');},
+  play(){if(!S.started){S.started=true;S.running=true;toast('演示开始');}else{S.running=!S.running;toast(S.running?'演示继续':'演示已暂停：任务进度与连线流动都已停止');}},
+  reset(){initAll();S.started=false;S.running=false;S.sel=null;S.inboxOpen=false;S.logOpen=false;closeModal();syncDock();toast('已重置到初始状态（节点布局与编辑内容保留），点击「开始演示」重新运行');},
+  speed(){S.speed=S.speed===1?2:S.speed===2?4:1;toast('演示速度 '+S.speed+'×');},
+  fault(){const sc=cur(),f=F(),rs=sc.order.filter(id=>f.nodes[id]&&f.nodes[id].status==='running').map(id=>C(sc,f,id));
+    const t=rs.find(c=>c.d.type==='api')||rs.find(c=>c.d.type==='ai');
+    if(t){failNode(t);toast(`已模拟接口故障：「${t.lay.name}」失败，可在节点上重试`);}
+    else{S.fault=true;toast('当前流程没有运行中的接口 / 模型调用：已预约，下一个开始的调用将失败');}},
+  dup(){const e=S.lastIn;if(!e)return toast('还没有外部事件可以重放');
+    const sc=S.scenes[e.sc],f=sc.flows.find(x=>x.id===e.f);inbound(C(sc,f,e.id),e.key,e.desc,()=>{});
+    S.logOpen=true;toast(`已重放事件「${e.desc}」：系统识别为重复，未产生任何业务操作（见事件日志）`);},
+  retry(id){const c=cx(id),n=c.n;if(n.status!=='failed')return;n.attempt++;Object.assign(n,{status:'running',label:'',progress:0,err:'',fx:false});
+    L(c,'run',`重试（第 ${n.attempt} 次执行）：`+T(c.d.task,c));run();toast('已从「'+c.lay.name+'」重试；已完成的发送 / 建单不会重复执行');},
+  take(){const sc=cur(),f=F();f.takeover=!f.takeover;const c=C(sc,f,sc.order.find(id=>f.nodes[id]));
+    const ts=f.data.touches||[];
+    if(f.takeover){ts.forEach(t=>{if(t.st==='已排程')t.st='已挂起（人工接管）';});L(c,'rev','负责人接管处理：该流程的自动任务已暂停，未发送的触达已挂起');toast('已人工接管：该流程的自动任务暂停');}
+    else{ts.forEach(t=>{if(t.st==='已挂起（人工接管）')t.st='已排程';});L(c,'info','负责人交还自动流程：自动任务从原节点继续');run();toast('已交还自动流程');}
+    if(S.modal)closeModal();},
+  goto(v){const [sid,fid,nid]=v.split('|'),sc=S.scenes[sid];S.scene=sid;sc.fi=Math.max(0,sc.flows.findIndex(f=>f.id===fid));S.inboxOpen=false;build();S.sel=nid;},
+  inbox(){S.inboxOpen=!S.inboxOpen;},
+  close(){S.sel=null;},
+  zoomIn(){zoomBy(1.2);toast('已放大到 '+Math.round(cur().view.k*100)+'%');},
+  zoomOut(){zoomBy(1/1.2);toast('已缩小到 '+Math.round(cur().view.k*100)+'%');},
+  fit(){fit();toast('已适应屏幕，显示全部节点');},
+  log(){S.logOpen=!S.logOpen;},
+  layout(){const sc=cur();for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id];l.x=d.x;l.y=d.y;}fit();toast('已恢复默认布局');},
+  rsv(v){toast(`「${v}」是规划中的功能，本原型尚未实现`);},
+  work(v){if(v==='guide'||v==='wa'||WORK[v]){S.inboxOpen=false;WORK[v]();}},
+  tab(v){const r=$('#reply');if(r&&!r.disabled)F().data.reply=r.value;S.tab=v;WORK.rep();},
+  preview(v){openArt(v);},
+  modalClose(){closeModal();},
+  srcToggle(k){const sc=cur(),t=sc.agg.src.tasks.find(x=>x.k===k);t.on=!t.on;L(C(sc,null,'src'),'info',`线索来源「${t.name}」已${t.on?'启用':'停用'}`);toast(`线索来源「${t.name}」已${t.on?'启用':'停用'}`);},
+  /* —— 客户档案 —— */
+  crmOk(){const c=cx('crm'),D=c.D;if(c.n.status!=='review')return;
+    for(const [k] of PF){const el=$('#pf-'+k);if(!el)continue;const x=D.prof[k],v=el.value.trim();if(v!==x.v){x.v=v;x.c=v?'m':'u';}}
+    effect(c,'crm:'+c.f.id,'写入 CRM 潜在客户',()=>{D.inCRM=true;});finish(c);L(c,'info','负责人已确认：客户进入 CRM 潜在客户名单（模拟）');closeModal();run();toast('已确认入库：接下来自动起草开发信');},
+  crmBack(){const c=cx('crm');if(c.n.status!=='review')return;resetNodes(c.f,['crm']);const e=cx('enr');e.n.attempt++;runNode(e,'退回重新补全');closeModal();run();toast('已退回：重新补全资料');},
+  crmDrop(){const c=cx('crm');if(c.n.status!=='review')return;setSt(c,'stop','不跟进');L(c,'info','负责人标记为不跟进：未写入 CRM，后续步骤不会执行');closeModal();toast('已标记不跟进');},
+  crmUndrop(){const c=cx('crm');if(c.n.status!=='stop')return;setSt(c,'review','待确认');L(c,'rev','恢复跟进：重新等待负责人确认');},
+  /* —— 营销触达 —— */
+  outOk(){const c=cx('out'),D=c.D;if(c.n.status!=='review')return;const el=$('#letter');if(el)D.letter=el.value;
+    D.touches.forEach(t=>t.st='已排程');setSt(c,'wait','已排程');c.n.timer=5;
+    L(c,'info',`开发信已批准：排程在客户当地 ${fmtAt(D.touches[0].at,D.c.tz)}（${utc(D.c.tz)}，北京时间 ${fmtAt(D.touches[0].at,8)}）`);closeModal();run();toast('已批准并排程（演示中等待时间已压缩）');},
+  outBack(){const c=cx('out');if(c.n.status!=='review')return;c.n.phase='draft';c.n.attempt++;c.D.letter=draftLetter(c.D);runNode(c,'退回重写');closeModal();run();toast('已退回：重新起草开发信');},
+  custReply(){const c=cx('out'),D=c.D,m=D.c.msg;if(c.n.status!=='wait'||D.touches[0].st!=='已发送')return;
+    inbound(c,'evt:msg:'+m.id,'客户回复消息',()=>{const n=D.touches.filter(t=>t.st==='已排程'||t.st.startsWith('已挂起'));n.forEach(t=>t.st='已取消（客户已回复）');
+      D.thread.push({ch:m.ch,dir:'in',text:m.text,att:m.att},...D.c.post.map(x=>({...x})));c.n.status='done';c.n.label='已回复';
+      L(c,'done',`收到客户回复（${CH[m.ch]}，已关联到同一客户档案）；取消未发送的跟进 ${n.length} 条`);});
+    S.tab=m.ch;closeModal();run();toast('客户已回复（模拟）：未发送的跟进已取消，开始解析需求');},
+  optOut(){const c=cx('out'),D=c.D;if(c.n.status!=='wait')return;
+    inbound(c,'evt:optout:'+c.f.id,'客户拒收',()=>{D.touches.forEach(t=>{if(t.st==='已排程'||t.st.startsWith('已挂起'))t.st='已取消（客户拒收）';});setSt(c,'stop','暂停联系');L(c,'info','客户拒绝继续接收：已取消全部未发送的触达，暂停联系');});
+    toast('客户拒收（模拟）：已暂停联系');},
+  optIn(){const c=cx('out');if(c.n.status!=='stop')return;setSt(c,'wait','等待回复');c.n.timer=1e9;L(c,'info','人工恢复为等待回复：不再自动跟进');},
+  /* —— 回复与需求 —— */
+  repOk(){const c=cx('rep'),D=c.D;if(c.n.status!=='review')return;const el=$('#reply');if(el)D.reply=el.value;const ch=D.c.msg.ch;
+    effect(c,`send:reply:${c.f.id}:${D.round}`,'发送客户回复',()=>{D.thread.push({ch,dir:'out',text:D.reply});L(c,'info',`回复已批准，经${CH[ch]}模拟发送（未发出任何真实消息）`);});
+    if(D.miss.length){setSt(c,'wait','等待客户补充');L(c,'info','等待客户补充：'+D.miss.join('、'));toast('追问已模拟发送：等待客户补充信息');}
+    else{finish(c);toast('回复已模拟发送：开始匹配产品');}
+    closeModal();run();},
+  repBack(){const c=cx('rep');if(c.n.status!=='review')return;c.n.phase='read';c.n.attempt++;runNode(c,'退回重写');closeModal();run();toast('已退回：重新生成回复草稿');},
+  custSupp(){const c=cx('rep'),D=c.D,cu=D.c;if(c.n.status!=='wait')return;
+    inbound(c,`evt:msg:${cu.msg.id}-S`,'客户补充信息',()=>{Object.assign(D.ext,cu.supp);D.thread.push({ch:cu.msg.ch,dir:'in',text:cu.suppText||'（补充信息）'});D.miss=[];c.n.phase='supp';runNode(c,'收到客户补充');});
+    closeModal();run();toast('客户已补充信息（模拟）：流程继续');},
+  /* —— 报价 —— */
+  paramsSave(){const f=F(),D=f.data;if(D.oid)return toast('订单已生成，参数已锁定');
+    for(const k of ['product','chip','driver','acc','currency'])D.p[k]=$('#m-'+k).value;
+    const W=+$('#m-power').value,q=+$('#m-qty').value;if(!(W>0)||!(q>0))return toast('功率与数量必须大于 0');D.p.power=W;D.p.qty=Math.round(q);
+    changed(cur(),f,'人工修改了配置');closeModal();run();toast('配置已修改：重新校验并查询成本');},
+  costFill(){const c=cx('cost'),D=c.D;if(c.n.status!=='review')return;let ok=true;
+    document.querySelectorAll('#modal .mc, #rb2 .mc').forEach(el=>{const v=+el.value;if(v>0)D.manual[el.dataset.code]=v;else ok=false;});
+    if(!ok)return toast('请填写大于 0 的成本；缺失成本不会按 0 处理');
+    c.n.attempt++;runNode(c,'成本已人工补录，重新查询');closeModal();run();toast('成本已补录：重新查询');},
+  quoMargin(){const f=F(),D=f.data,el=q$('#mg');if(!el||f.nodes.quo.status!=='review')return;const v=Math.max(5,Math.min(60,+el.value||28));D.margin=v/100;
+    L(cx('quo'),'info',`草稿修改：目标利润率改为 ${v}%`);if(S.modal==='quote')WORK.quote();toast('利润率已更新，报价按同一规则重新计算');},
+  quoSubmit(){const c=cx('quo'),D=c.D;if(c.n.status!=='review')return;const el=q$('#mg');if(el)D.margin=Math.max(5,Math.min(60,+el.value||28))/100;
+    if(D.returned){D.ver++;D.returned=false;D.rej='';}finish(c);L(c,'info',`报价草稿 v${D.ver} 已提交审批`);closeModal();run();toast(`报价 v${D.ver} 已提交审批`);},
+  apprOk(){const c=cx('appr');if(c.n.status!=='review')return;finish(c);closeModal();run();toast('审批通过：发送报价并等待客户确认（尚未成交）');},
+  apprBack(){const c=cx('appr'),D=c.D;if(c.n.status!=='review')return;const el=q$('#rj');D.rej=(el&&el.value.trim())||'价格需要调整';D.returned=true;
+    resetNodes(c.f,['appr','conf','ord']);const q=cx('quo');setSt(q,'review','待修改');L(c,'rev',`审批退回：${D.rej}`);L(q,'rev','报价被退回，等待修改后重新提交');closeModal();S.sel='quo';toast('已退回报价草稿：修改后重新提交审批');},
+  custOk(){const c=cx('conf'),D=c.D;if(c.n.status!=='wait')return;inbound(c,`evt:confirm:${D.qid}:v${D.ver}`,'客户确认订单',()=>{finish(c);});closeModal();run();toast('客户已确认（模拟）：开始创建模拟订单');},
+  custNego(){const c=cx('conf'),D=c.D;if(c.n.status!=='wait')return;
+    inbound(c,`evt:nego:${D.qid}:v${D.ver}`,'客户议价',()=>{D.returned=true;D.rej='客户希望价格下调（模拟议价）';resetNodes(c.f,['appr','conf','ord']);const q=cx('quo');setSt(q,'review','待修改');L(q,'rev','客户提出议价：报价退回草稿，修改后需重新审批');});
+    S.sel='quo';toast('客户议价（模拟）：报价退回草稿，修改后重新审批');},
+  /* —— 技术资料 —— */
+  machine(i){const c=cx('rnd'),D=c.D,n=c.n;i=+i;if(D.machine===i)return toast('当前已是：'+MACH[i].name);D.machine=i;
+    if(n.status==='queued'||n.status==='running'){setSt(c,'queued','排队中');n.progress=0;n.timer=MACH[i].queue;L(c,'info',`任务改派至 ${MACH[i].name}，重新排队`);toast('渲染任务已改派并重新排队：'+MACH[i].name);}
+    else{L(c,'info',`渲染资源设为 ${MACH[i].name}（下次执行生效）`);toast('已选择渲染资源：'+MACH[i].name);}},
+  docOk(){const c=cx('dappr');if(c.n.status!=='review')return;finish(c);run();toast('资料审批通过：开始归档并同步（模拟）');},
+  docBack(v){const c=cx('dappr'),D=c.D;if(c.n.status!=='review')return;const map={ds:['ds','dappr'],mat:['mat','rnd','ds','dappr'],cad:['cad','dim','ds','dappr']};
+    D.ver++;L(c,'rev',`审批退回：从「${c.sc.lay[v].name}」重新处理（v${D.ver}）`);resetNodes(c.f,map[v]);c.f.nodes[v].attempt++;S.sel=v;run();toast(`已退回，从「${c.sc.lay[v].name}」重新处理`);},
+  /* —— 一句话报价 —— */
+  dockToggle(){S.dockOpen=!S.dockOpen;requestAnimationFrame(()=>{if(!cur().touched)fit();});},
+  dockFocus(){S.dockOpen=true;S.sel=null;const el=$('#dkParams .miss input,#dkParams .miss select')||$('#p-customer');if(el)el.focus();},
+  sendCmd(){const sc=S.scenes.quote,f=sc.flows[0],D=f.data,t=$('#cmd').value.trim();
+    if(!t)return toast('请先输入一句报价指令');
+    Object.assign(D,{cmd:t,p:parseCmd(t),submitted:true,ver:1,margin:.28,manual:{},qid:'',oid:'',returned:false,rej:'',drafted:false,sent:0});
+    resetNodes(f,['cmd',...TAIL]);f.nodes.cmd.gate=false;f.takeover=false;L(C(sc,f,'cmd'),'info','收到指令：'+t);
+    if(S.scene!=='quote'){S.scene='quote';S.sel=null;build();}
+    S.dockOpen=true;syncDock();run();const m=missing(D.p);
+    toast(m.length?'指令已解析，缺少：'+m.join('、')+'，请在卡片中补充':'指令已解析，请核对卡片后点击「确认并开始」');
+    requestAnimationFrame(()=>fit());},
+  cmdOk(){const sc=S.scenes.quote,f=sc.flows[0],c=C(sc,f,'cmd'),m=missing(f.data.p);
+    if(c.n.status!=='review')return toast(c.n.status==='done'?'已确认；直接修改字段即可重新计算':'指令还在解析中');
+    if(m.length)return toast('还缺少：'+m.join('、'));
+    finish(c);run();toast('已确认：并行执行配置校验与成本查询');}
+};
+/* 配置 / 数量变化：尾段全部重跑，报价版本 +1 */
+function changed(sc,f,why){const D=f.data;if(D.drafted){D.ver++;D.drafted=false;}D.returned=false;D.rej='';resetNodes(f,TAIL);
+  L(C(sc,f,'quo'),'info',`${why}：重新校验配置、重新查询成本，报价将生成 v${D.ver}`);}
+function onParam(k,v){
+  const sc=S.scenes.quote,f=sc.flows[0],D=f.data;if(!D.p)return;
+  if(D.oid||f.nodes.conf.status==='done'){syncDock();return toast('客户已确认，参数已锁定；如需新报价请重新发送指令');}
+  const val=(k==='qty'||k==='power')?(v===''?'':+v):v;if(D.p[k]===val)return;D.p[k]=val;
+  const c=C(sc,f,'cmd'),m=missing(D.p);
+  if(c.n.status==='review'){c.n.label=m.length?'待补充':'待确认';return;}
+  if(c.n.status!=='done')return;
+  if(m.length){resetNodes(f,TAIL);setSt(c,'review','待补充');L(c,'rev','缺少关键字段：'+m.join('、'));return;}
+  changed(sc,f,`参数变更（${k==='acc'?'配件':KEYS.find(a=>a[0]===k)[1]} → ${val}）`);run();
+}
+
+/* ================= 视图：画布 ================= */
+const stage=$('#stage'),world=$('#world'),nodesEl=$('#nodes'),edgeG=$('#edgeG'),pop=$('#pop'),dock=$('#dock');
+const NS='http://www.w3.org/2000/svg';
+let els={n:{},e:[]};
+function build(){
+  const sc=cur();nodesEl.innerHTML='';edgeG.innerHTML='';els={n:{},e:[]};
+  for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
+  for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
+    if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
+    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div>`;
+      els.n[id]={el,nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
+      el.querySelector('.ic').textContent=d.ic;}
+    el.style.width=l.w+'px';nodesEl.append(el);}
+  pop._edit=null;$('#fsel')._h=null;
+  if(!sc.fitted){sc.fitted=true;fit();}
+}
+function pads(){return {l:64,r:20,t:64,b:dock.offsetHeight+30};}
+function fit(){
+  const sc=cur(),W=stage.clientWidth,H=stage.clientHeight;if(!W||!H)return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id of sc.order){const n=sc.lay[id];x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+n.w);y1=Math.max(y1,n.y+n.h);}
+  const p=pads(),aw=Math.max(120,W-p.l-p.r),ah=Math.max(120,H-p.t-p.b);
+  const k=Math.max(.25,Math.min(1.15,aw/(x1-x0),ah/(y1-y0)));
+  sc.view={k,x:p.l+(aw-(x1-x0)*k)/2-x0*k,y:p.t+(ah-(y1-y0)*k)/2-y0*k};sc.touched=false;
+}
+function zoomAt(px,py,f){const v=cur().view,k=Math.max(.25,Math.min(2.2,v.k*f)),wx=(px-v.x)/v.k,wy=(py-v.y)/v.k;v.k=k;v.x=px-wx*k;v.y=py-wy*k;cur().touched=true;}
+function zoomBy(f){zoomAt(stage.clientWidth/2,stage.clientHeight/2,f);}
+function port(n,s){const cx=n.x+n.w/2,cy=n.y+n.h/2;return s==='r'?[n.x+n.w,cy,1,0]:s==='l'?[n.x,cy,-1,0]:s==='b'?[cx,n.y+n.h,0,1]:[cx,n.y,0,-1];}
+function edgePath(a,b){
+  const dx=(b.x+b.w/2)-(a.x+a.w/2),dy=(b.y+b.h/2)-(a.y+a.h/2);let sa,sb;
+  if(Math.abs(dx)>=Math.abs(dy)*.9){sa=dx>0?'r':'l';sb=dx>0?'l':'r';}else{sa=dy>0?'b':'t';sb=dy>0?'t':'b';}
+  const p=port(a,sa),q=port(b,sb),d=Math.max(30,Math.hypot(q[0]-p[0],q[1]-p[1])*.42);
+  return `M${p[0]},${p[1]} C${p[0]+p[2]*d},${p[1]+p[3]*d} ${q[0]+q[2]*d},${q[1]+q[3]*d} ${q[0]},${q[1]}`;
+}
+/* 节点的显示状态：全部由状态源推导 */
+function vw(sc,f,id){
+  const c=C(sc,f,id),n=c.n;let cls=ST[n.status][0],txt=n.label||ST[n.status][1],held=false;
+  if(f.takeover&&!c.d.agg&&(n.status==='running'||n.status==='queued'||(n.status==='wait'&&n.label==='已排程'))){cls='wait';txt='人工接管';held=true;}
+  return {c,n,cls,txt,held};
+}
+function taskLine(v){
+  const c=v.c,n=v.n,d=c.d;
+  if(v.held)return '负责人已接管，自动任务暂停';
+  if(n.status==='failed')return n.err;
+  if(n.status==='review')return T(d.revT,c)||'等待人工处理';
+  if(n.status==='wait')return T(d.waitT,c)||n.label;
+  if(n.status==='queued')return `排队中 · ${MACH[c.D.machine].name}`;
+  if(n.status==='stop')return n.label==='暂停联系'?'客户拒收，已暂停联系':'负责人标记为不跟进';
+  if(n.status==='idle'&&n.gate)return d.idleText;
+  return T(d.task,c);
+}
+function whyLine(v){
+  const c=v.c,n=v.n,d=c.d;
+  if(v.held)return '该流程已由负责人接管；交还后从原节点继续';
+  if(n.status==='failed')return '调用失败，等待重试；重试只重做本节点';
+  if(n.status==='review'||n.status==='wait'||n.status==='queued'||n.status==='stop')return T(d.why,c)||'需要人工处理后才会继续';
+  if(n.status==='idle'){if(n.gate)return d.idleText;const w=d.deps.filter(x=>!depDone(c.sc,c.f,x)).map(x=>c.sc.lay[x].name);return w.length?'等待上游完成：'+w.join('、'):(d.agg?n.label:'即将开始');}
+  return '';
+}
+function render(){
+  const sc=cur(),v=sc.view,f=F();
+  world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
+  stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
+  stage.classList.toggle('edit',S.mode==='edit');
+  world.style.setProperty('--pulse',(0.5+0.5*Math.sin(S.clock*3.2)).toFixed(3));
+  const vs={};
+  for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
+    const pos=l.x+','+l.y;if(r._p!==pos){r._p=pos;r.el.style.left=l.x+'px';r.el.style.top=l.y+'px';}
+    setText(r.nm,l.name);r.nm.title=l.name;
+    const sel=S.sel===id,dg=r.el.classList.contains('drag')?' drag':'';
+    if(d.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+dg;}continue;}
+    const w=vs[id]=vw(sc,f,id),n=w.n,c='node st-'+w.cls+(sel?' sel':'');
+    if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+w.cls;}
+    setText(r.bd,w.txt);setText(r.tk,taskLine(w));r.tk.title=r.tk._t;
+    const pc=Math.round(n.progress*100);setText(r.pc,(n.status==='running'&&!w.held?pc+'%':'')+(n.attempt>1?' 第'+n.attempt+'次':''));
+    const bw=(n.status==='idle'||n.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
+    /* 其他客户停在此节点的提示点 */
+    let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.map(x=>`<i class="s-${x.cls}"></i>`).join('');r.oth.title=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';}
+    setHTML(r.oth,o);
+  }
+  const off=-(S.clock*38%18);
+  for(const o of els.e){const a=sc.lay[o.e.a],b=sc.lay[o.e.b],d=edgePath(a,b);
+    if(o._d!==d){o._d=d;o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
+    let c='res';
+    if(!o.e.res){const A1=sc.defs[o.e.a].agg||f.nodes[o.e.a].status==='done',B1=vs[o.e.b],bs=B1.n.status;
+      c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&bs!=='idle')?'done':'idle';}
+    if(o._c!==c){o._c=c;o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
+    if(c==='act')o.f.setAttribute('stroke-dashoffset',off.toFixed(1));
+  }
+  renderTop(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
+}
+function others(sc,f,id){const r=[];for(const x of sc.flows){if(x===f)continue;const w=vw(sc,x,id);if(['running','queued','wait','review','failed'].includes(w.n.status))r.push({f:x,cls:w.cls,txt:w.txt});}return r;}
+function stageOf(sc,f){for(const id of sc.order){const d=sc.defs[id];if(d.kind==='res'||d.agg)continue;const w=vw(sc,f,id);if(w.n.status!=='done')return w.n.status==='idle'&&id==='cmd'?'等待指令':`${sc.lay[id].name} · ${w.txt}`;}return '流程已完成';}
+function todo(){const r=[];for(const k in S.scenes){const sc=S.scenes[k];for(const f of sc.flows)for(const id of sc.order){const n=f.nodes[id];if(n&&(n.status==='review'||n.status==='failed'))r.push({sc,f,id,n});}}return r;}
+function renderTop(sc,f){
+  document.querySelectorAll('#scenes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.scene));
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode));
+  setText($('#bPlay'),!S.started?'开始演示':S.running?'暂停':'继续');
+  setText($('#bSpeed'),S.speed+'×');
+  setHTML($('#clk'),`${!S.started?'未开始':S.running?'运行中':'已暂停'} · <b>${mmss(S.clock)}</b>`);
+  $('#editTip').hidden=S.mode!=='edit';
+  $('#tLog').classList.toggle('on',S.logOpen);
+  setText($('#cbLabel'),sc.def.flowLabel);
+  const fs=$('#fsel'),h=sc.flows.map((x,i)=>`<option value="${i}">${esc(x.label)}${x.data.c?' · '+esc(x.data.c.country):''}</option>`).join('');
+  if(fs._h!==h){fs._h=h;fs.innerHTML=h;}if(+fs.value!==sc.fi)fs.value=sc.fi;fs.disabled=sc.flows.length<2;
+  setText($('#cbStage'),(f.takeover?'人工接管中 · ':'')+stageOf(sc,f));
+  const bt=$('#bTake');setText(bt,f.takeover?'交还自动流程':'人工接管');bt.classList.toggle('pri',f.takeover);
+  const td=todo(),bi=$('#bInbox');setText(bi,'待我处理 '+td.length);bi.classList.toggle('has',td.length>0);
+  const ib=$('#inbox');ib.hidden=!S.inboxOpen;
+  if(S.inboxOpen)setHTML(ib,'<h4>待我处理</h4>'+(td.length?td.map(t=>`<button class="it" data-act="goto" data-v="${t.sc.id}|${t.f.id}|${t.id}"><span class="s-${ST[t.n.status][0]}">●</span> ${esc(t.f.label)} · ${esc(t.sc.lay[t.id].name)}<small>${esc(taskLine(vw(t.sc,t.f,t.id)))}</small></button>`).join(''):'<div class="note">当前没有需要人工处理的事项，流程正在自动推进。</div>')+'<div class="note">只列出需要确认、审批、补充或重试的事项；其余步骤自动继续。</div>');
+}
+const evHTML=l=>l.map(e=>`<li><time>${mmss(e.t)}</time><span class="d s-${({run:'run',done:'done',rev:'rev',fail:'fail'})[e.type]||'idle'}"></span><span>${e.name?`<b>${esc(e.name)}</b>`:''}${esc(e.text)}</span></li>`).join('');
+function renderPop(sc,f,vs){
+  const id=S.sel,d=id&&sc.defs[id];
+  if(!d){pop.hidden=true;return;}
+  pop.hidden=false;const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
+  const closeBtn='<button class="ghost" data-act="close" aria-label="关闭详情">✕</button>';
+  if(d.kind==='res'){
+    setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${closeBtn}</h3><div class="meta">关联资源 · 不参与任务执行</div>`);
+    setHTML(P,'');setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`);setHTML(X,'');
+    setHTML(AC,`<div class="acts"><button data-act="rsv" data-v="${esc(l.name)} 的真实连接">连接真实系统（规划中）</button></div>`);setHTML(E,'');
+  }else{
+    const w=vs[id],n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
+    setHTML(H,`<h3><span class="t">${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${closeBtn}</h3><div class="meta">${TYPE[d.type][1]}${d.agg?'':' · '+esc(f.label)}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
+    setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${S.running?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
+    setHTML(Bd,`<div class="kv"><label>当前任务</label><div>${esc(taskLine(w))}</div></div>
+      <div class="kv"><label>输入</label><div>${esc(T(d.inp,c))}</div></div>
+      <div class="kv"><label>处理内容</label><div>${esc(d.proc||'')}</div></div>
+      <div class="kv"><label>输出</label><div>${n.status==='done'||d.agg?esc(T(d.out,c)):'<span class="dim">尚未产生</span>'}</div></div>
+      ${why?`<div class="kv"><label>等待原因</label><div>${esc(why)}</div></div>`:''}`);
+    let x=d.extra?d.extra(c):'';
+    if(d.preview){const ready=n.status==='done'||n.status==='review';x+='<span class="sec">示例预览</span>'+(ready?'<div class="thumbs">'+d.preview.map(k=>`<button class="thumb" data-act="preview" data-v="${k}">${ART[k].svg()}<span>${ART[k].tag}</span></button>`).join('')+'</div>':'<div class="note">节点完成后可预览。</div>');}
+    if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);if(ot.length)x+='<span class="sec">其他客户也在此节点</span><div class="acts" style="margin-top:3px">'+ot.map(o=>`<button class="sm" data-act="goto" data-v="${sc.id}|${o.f.id}|${id}"><span class="s-${o.cls}">●</span> ${esc(o.f.label)} · ${esc(o.txt)}</button>`).join('')+'</div>';}
+    setHTML(X,x);
+    const acts=(d.acts?d.acts(c):[]).slice();if(n.status==='failed')acts.unshift(B('重试','retry',id,1));
+    setHTML(AC,acts.length?'<span class="sec" style="margin-top:8px">可执行操作</span><div class="acts" style="margin-top:3px">'+acts.map(a=>btn(esc(a.t),a.a,a.v,a.p)).join('')+'</div>':'');
+    const lg=S.log.filter(e=>e.sc===sc.id&&e.id===id&&(d.agg||e.f===f.id)).slice(-4).reverse();
+    setHTML(E,`<span class="sec" style="margin-top:8px">最近事件</span><ul class="evs">${lg.length?evHTML(lg):'<li><span class="dim">暂无事件</span></li>'}</ul>`);
+  }
+  const ek=S.mode==='edit'?sc.id+id:'';
+  if(pop._edit!==ek){pop._edit=ek;
+    ED.innerHTML=!ek?'':`<div class="fm"><span class="sec">编辑节点（示例参数）</span>
+      <label>节点名称<input data-ed="name" value="${esc(l.name)}"></label>
+      ${d.kind!=='res'&&!d.durOf?`<label>处理时长（秒）<input data-ed="dur" type="number" min="1" max="60" value="${l.dur}"></label>`:''}
+      ${l.params.map((p,i)=>`<label>${esc(p.label)}<input data-ed="p${i}" value="${esc(p.v)}"></label>`).join('')}
+      <div class="note">修改立即作用于本次演示；增删节点与连线是规划中的功能。</div></div>`;}
+  /* 浮层贴在节点旁边，并保持在画布内 */
+  const v=sc.view,W=stage.clientWidth,Hh=stage.clientHeight,pw=pop.offsetWidth,ph=pop.offsetHeight;
+  const nl=v.x+l.x*v.k,nr=nl+l.w*v.k,nt=v.y+l.y*v.k;
+  let left=nr+12;if(left+pw>W-8)left=nl-12-pw;if(left<8)left=Math.max(8,Math.min(W-pw-8,nr+12));
+  const top=Math.max(8,Math.min(Hh-ph-8,nt));
+  pop.style.left=Math.round(left)+'px';pop.style.top=Math.round(top)+'px';
+}
+function renderLog(sc){
+  const p=$('#logPanel');p.hidden=!S.logOpen;if(!S.logOpen)return;
+  const lg=S.log.filter(e=>e.sc===sc.id);
+  setText($('#logCnt'),lg.length+' 条 · '+sc.def.title);
+  setHTML($('#logList'),'<ul class="evs">'+(lg.length?evHTML(lg.slice(-80).reverse().map(e=>({...e,name:`${sc.flows.length>1||!e.f?e.fl+' · ':''}${sc.lay[e.id].name}`}))):'<li><span class="dim">暂无事件</span></li>')+'</ul>');
+}
+/* 场景二：指令框 */
+function syncDock(){
+  const D=S.scenes.quote.flows[0].data;
+  if(D.p)for(const k of Object.keys(D.p)){const el=$('#p-'+k);if(el)el.value=D.p[k]===''?'':D.p[k];}
+}
+const chip=w=>`<span class="badge s-${w.cls}">${esc(w.txt)}</span>`;
+function renderDock(){
+  const sc=S.scenes.quote,f=sc.flows[0],D=f.data,inQ=S.scene==='quote',open=inQ&&S.dockOpen;
+  $('#dkBody').hidden=!open;$('#bDock').hidden=!inQ;setText($('#bDock'),S.dockOpen?'收起':'展开');
+  setText($('#dkSub'),inQ?'前端规则解析 · 不调用 AI · 价格来自示例价格表':'发送后会切换到「② 一句话报价」');
+  $('#hint').hidden=inQ&&S.dockOpen&&D.submitted;
+  $('#dkCard').hidden=$('#dkRes').hidden=!D.submitted;
+  if(!open||!D.submitted)return;
+  const g=id=>vw(sc,f,id),p=D.p,m=missing(p),cmd=g('cmd'),ok=cmd.n.status==='done',lock=!!D.oid||f.nodes.conf.status==='done';
+  for(const [k,l] of KEYS)$(`#dkParams label[data-k=${k}]`).classList.toggle('miss',m.includes(l));
+  setText($('#dkState'),lock?'客户已确认，参数已锁定':ok?'已确认 · 修改任一字段会重新校验、重新计算':cmd.n.status==='running'?'解析中…':m.length?'缺少：'+m.join('、'):'请核对后确认；字段可直接修改');
+  const bo=$('#bCmdOk');bo.hidden=ok;bo.disabled=cmd.n.status!=='review'||m.length>0;
+  const cf=g('cfg'),co=g('cost'),qu=g('quo'),ap=g('appr'),cn=g('conf'),od=g('ord'),q=calc(D);
+  const wait=ok?'':'<div class="note">确认解析结果后开始。</div>';
+  $('#rb1').className='rb'+(cf.n.status==='done'||cf.n.status==='review'?'':' pend');
+  setHTML($('#rb1'),`<h4>配置校验${chip(cf)}</h4>`+(wait||(cf.n.status==='idle'||cf.n.status==='running'?'<div class="note">按规则逐条检查中…</div>':`<div class="val">${cfgCheck(p).map(r=>`<div class="${r.ok?'':'bad'}">${r.ok?'<span class="ok">✓</span>':'✗'} ${esc(r.t)}</div>`).join('')}</div>`+(cf.n.status==='review'?'<div class="note">请在上方修改配置，修改后自动重新校验。</div>':''))));
+  const it=costItems(D),ms=it.filter(i=>i.cost==null);
+  setHTML($('#rb2'),`<h4>成本查询（USD / 套）${chip(co)}</h4>`+(wait||(co.n.status==='idle'?'<div class="note">等待开始…</div>':`<table class="t">${it.map(i=>`<tr><td class="c">${i.code}</td><td>${esc(i.name)}</td><td class="n">${co.n.status==='running'?'查询中':i.cost==null?'<span class="bad">缺失</span>':i.cost.toFixed(2)}</td></tr>`).join('')}${q&&co.n.status==='done'?`<tr><td></td><td>× 数量阶梯 ${q.tier.toFixed(2)} = 单套成本</td><td class="n"><b>${q.cost.toFixed(2)}</b></td></tr>`:''}</table>`+
+    (co.n.status==='review'?ms.map(i=>`<div class="row" style="align-items:center;margin-top:4px"><span>补录 ${i.code}</span><input class="s mc" data-code="${i.code}" type="number" min="0.01" step="0.01" placeholder="USD"></div>`).join('')+'<div class="acts"><button class="pri sm" data-act="costFill">补录并继续</button></div><small>缺失成本不按 0 计算</small>':co.n.status==='failed'?`<div class="bad">${esc(co.n.err)}</div><div class="acts"><button class="pri sm" data-act="retry" data-v="cost">重试</button></div>`:'<small>来源：示例价格表（假设数据）</small>'))));
+  $('#rb3').className='rb'+(qu.n.status==='done'||qu.n.status==='review'?'':' pend');
+  setHTML($('#rb3'),`<h4>报价草稿 v${D.ver}${chip(qu)}</h4>`+(wait||(!q||!(qu.n.status==='done'||qu.n.status==='review')?'<div class="note">配置校验与成本查询都完成后生成。</div>':`<div class="val"><div class="big">${money(q.unit,q.cur)}<small> / 套</small></div><div class="row"><span>合计</span><span>${money(q.total,q.cur)}</span></div><div class="row"><span>交期</span><span>${q.lead} 天</span></div>
+    <div class="row" style="align-items:center"><span>目标利润率 %</span>${qu.n.status==='review'?`<input class="s" id="mg" type="number" min="5" max="60" value="${Math.round(D.margin*100)}" data-m="1">`:`<span>${Math.round(q.margin*100)}%</span>`}</div></div>
+    ${D.returned?`<div class="bad">退回原因：${esc(D.rej)}</div>`:''}<div class="acts">${qu.n.status==='review'?`<button class="pri sm" data-act="quoSubmit">${D.returned?'重新提交审批':'提交审批'}</button>`:''}<button class="sm" data-act="work" data-v="quote">预览报价单</button></div>`)));
+  let r4;
+  if(od.n.status==='done')r4=`<div class="ok">模拟订单 ${D.oid}</div><div>${esc(p.customer)} → ${D.qid} v${D.ver} → ${D.oid}</div><small>未写入任何真实系统</small>`;
+  else if(od.n.status==='failed')r4=`<div class="bad">${esc(od.n.err)}</div><div class="acts"><button class="pri sm" data-act="retry" data-v="ord">重试建单</button></div>`;
+  else if(od.n.status==='running')r4='<div>客户已确认，正在创建模拟订单…</div>';
+  else if(cn.n.status==='wait')r4='<div>报价已审批并模拟发送，<b>尚未成交</b>。</div><div class="acts"><button class="pri sm" data-act="custOk">模拟客户确认</button><button class="sm" data-act="custNego">模拟议价</button></div>';
+  else if(cn.n.status==='failed')r4=`<div class="bad">${esc(cn.n.err)}</div><div class="acts"><button class="pri sm" data-act="retry" data-v="conf">重试发送</button></div>`;
+  else if(cn.n.status==='running')r4='<div>审批已通过，正在模拟发送报价…</div>';
+  else if(ap.n.status==='review')r4=`<div>报价 v${D.ver} 等待人工审批</div><input id="rj" placeholder="退回原因（可选）" style="margin-top:4px"><div class="acts"><button class="pri sm" data-act="apprOk">通过</button><button class="sm" data-act="apprBack">退回修改</button></div>`;
+  else r4=`<div class="mut">${qu.n.status==='review'?(D.returned?'已退回，等待修改后重新提交':'草稿提交后进入审批'):'报价草稿生成后进入审批'}</div>`;
+  const last=od.n.status!=='idle'?od:cn.n.status!=='idle'?cn:ap;
+  setHTML($('#rb4'),`<h4>审批 → 客户确认 → 订单${chip(last)}</h4>`+(wait||r4));
+}
+
+/* ================= 示例素材（内嵌 SVG，全部为演示素材） ================= */
+const lampG=`<rect x="40" y="26" width="240" height="10" rx="2" fill="#2a2d36"/><rect x="132" y="36" width="56" height="24" rx="3" fill="#1b1d24"/><rect x="156" y="60" width="8" height="34" fill="#22252d"/>
+<g transform="rotate(24 160 120)"><rect x="112" y="94" width="96" height="52" rx="8" fill="url(#lg1)"/><rect x="112" y="100" width="6" height="40" rx="2" fill="#0f1014"/><ellipse cx="208" cy="120" rx="7" ry="24" fill="#ffe9b0"/></g>
+<polygon points="200,128 214,150 300,214 150,214" fill="url(#lg2)"/>`;
+const ART={
+ lamp:{tag:'产品图 · 演示素材',cap:'TL-20 导轨射灯产品图。演示素材：手绘示意，不是真实渲染结果。',svg:()=>`<svg viewBox="0 0 320 220" xmlns="${NS}"><defs><linearGradient id="lg0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3d47"/><stop offset="1" stop-color="#6a6e7a"/></linearGradient><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3e48"/><stop offset=".5" stop-color="#15161b"/><stop offset="1" stop-color="#26282f"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b0" stop-opacity=".55"/><stop offset="1" stop-color="#ffe9b0" stop-opacity="0"/></linearGradient></defs><rect width="320" height="220" fill="url(#lg0)"/>${lampG}<text x="10" y="210" font-size="11" fill="#fff" opacity=".8" font-family="sans-serif">演示素材 · 非真实渲染</text></svg>`},
+ dims:{tag:'尺寸图 · 演示尺寸',cap:'TL-20 侧视尺寸图。演示尺寸：数值为示意，来源是 CAD 几何投影分支，不是从渲染图推测。',svg:()=>`<svg viewBox="0 0 320 220" xmlns="${NS}" font-family="sans-serif"><rect width="320" height="220" fill="#f3f4f7"/><g fill="none" stroke="#20242e" stroke-width="1.4"><rect x="60" y="30" width="150" height="9"/><rect x="112" y="39" width="46" height="22"/><rect x="131" y="61" width="8" height="30"/><rect x="85" y="91" width="100" height="52" rx="4"/><path d="M185 96v42" stroke-dasharray="3 3"/></g>
+<g stroke="#3b56c4" stroke-width="1" fill="none"><path d="M85 160h100M85 154v12M185 154v12"/><path d="M230 30v113M224 30h12M224 143h12"/><path d="M200 91v52M196 91h8M196 143h8"/><path d="M60 18h150M60 12v12M210 12v12"/></g>
+<g fill="#3b56c4" font-size="11" text-anchor="middle"><text x="135" y="175">145</text><text x="248" y="90">182</text><text x="216" y="120" font-size="10">Ø60</text><text x="135" y="13">220</text></g>
+<g font-size="10" fill="#444b5c"><text x="10" y="198">TL-20 侧视图 · 单位 mm · 演示尺寸</text><text x="10" y="212">来源：CAD 几何投影分支（非图片推测）</text></g><rect x="252" y="184" width="60" height="28" fill="none" stroke="#20242e"/><text x="282" y="202" font-size="10" text-anchor="middle" fill="#20242e">比例 1:2</text></svg>`},
+ sheet:{tag:'Data Sheet · 演示素材',cap:'TL-20 Data Sheet 草稿。演示素材：图片、尺寸与参数均为示例值。',svg:()=>`<svg viewBox="0 0 320 400" xmlns="${NS}" font-family="sans-serif"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3e48"/><stop offset=".5" stop-color="#15161b"/><stop offset="1" stop-color="#26282f"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient></defs><rect width="320" height="400" fill="#fff"/><rect width="320" height="40" fill="#1d2030"/><text x="14" y="25" fill="#fff" font-size="13" font-weight="600">Soulighting · TL-20 导轨射灯</text><text x="306" y="25" fill="#aab2ff" font-size="10" text-anchor="end">DATA SHEET</text>
+<rect x="14" y="52" width="140" height="100" fill="#e9ebf0"/><g transform="translate(14 52) scale(.4375 .4545)">${lampG}</g>
+<rect x="166" y="52" width="140" height="100" fill="#f3f4f7" stroke="#d5d8e0"/><g fill="none" stroke="#20242e" transform="translate(176 56) scale(.42)"><rect x="60" y="30" width="150" height="9"/><rect x="112" y="39" width="46" height="22"/><rect x="131" y="61" width="8" height="30"/><rect x="85" y="91" width="100" height="52" rx="4"/><path d="M85 160h100M230 30v113" stroke="#3b56c4"/></g><text x="236" y="146" font-size="8" fill="#555" text-anchor="middle">演示尺寸</text>
+<g font-size="11" fill="#20242e">${[['功率','20 W'],['光通量','2,000 lm（示例）'],['色温','3000K / 4000K'],['显色指数','Ra > 90'],['芯片','CREE'],['电源','Tridonic'],['光束角','24° / 36°'],['尺寸','Ø60 × 145 mm（演示）']].map((r,i)=>`<rect x="14" y="${168+i*24}" width="292" height="24" fill="${i%2?'#fff':'#f5f6f9'}"/><text x="22" y="${184+i*24}" fill="#59607a">${r[0]}</text><text x="120" y="${184+i*24}">${r[1]}</text>`).join('')}</g>
+<text x="160" y="384" font-size="10" fill="#b0364a" text-anchor="middle">演示素材 · 参数均为示例值</text></svg>`}
+};
+
+/* ================= 交互 ================= */
+let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),3000);}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  const f=A[b.dataset.act];if(f)f(b.dataset.v);
+});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.modal)closeModal();else if(S.inboxOpen)S.inboxOpen=false;else S.sel=null;}
+  if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='cmd'){e.preventDefault();A.sendCmd();}});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.p)onParam(t.dataset.p,t.value);
+  else if(t.dataset.ed){const l=cur().lay[S.sel];if(!l)return;const k=t.dataset.ed;
+    if(k==='name')l.name=t.value||cur().defs[S.sel].name;else if(k==='dur')l.dur=Math.max(1,Math.min(60,+t.value||1));else l.params[+k.slice(1)].v=t.value;}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='fsel'){const sc=cur();sc.fi=+t.value;S.sel=null;toast('已切换到：'+F().label);}
+  else if(t.dataset.plan){const c=cx('out');if(c.n.status!=='review')return;const el=$('#letter');if(el)c.D.letter=el.value;c.D.plan[t.dataset.plan]=t.value;mkTouches(c.D);WORK.out();}
+  else if(t.dataset.m){const f=S.scenes.quote.flows[0];if(f.nodes.quo.status==='review'){f.data.margin=Math.max(5,Math.min(60,+t.value||28))/100;L(C(S.scenes.quote,f,'quo'),'info',`草稿修改：目标利润率改为 ${Math.round(f.data.margin*100)}%`);}}
+});
+let ptr=null;
+stage.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('.ui'))return;
+  const ne=e.target.closest('.node'),sc=cur();
+  ptr={x:e.clientX,y:e.clientY,moved:false,id:ne?ne.dataset.id:null,node:ne?sc.lay[ne.dataset.id]:null,el:ne,ox:0,oy:0};
+  if(ptr.node){ptr.ox=ptr.node.x;ptr.oy=ptr.node.y;}else{ptr.ox=sc.view.x;ptr.oy=sc.view.y;}
+  try{stage.setPointerCapture(e.pointerId);}catch(_){}
+});
+stage.addEventListener('pointermove',e=>{
+  if(!ptr)return;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y,sc=cur();
+  if(!ptr.moved&&Math.hypot(dx,dy)<4)return;
+  if(!ptr.moved){ptr.moved=true;if(ptr.el)ptr.el.classList.add('drag');else stage.classList.add('pan');}
+  if(ptr.node){ptr.node.x=Math.round(ptr.ox+dx/sc.view.k);ptr.node.y=Math.round(ptr.oy+dy/sc.view.k);}
+  else{sc.view.x=ptr.ox+dx;sc.view.y=ptr.oy+dy;sc.touched=true;}
+});
+function ptrEnd(){
+  if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag');
+  if(!p.moved){S.inboxOpen=false;if(p.id)S.sel=S.sel===p.id?null:p.id;else S.sel=null;}
+}
+stage.addEventListener('pointerup',ptrEnd);stage.addEventListener('pointercancel',ptrEnd);
+stage.addEventListener('wheel',e=>{
+  if(e.target.closest('.ui'))return;e.preventDefault();
+  const r=stage.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*(e.ctrlKey?0.01:0.0016)));
+},{passive:false});
+/* 画布尺寸变化时，若用户没有手动平移/缩放过，则自动重新适应 */
+if(window.ResizeObserver)new ResizeObserver(()=>{const sc=S.scenes[S.scene];if(sc&&!sc.touched)fit();}).observe(stage);
+
+/* ================= 启动 ================= */
+document.querySelectorAll('#toolbar button').forEach(b=>b.setAttribute('aria-label',b.dataset.tip));
+initAll();build();
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(S.running)tick(dt*S.speed);
+  render();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+/* 自测钩子：按模拟时钟快进（不影响演示） */
+window.__sl={S,cur,F,A,C,cx,advance(sec){for(let t=0;t<sec;t+=.05)tick(.05);render();},render,calc,parseCmd,cfgCheck,costItems,slots,fmtAt,fit,todo};
+</script>
+</body>
+</html>

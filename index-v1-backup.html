@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soulighting AI 工作流中心</title>
+<style>
+/* 布局：顶栏 + 全幅节点画布；工具条、图例、详情浮层、指令框全部浮在画布之上 */
+:root{
+  color-scheme:dark;
+  --bg:#14161b; --dot:rgba(190,198,230,.085); --panel:#1c1f27; --panel2:#232733; --line:#2d3140;
+  --fg:#e7e9f0; --mut:#9aa2b6; --dim:#6d7488;
+  --acc:#7d8bff; --acc2:#5fa8ff; --edge:#474d6b;
+  --run:#5fa8ff; --wait:#8b93a8; --rev:#f1b453; --done:#4fc48b; --fail:#ff6b6b;
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--font);overflow:hidden;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 11px;white-space:nowrap}
+button:hover{border-color:#4a5170;background:#2a2f3d}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:#3b46a8;border-color:#5360d6;color:#fff}
+button.pri:hover{background:#4652c0}
+button.warn{color:#ffb4a8;border-color:#5a3a3a}
+button.ghost{background:transparent;border-color:transparent;color:var(--mut);padding:2px 7px}
+button.ghost:hover{color:var(--fg);background:var(--panel2)}
+
+/* 顶栏 */
+#top{flex:none;display:flex;align-items:center;gap:14px;min-height:50px;padding:6px 14px;background:#191b22;border-bottom:1px solid var(--line);overflow-x:auto}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;white-space:nowrap}
+.seg{display:flex;background:#12141a;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;flex:none}
+.seg button{border:0;background:transparent;color:var(--mut);padding:4px 12px;border-radius:7px}
+.seg button.on{background:#2c3247;color:#fff}
+#ctrl{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+#clk{font:13px var(--mono);color:var(--mut);min-width:118px;text-align:right}
+#clk b{color:var(--fg);font-weight:500}
+
+/* 画布 */
+#stage{flex:1;position:relative;overflow:hidden;min-height:0;cursor:grab;touch-action:none;
+  background-image:radial-gradient(var(--dot) 1.1px,transparent 1.4px);background-size:24px 24px}
+#stage.pan{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#edges path{fill:none}
+.e-base{stroke:var(--edge);stroke-width:1.6}
+.e-base.act{stroke:#5d68c9}
+.e-base.done{stroke:#58619c}
+.e-base.fail{stroke:#8a4a52}
+.e-base.res{stroke:#3d4257;stroke-dasharray:3 6;stroke-width:1.3}
+.e-flow{stroke:#a9b3ff;stroke-width:2.2;stroke-dasharray:7 11;stroke-linecap:round;opacity:0}
+.e-flow.act{opacity:.95}
+
+.node{position:absolute;width:208px;height:100px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 11px 0;cursor:pointer;user-select:none;
+  display:flex;flex-direction:column;gap:3px;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.node:hover{border-color:#4a5170}
+.node.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(125,139,255,.28),0 4px 14px rgba(0,0,0,.3)}
+.node.drag{cursor:grabbing;z-index:5}
+.nh{display:flex;align-items:center;gap:7px}
+.ic{flex:none;width:22px;height:22px;border-radius:6px;background:#2b3048;color:#c3caff;font-size:12px;display:grid;place-items:center}
+.nm{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{flex:none;font-size:12px;padding:1px 7px;border-radius:20px;border:1px solid;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-run{color:var(--run)} .s-wait{color:var(--wait)} .s-rev{color:var(--rev)} .s-done{color:var(--done)} .s-fail{color:var(--fail)}
+.s-wait.badge::before{background:transparent;border:1.5px solid currentColor}
+.s-rev.badge::before{border-radius:1px;transform:rotate(45deg)}
+.s-fail.badge::before{border-radius:1px}
+.tk{font-size:13px;color:#c9cedc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nf{display:flex;justify-content:space-between;font:11.5px var(--mono);color:var(--dim);margin-top:auto;padding-bottom:6px}
+.bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#262a36;border-radius:0 0 11px 11px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--wait)}
+.node.st-run{border-color:rgba(95,168,255,calc(.35 + .4*var(--pulse,0)))}
+.node.st-run .bar i{background:var(--run)}
+.node.st-rev{border-color:rgba(241,180,83,.75)} .node.st-rev .bar i{background:var(--rev)}
+.node.st-done .bar i{background:var(--done)}
+.node.st-fail{border-color:rgba(255,107,107,.8)} .node.st-fail .bar i{background:var(--fail)}
+.node.st-wait{background:#191c23} .node.st-wait .nm{color:#c2c7d6}
+.edit .node{border-style:dashed}
+.node.res{height:38px;width:150px;padding:0 11px;flex-direction:row;align-items:center;gap:7px;border-radius:20px;background:#181a21;border-style:dashed;box-shadow:none;font-size:13px;color:#b9c0d4}
+.node.res::before{content:"";width:8px;height:8px;border-radius:2px;background:#6f79b8;flex:none}
+
+/* 浮层通用 */
+.ui{position:absolute;z-index:20;cursor:default}
+.card{background:rgba(28,31,39,.97);border:1px solid var(--line);border-radius:11px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#toolbar{left:12px;top:12px;display:flex;flex-direction:column;gap:3px;padding:5px}
+#toolbar button{width:34px;height:34px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;position:relative;color:#c5cbdc}
+#toolbar button:hover{background:var(--panel2)}
+#toolbar button.on{background:#2c3247;color:#fff}
+#toolbar button.rsv{color:var(--dim)}
+#toolbar hr{border:0;border-top:1px solid var(--line);margin:2px 4px}
+#toolbar button::after{content:attr(data-tip);position:absolute;left:42px;top:50%;transform:translateY(-50%);background:#0e1014;border:1px solid var(--line);padding:3px 8px;border-radius:6px;font-size:12px;white-space:nowrap;opacity:0;pointer-events:none;color:var(--fg)}
+#toolbar button:hover::after{opacity:1}
+#toolbar svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#strip{right:12px;top:12px;display:flex;align-items:center;gap:10px;padding:5px 10px;font-size:12px;color:var(--mut);flex-wrap:wrap;max-width:calc(100% - 80px)}
+#demoTag{color:#ffd58a;border:1px solid #6b5527;background:#3a2f17;border-radius:5px;padding:0 7px;font-weight:600;letter-spacing:.08em}
+#strip .lg{display:inline-flex;align-items:center;gap:4px;border:0;padding:0;font-size:12px}
+#hint{left:60px;bottom:10px;font-size:12px;color:var(--dim);pointer-events:none}
+#editTip{left:50%;top:12px;transform:translateX(-50%);padding:4px 12px;font-size:12.5px;color:#cfd4ff;border-color:#4a5296}
+
+/* 详情浮层 */
+#pop{width:304px;max-height:min(74%,500px);overflow:auto;padding:11px 12px;font-size:13px;z-index:40}
+#pop h3{margin:0;font-size:15px;display:flex;align-items:center;gap:7px}
+#pop h3 span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font:11.5px var(--mono);color:var(--dim);margin:2px 0 7px}
+.pg{height:5px;background:#262a36;border-radius:3px;overflow:hidden;margin:2px 0 3px}
+.pg i{display:block;height:100%;background:var(--run)}
+.pgt{font-size:12px;color:var(--mut);margin-bottom:6px}
+.kv{margin:6px 0}
+.kv label,.sec{display:block;font-size:11.5px;color:var(--dim);letter-spacing:.06em;margin-bottom:1px}
+.kv div{color:#d7dbe7}
+.acts{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0 4px}
+.note{font-size:12px;color:var(--mut);margin:5px 0}
+.evs{margin:3px 0 0;padding:0;list-style:none}
+.evs li{display:flex;gap:7px;padding:2px 0;font-size:12.5px;color:#c4c9d8}
+.evs time{font:11.5px var(--mono);color:var(--dim);flex:none;padding-top:1px}
+.evs .d{flex:none;width:6px;height:6px;border-radius:50%;margin-top:7px;background:currentColor}
+.fm{border-top:1px dashed var(--line);margin-top:9px;padding-top:8px;display:grid;gap:6px}
+.fm label{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
+input,select,textarea{background:#12141a;border:1px solid var(--line);border-radius:6px;padding:4px 7px;min-width:0;width:100%}
+.opt{display:grid;gap:5px;margin:6px 0}
+.opt button{text-align:left;white-space:normal;padding:6px 9px}
+.opt button.on{border-color:var(--acc);background:#252a44}
+.opt small{display:block;color:var(--mut)}
+.thumbs{display:flex;gap:7px;flex-wrap:wrap;margin:7px 0}
+.thumb{width:132px;border:1px solid var(--line);border-radius:7px;overflow:hidden;cursor:zoom-in;background:#0f1115;padding:0;white-space:normal}
+.thumb svg{display:block;width:100%;height:auto}
+.thumb span{display:block;font-size:11.5px;color:var(--mut);padding:2px 5px;text-align:left}
+
+/* 事件日志 */
+#logPanel{right:12px;top:54px;width:330px;max-height:52%;display:flex;flex-direction:column;font-size:12.5px;z-index:30}
+#logPanel header{display:flex;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);font-weight:600;gap:8px}
+#logPanel header span{flex:1}
+#logList{overflow:auto;padding:5px 10px 8px}
+#logList .evs li b{font-weight:500;color:#aeb7ff;margin-right:4px}
+
+/* 指令框（场景二） */
+#dock{left:50%;bottom:12px;transform:translateX(-50%);width:min(900px,calc(100% - 28px));padding:9px 12px;z-index:25;max-height:calc(100% - 70px);overflow:auto}
+.dk-top{display:flex;align-items:center;gap:9px;font-size:13px;margin-bottom:6px}
+.dk-top b{font-size:14px}
+.dk-top .sp{flex:1}
+.cmd{display:flex;gap:8px;align-items:stretch}
+.cmd textarea{flex:1;resize:none;height:38px;font-size:14px;line-height:1.45}
+#dkParams{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-top:9px}
+#dkParams label{display:grid;gap:2px;font-size:11.5px;color:var(--dim)}
+#dkParams label.miss input,#dkParams label.miss select{border-color:var(--fail);background:#2a1a1d}
+#dkParams label.miss span::after{content:" · 待补充";color:var(--fail)}
+#dkRes{display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr;gap:8px;margin-top:9px}
+.rb{background:#171a21;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;min-width:0}
+.rb h4{margin:0 0 4px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;color:#cfd3e0}
+.rb .big{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rb .row{display:flex;justify-content:space-between;gap:8px;color:#c0c6d6;font-variant-numeric:tabular-nums}
+.rb .row.sum{border-top:1px solid var(--line);margin-top:3px;padding-top:3px;color:var(--fg)}
+.rb.pend .val{opacity:.45}
+.rb small{color:var(--dim)}
+.rows2{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+@media(max-width:820px){#dkParams{grid-template-columns:repeat(2,1fr)}#dkRes{grid-template-columns:1fr 1fr}#hint{display:none}}
+
+#toast{left:50%;top:54px;transform:translateX(-50%);padding:7px 14px;font-size:13px;z-index:60;pointer-events:none;opacity:0;transition:opacity .2s;max-width:80%;text-align:center}
+#toast.on{opacity:1}
+#modal{inset:0;z-index:80;background:rgba(8,9,12,.78);display:grid;place-items:center;padding:20px}
+#modal .box{max-width:min(880px,100%);max-height:100%;overflow:auto;padding:12px}
+#modal .box svg{display:block;width:min(820px,100%);height:auto;max-height:70vh;border-radius:6px}
+#modal .cap{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}
+#modal .cap span{flex:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="5" cy="11" r="3" fill="#7d8bff"/><circle cx="17" cy="5" r="2.6" fill="#5fa8ff"/><circle cx="17" cy="17" r="2.6" fill="#4fc48b"/><path d="M8 10 L14.5 6 M8 12 L14.5 16" stroke="#6b7399" stroke-width="1.5" fill="none"/></svg>
+    <span>Soulighting AI 工作流中心</span>
+  </div>
+  <nav class="seg" id="scenes" aria-label="场景切换">
+    <button data-act="scene" data-v="lead">① 获客到 ERP 订单</button>
+    <button data-act="scene" data-v="quote">② 一句话报价</button>
+    <button data-act="scene" data-v="doc">③ 产品技术资料</button>
+  </nav>
+  <div class="seg" id="modes" aria-label="模式">
+    <button data-act="mode" data-v="run">运行</button>
+    <button data-act="mode" data-v="edit">编辑</button>
+  </div>
+  <div id="ctrl">
+    <span id="clk"></span>
+    <button class="pri" id="bPlay" data-act="play">暂停</button>
+    <button id="bReset" data-act="reset">重置</button>
+    <button class="warn" id="bFault" data-act="fault">模拟接口故障</button>
+    <button id="bSpeed" data-act="speed" title="演示速度">1×</button>
+  </div>
+</header>
+
+<main id="stage">
+  <div id="world"><svg id="edges"><defs>
+    <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#474d6b"/></marker>
+    <marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#a9b3ff"/></marker>
+    <marker id="m-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#58619c"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#8a4a52"/></marker>
+  </defs><g id="edgeG"></g></svg><div id="nodes"></div></div>
+
+  <div id="toolbar" class="ui card" aria-label="画布工具">
+    <button data-act="zoomIn" data-tip="放大"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17M9 6.8v4.4M6.8 9h4.4"/></svg></button>
+    <button data-act="zoomOut" data-tip="缩小"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17M6.8 9h4.4"/></svg></button>
+    <button data-act="fit" data-tip="适应屏幕（显示全部节点）"><svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><rect x="7" y="7" width="6" height="6" rx="1"/></svg></button>
+    <hr>
+    <button data-act="log" id="tLog" data-tip="事件日志"><svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h8"/></svg></button>
+    <button data-act="layout" data-tip="恢复默认布局"><svg viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5M4 3v3h3"/></svg></button>
+    <hr>
+    <button class="rsv" data-act="rsv" data-v="添加节点" data-tip="添加节点（预留）"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M10 7v6M7 10h6"/></svg></button>
+    <button class="rsv" data-act="rsv" data-v="连线编辑" data-tip="连线编辑（预留）"><svg viewBox="0 0 20 20"><circle cx="5" cy="14" r="2"/><circle cx="15" cy="6" r="2"/><path d="M7 13c4-1 3-5 6-6"/></svg></button>
+  </div>
+
+  <div id="strip" class="ui card">
+    <span id="demoTag">演示数据</span>
+    <span class="lg s-run badge">运行中</span><span class="lg s-wait badge">等待中</span><span class="lg s-rev badge">待审核</span><span class="lg s-done badge">已完成</span><span class="lg s-fail badge">失败</span>
+  </div>
+  <div id="editTip" class="ui card" hidden>编辑模式：拖拽节点调整布局，点击节点修改名称与示例参数</div>
+  <div id="hint" class="ui">滚轮缩放 · 拖动空白处平移 · 拖动节点调整位置 · 点击节点看详情</div>
+
+  <div id="pop" class="ui card" hidden>
+    <div id="pHead"></div><div id="pProg"></div><div id="pBody"></div><div id="pAct"></div><div id="pEv"></div><div id="pEdit"></div>
+  </div>
+
+  <div id="logPanel" class="ui card" hidden>
+    <header><span>事件日志</span><small id="logCnt" style="color:var(--dim);font-weight:400"></small><button class="ghost" data-act="log" aria-label="关闭日志">✕</button></header>
+    <div id="logList"></div>
+  </div>
+
+  <div id="dock" class="ui card" hidden>
+    <div class="dk-top"><b>一句话报价</b><span style="color:var(--dim)">前端规则解析 · 不调用 AI · 价格来自示例价格表</span><span class="sp"></span><button class="ghost" id="bDock" data-act="dockToggle">收起</button></div>
+    <div id="dkBody">
+      <div class="cmd">
+        <textarea id="cmd" aria-label="报价指令" spellcheck="false">给示例客户 Aurora Lighting 做一份报价：20W 导轨灯，CREE 芯片，Tridonic 电源，500 套，美元报价。</textarea>
+        <button class="pri" data-act="sendCmd">发送指令</button>
+      </div>
+      <div id="dkParams" hidden>
+        <label data-k="customer"><span>客户名称</span><input id="p-customer" data-p="customer"></label>
+        <label data-k="qty"><span>数量（套）</span><input id="p-qty" data-p="qty" type="number" min="1"></label>
+        <label data-k="currency"><span>币种</span><select id="p-currency" data-p="currency"><option value="">请选择</option><option>USD</option><option>CNY</option><option>EUR</option></select></label>
+        <label data-k="product"><span>产品</span><select id="p-product" data-p="product"><option value="">请选择</option><option>导轨灯</option><option>筒灯</option><option>面板灯</option><option>线条灯</option></select></label>
+        <label data-k="power"><span>功率（W）</span><input id="p-power" data-p="power" type="number" min="1"></label>
+        <label data-k="chip"><span>芯片</span><select id="p-chip" data-p="chip"><option value="">请选择</option><option>CREE</option><option>Osram</option><option>Bridgelux</option><option>三安</option></select></label>
+        <label data-k="driver"><span>电源</span><select id="p-driver" data-p="driver"><option value="">请选择</option><option>Tridonic</option><option>Philips</option><option>Inventronics</option><option>Lifud</option></select></label>
+      </div>
+      <div id="dkRes" hidden><div class="rb" id="rb1"></div><div class="rb" id="rb2"></div><div class="rb" id="rb3"></div><div class="rb" id="rb4"></div></div>
+    </div>
+  </div>
+
+  <div id="toast" class="ui card" role="status"></div>
+  <div id="modal" class="ui" hidden></div>
+</main>
+
+<script>
+'use strict';
+/* ================= 工具 ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function setHTML(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;}}
+function setText(el,t){if(el._t!==t){el._t=t;el.textContent=t;}}
+const mmss=t=>{t=Math.max(0,Math.floor(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
+const money=(v,c)=>({USD:'$',CNY:'¥',EUR:'€'}[c]||'')+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+/* ================= 示例价格表（假设数据） ================= */
+const PRICE={
+  base:{'导轨灯':[3.10,0.085],'筒灯':[2.60,0.070],'面板灯':[4.20,0.060],'线条灯':[3.60,0.075]},
+  chip:{CREE:0.085,Osram:0.078,Bridgelux:0.060,'三安':0.042},
+  driver:{Tridonic:[4.80,0.060],Philips:[4.40,0.055],Inventronics:[3.40,0.050],Lifud:[2.60,0.040]},
+  pack:0.65,labor:1.20,fx:{USD:1,CNY:7.10,EUR:0.92},margin:0.28
+};
+const KEYS=[['customer','客户名称'],['qty','数量'],['currency','币种'],['product','产品'],['power','功率'],['chip','芯片'],['driver','电源']];
+function missing(p){return KEYS.filter(([k])=>{const v=p[k];return v===''||v==null||((k==='qty'||k==='power')&&!(+v>0));}).map(([,l])=>l);}
+function quote(p,rej){
+  if(!p||missing(p).length)return null;
+  const W=+p.power,q=Math.round(+p.qty),b=PRICE.base[p.product],d=PRICE.driver[p.driver],c=PRICE.chip[p.chip];
+  if(!b||!d||!c||!PRICE.fx[p.currency])return null;
+  const body=b[0]+b[1]*W,chip=c*W,drv=d[0]+d[1]*W;
+  const tier=q<100?1.08:q<500?1:q<1000?0.96:0.93;
+  const cost=(body+chip+drv+PRICE.pack+PRICE.labor)*tier;
+  const margin=Math.max(0.20,PRICE.margin-0.02*(rej||0));
+  const unit=Math.round(cost/(1-margin)*PRICE.fx[p.currency]*100)/100;
+  return {body,chip,drv,pack:PRICE.pack,labor:PRICE.labor,tier,cost,margin,unit,total:unit*q,qty:q,cur:p.currency,lead:q<500?20:q<2000?25:35};
+}
+/* 前端规则解析器：不调用 AI */
+function parseCmd(t){
+  const p={customer:'',qty:'',currency:'',product:'',power:'',chip:'',driver:''};
+  let m=t.match(/给\s*(?:示例)?(?:客户)?\s*([A-Za-z][A-Za-z0-9 &.\-]*[A-Za-z0-9.])\s*(?=做|出|报|发|写|准备|[，,：:]|$)/);
+  if(m)p.customer=m[1].trim();
+  m=t.match(/(\d[\d,]*)\s*(?:套|个|只|台|件|pcs)/i); if(m)p.qty=+m[1].replace(/,/g,'');
+  if(/美元|美金|USD|\$/i.test(t))p.currency='USD';else if(/人民币|RMB|CNY|[￥¥]/i.test(t))p.currency='CNY';else if(/欧元|EUR|€/i.test(t))p.currency='EUR';
+  m=t.match(/(\d+(?:\.\d+)?)\s*(?:W|瓦)/i); if(m)p.power=+m[1];
+  for(const k of Object.keys(PRICE.base))if(t.includes(k)){p.product=k;break;}
+  for(const [k,r] of [['CREE',/cree|科锐/i],['Osram',/osram|欧司朗/i],['Bridgelux',/bridgelux|普瑞/i],['三安',/三安|sanan/i]])if(r.test(t)){p.chip=k;break;}
+  for(const [k,r] of [['Tridonic',/tridonic|锐高/i],['Philips',/philips|飞利浦/i],['Inventronics',/inventronics|英飞特/i],['Lifud',/lifud|莱福德/i]])if(r.test(t)){p.driver=k;break;}
+  return p;
+}
+
+/* ================= 场景定义 ================= */
+const MACH=[{name:'办公室 M4 Max · 64GB',queue:3,dur:9,note:'本地工作站，队列 1 个任务（模拟）'},{name:'Windows 渲染节点',queue:5,dur:6,note:'独立显卡节点，队列 2 个任务（模拟）'}];
+const LEAD_P={customer:'Viet Lumen Co.',qty:800,currency:'USD',product:'导轨灯',power:20,chip:'CREE',driver:'Tridonic'};
+const pv=(n,k)=>{const x=n.params.find(a=>a.k===k);return x?x.v:'';};
+const cfg=p=>`${p.power||'?'}W ${p.product||'灯具'} · ${p.chip||'?'} 芯片 · ${p.driver||'?'} 电源`;
+function N(id,ic,name,x,y,o){return Object.assign({id,ic,name,x,y,w:208,h:100,deps:[],dur:6,kind:'auto',params:[],agent:name+' Agent'},o);}
+function R(id,name,x,y,links,desc){return {id,name,x,y,w:150,h:38,kind:'res',links,desc,deps:[],params:[]};}
+
+const DEFS={
+lead:{title:'从自动获客到 ERP 订单',nodes:[
+  N('n1','获','获客',0,130,{tid:'LEAD-1201',dur:8,task:n=>`搜索${pv(n,'market')}照明经销商`,inp:n=>`目标市场：${pv(n,'market')} · 关键词：commercial lighting distributor`,out:'找到 12 条线索（示例），优先跟进 Viet Lumen Co.',params:[{k:'market',label:'目标市场',v:'越南'},{k:'cap',label:'每日线索上限',v:'50'}]}),
+  N('n2','析','客户分析',260,10,{tid:'ANLY-1202',deps:['n1'],dur:9,task:'分析 Viet Lumen 的规模与采购偏好',inp:'线索资料、官网信息、进口记录（均为示例）',out:'客户画像：商业照明经销商 · 评级 A · 偏好导轨灯与筒灯',params:[{k:'model',label:'评级规则',v:'A/B/C 三级'}]}),
+  N('n2b','档','线索建档',260,250,{tid:'CRM-1203',deps:['n1'],dur:11,task:'写入客户档案并去重',inp:'12 条线索',out:'新建 9 条，合并重复 3 条（示例）',params:[{k:'dedupe',label:'去重字段',v:'公司名 + 域名'}]}),
+  N('n3','信','开发信',520,130,{tid:'MAIL-1204',deps:['n2','n2b'],dur:8,task:'为客户起草开发信',inp:'客户画像 + 产品目录',out:'英文开发信 1 封，已模拟发送',params:[{k:'lang',label:'语言',v:'英文'},{k:'tone',label:'语气',v:'专业、简洁'}]}),
+  N('n4','复','客户回复',780,130,{tid:'RPLY-1205',deps:['n3'],dur:8,task:'整理客户需求',inp:'客户回复邮件（示例）',out:'需求单：20W 导轨灯 · CREE · Tridonic · 800 套 · 美元报价',params:[{k:'box',label:'监听邮箱',v:'sales@（示例）'}]}),
+  N('n5','校','配置校验',1040,10,{tid:'CFG-1206',deps:['n4'],dur:7,task:'校验 20W 导轨灯配置',inp:'需求单',out:'配置可生产：TL-20 / CREE / Tridonic，无冲突',params:[{k:'bom',label:'配置库',v:'导轨灯 TL 系列'}]}),
+  N('n6','本','成本查询',1040,250,{tid:'COST-1207',deps:['n4'],dur:10,api:'易飞 ERP 接口',task:'读取易飞物料成本',inp:'物料清单：灯体、芯片、电源、包装',out:sc=>{const q=quote(LEAD_P,0);return `单套成本 ${money(q.cost,'USD')}（示例价格表）`;},params:[{k:'src',label:'成本来源',v:'易飞 ERP（模拟）'}]}),
+  N('n7','价','智能报价',1300,130,{tid:'QUOT-1208',deps:['n5','n6'],dur:8,task:(n,sc)=>sc.ver>1?`按审核意见修改报价（第 ${sc.ver} 版）`:'生成报价草稿',inp:'配置校验结果 + 物料成本（两项都完成才开始）',out:sc=>{const q=quote(LEAD_P,sc.rej);return `Q-DEMO-1208 v${sc.ver} · ${money(q.unit,q.cur)}/套 × ${q.qty} = ${money(q.total,q.cur)}`;},params:[{k:'margin',label:'目标利润率',v:'28%（示例）'}]}),
+  N('n8','审','报价审核',1300,430,{tid:'APPR-1209',deps:['n7'],dur:3,kind:'review',reworkTo:'n7',task:'整理审核材料',revText:'等待人工审核报价',inp:sc=>{const q=quote(LEAD_P,sc.rej);return `报价草稿 v${sc.ver}：${money(q.unit,q.cur)}/套，利润率 ${Math.round(q.margin*100)}%（示例）`;},out:sc=>`审核通过（v${sc.ver}）`,params:[{k:'who',label:'审核人',v:'销售经理（示例）'}]}),
+  N('n9','确','客户确认',1010,470,{tid:'CONF-1210',deps:['n8'],dur:4,kind:'confirm',task:'向客户发送报价单（模拟）',holdText:'等待客户确认',inp:'已审核的报价单',out:'客户已确认订单（模拟）',params:[{k:'ttl',label:'报价有效期',v:'15 天'}]}),
+  N('n10','单','ERP 订单',720,470,{tid:'ERP-1211',deps:['n9'],dur:6,api:'易飞 ERP 接口',task:'创建易飞销售订单（模拟）',inp:'客户确认记录 + 报价单',out:'已生成模拟订单 SO-DEMO-20261205-001，未写入任何真实系统',params:[{k:'type',label:'订单类型',v:'外销订单'}]}),
+  R('r1','广州 ERP（易飞）',810,318,['n6','n10'],'成本查询与订单创建在演示中都指向这里。本原型只展示关联关系，不连接真实 ERP。')
+ ],init(sc){
+  sc.clock=19;const g=id=>sc.nodes[id];
+  ev(sc,g('n1'),'run','开始：搜索越南照明经销商',1);ev(sc,g('n1'),'done','完成：找到 12 条线索（示例）',9);
+  g('n1').status='done';g('n1').progress=1;
+  ev(sc,g('n2'),'run','开始：分析 Viet Lumen 的规模与采购偏好',9);ev(sc,g('n2b'),'run','开始：写入客户档案并去重',9);
+  g('n2').status='running';g('n2').progress=.58;g('n2b').status='running';g('n2b').progress=.34;
+ }},
+quote:{title:'一句话报价',nodes:[
+  N('q1','令','指令解析',0,120,{tid:'CMD-2001',dur:2,kind:'input',gate:true,task:'解析报价指令',idleText:'等待下方输入指令',inp:sc=>sc.cmd?`“${sc.cmd}”`:'尚未收到指令',out:sc=>`识别：${sc.p.customer} · ${sc.p.qty} 套 · ${sc.p.currency} · ${cfg(sc.p)}`}),
+  N('q2','校','配置校验',270,0,{tid:'CFG-2002',deps:['q1'],dur:4,task:(n,sc)=>sc.p?`校验 ${cfg(sc.p)}`:'校验预设配置',inp:'识别出的功率、芯片、电源',out:sc=>`配置可生产：${cfg(sc.p)}`}),
+  N('q3','本','成本查询',270,240,{tid:'COST-2003',deps:['q1'],dur:5,api:'示例价格表接口',task:'读取示例价格表',inp:'物料清单 + 数量阶梯',out:sc=>{const q=quote(sc.p,sc.rej);return q?`单套成本 ${money(q.cost,'USD')}（示例）`:'—';}}),
+  N('q4','价','报价草稿',540,120,{tid:'QUOT-2004',deps:['q2','q3'],dur:4,task:(n,sc)=>sc.ver>1?`重新生成报价草稿（第 ${sc.ver} 版）`:'生成报价草稿',inp:'配置校验结果 + 示例成本',out:sc=>{const q=quote(sc.p,sc.rej);return q?`Q-DEMO-2004 v${sc.ver} · ${money(q.unit,q.cur)}/套 · 合计 ${money(q.total,q.cur)}`:'—';}}),
+  N('q5','审','报价审核',810,120,{tid:'APPR-2005',deps:['q4'],dur:2,kind:'review',reworkTo:'q4',task:'整理审核材料',revText:'等待人工审核报价',inp:sc=>`报价草稿 v${sc.ver}`,out:sc=>`审核通过（v${sc.ver}）`}),
+  N('q6','发','发送报价',1080,120,{tid:'SEND-2006',deps:['q5'],dur:3,task:'向客户发送报价单（模拟）',inp:'已审核的报价单',out:'报价单已模拟发送，未发出任何真实邮件'}),
+  R('r2','示例价格表',560,300,['q3'],'一份写在前端里的假设价格表：灯体、芯片、电源、包装、组装与数量阶梯。所有金额均为演示数据。')
+ ],init(sc){sc.p=null;sc.cmd='';sc.submitted=false;}},
+doc:{title:'产品技术资料',nodes:[
+  N('d1','传','示例模型上传',-30,150,{w:238,tid:'UPL-3001',dur:4,task:'接收 TL-20 导轨灯示例模型',inp:'TL-20_demo.step（示例文件名，未真实上传）',out:'示例模型已登记'}),
+  N('d2','模','模型处理',260,150,{tid:'MDL-3002',deps:['d1'],dur:8,task:'整理零件层级与命名（模拟）',inp:'示例模型',out:'输出两份：渲染用模型、CAD 几何体'}),
+  N('d3','材','材质与灯光',520,20,{tid:'MAT-3003',deps:['d2'],dur:7,task:'套用哑黑喷涂材质与棚拍灯光',inp:'渲染用模型',out:'材质灯光方案 1 套（示例）',params:[{k:'mat',label:'材质预设',v:'哑黑喷涂'},{k:'hdr',label:'灯光预设',v:'柔光棚'}]}),
+  N('d4','渲','3D 渲染',780,20,{tid:'RND-3004',deps:['d3'],render:true,task:(n,sc)=>`渲染产品图 · ${MACH[sc.machine].name}`,inp:'材质灯光方案',out:sc=>`产品图 1 张（演示素材）· 执行节点：${MACH[sc.machine].name}`,preview:['lamp']}),
+  N('d5','尺','CAD 几何投影与尺寸标注',600,290,{w:300,tid:'CAD-3005',deps:['d2'],dur:10,task:'由 CAD 几何体投影并标注尺寸',inp:'CAD 几何体（不使用渲染图）',out:'尺寸图 1 张（演示尺寸，来自 CAD 分支）',preview:['dims']}),
+  N('d7','表','Data Sheet 生成',1040,150,{w:244,tid:'DS-3006',deps:['d4','d5'],dur:7,task:'合并产品图、尺寸图与参数',inp:'产品图 + 尺寸图 + 物料参数',out:'Data Sheet 草稿 1 份（演示素材）',preview:['sheet']}),
+  N('d8','审','资料审核',1340,150,{tid:'APPR-3007',deps:['d7'],dur:2,kind:'review',reworkTo:'d7',task:'整理审核材料',revText:'等待人工审核资料',inp:'Data Sheet 草稿',out:'资料审核通过',preview:['sheet']}),
+  N('d9','库','产品资料库',1340,400,{tid:'LIB-3008',deps:['d8'],dur:4,task:'归档并登记同步目标',inp:'已审核资料',out:'已归档 TL-20 资料包（演示），同步为模拟',preview:['lamp','dims','sheet']}),
+  R('r3','新加坡调度中心',809,-80,['d4'],'演示中由它把渲染任务分派给办公室 M4 Max 或 Windows 渲染节点。仅展示关联关系，管理页面为预留。'),
+  R('r4','广州 ERP',1087,300,['d7'],'Data Sheet 里的物料编码与参数在演示中指向这里。仅展示关联关系，管理页面为预留。'),
+  R('r5','香港官网',1100,400,['d9'],'资料库归档后，产品页资料在演示中同步到这里。仅展示关联关系，管理页面为预留。'),
+  R('r6','新加坡销售站',1100,462,['d9'],'销售团队在演示中从这里取用 Data Sheet。仅展示关联关系，管理页面为预留。')
+ ],init(sc){
+  sc.machine=0;sc.clock=9;const g=id=>sc.nodes[id];
+  ev(sc,g('d1'),'run','开始：接收 TL-20 导轨灯示例模型',1);ev(sc,g('d1'),'done','完成：示例模型已登记',5);
+  g('d1').status='done';g('d1').progress=1;
+  ev(sc,g('d2'),'run','开始：整理零件层级与命名（模拟）',5);g('d2').status='running';g('d2').progress=.45;
+ }}
+};
+
+/* ================= 唯一状态源 ================= */
+const S={scene:'lead',mode:'run',running:true,started:true,speed:1,sel:null,logOpen:false,dockOpen:true,scenes:{}};
+const ST={idle:['wait','等待中'],queued:['wait','等待中'],hold:['wait','等待中'],running:['run','运行中'],review:['rev','待审核'],done:['done','已完成'],failed:['fail','失败']};
+function mkScene(id){
+  const def=DEFS[id],sc={id,def,nodes:{},order:[],edges:[],view:{x:0,y:0,k:1},fitted:false};
+  for(const d of def.nodes){
+    sc.nodes[d.id]={id:d.id,def:d,name:d.name,x:d.x,y:d.y,w:d.w,h:d.h,dur:d.dur,params:d.params.map(p=>({...p}))};
+    sc.order.push(d.id);
+    for(const dep of d.deps)sc.edges.push({a:dep,b:d.id});
+    if(d.kind==='res')for(const l of d.links)sc.edges.push({a:d.id,b:l,res:true});
+  }
+  resetRuntime(sc);return sc;
+}
+function resetRuntime(sc){
+  sc.clock=0;sc.log=[];sc.ver=1;sc.rej=0;sc.fault=false;
+  for(const id of sc.order){const n=sc.nodes[id];if(n.def.kind==='res')continue;
+    Object.assign(n,{status:'idle',progress:0,attempt:1,err:'',qleft:0,gate:!!n.def.gate});}
+  sc.def.init(sc);
+}
+const cur=()=>S.scenes[S.scene];
+function ev(sc,n,type,text,t){sc.log.push({t:t==null?sc.clock:t,id:n?n.id:null,tid:n?n.def.tid:'',type,text});}
+/* 任务/输入/输出文本：函数签名 (n,sc) 或 (sc) 或 (n) */
+function ftxt(f,n,sc){if(typeof f!=='function')return f||'';const s=String(f);return /^\(?n[,)\s=]/.test(s)?f(n,sc):f(sc,n);}
+function attention(sc,n){if(sc===cur()){S.sel=n.id;}}
+
+/* ================= 模拟引擎（唯一时钟） ================= */
+function startNode(sc,n){
+  if(n.def.render){n.status='queued';n.qleft=MACH[sc.machine].queue;n.progress=0;ev(sc,n,'info',`进入队列：${MACH[sc.machine].name}`);return;}
+  n.status='running';n.progress=0;ev(sc,n,'run','开始：'+ftxt(n.def.task,n,sc));
+  if(sc.fault){sc.fault=false;failNode(sc,n);}
+}
+function failNode(sc,n){
+  n.status='failed';n.err=`${n.def.api||'上游接口'}超时，未返回数据（模拟故障）`;
+  ev(sc,n,'fail','失败：'+n.err);attention(sc,n);
+}
+function finishNode(sc,n){
+  n.progress=1;const k=n.def.kind;
+  if(k==='review'){n.status='review';ev(sc,n,'rev','提交审核，等待人工处理');attention(sc,n);}
+  else if(k==='confirm'){n.status='hold';ev(sc,n,'info','报价单已模拟发送，等待客户确认');attention(sc,n);}
+  else if(k==='input'){const m=missing(sc.p);if(m.length){n.status='hold';ev(sc,n,'rev','缺少关键字段：'+m.join('、')+'，请补充');attention(sc,n);}else{n.status='done';ev(sc,n,'done','完成：'+ftxt(n.def.out,n,sc));}}
+  else{n.status='done';ev(sc,n,'done','完成：'+ftxt(n.def.out,n,sc));}
+}
+function step(sc,dt){
+  sc.clock+=dt;
+  for(const id of sc.order){const n=sc.nodes[id];if(n.def.kind==='res')continue;
+    if(n.status==='idle'){if(!n.gate&&n.def.deps.every(d=>sc.nodes[d].status==='done'))startNode(sc,n);}
+    else if(n.status==='queued'){n.qleft-=dt;if(n.qleft<=0){n.status='running';ev(sc,n,'run','开始执行：'+ftxt(n.def.task,n,sc));if(sc.fault){sc.fault=false;failNode(sc,n);}}}
+    else if(n.status==='running'){const dur=n.def.render?MACH[sc.machine].dur:Math.max(1,+n.dur||1);n.progress+=dt/dur;if(n.progress>=1)finishNode(sc,n);}
+  }
+}
+
+/* ================= 用户动作 ================= */
+const A={
+  scene(v){if(S.scene===v)return toast('已在当前场景');S.scene=v;S.sel=null;build();toast('已切换到：'+DEFS[v].title);},
+  mode(v){S.mode=v;toast(v==='edit'?'已进入编辑模式：可拖拽节点、修改名称与示例参数':'已回到运行模式');},
+  play(){
+    if(!S.started){S.started=true;S.running=true;toast('演示开始');}
+    else{S.running=!S.running;toast(S.running?'演示继续':'演示已暂停：任务进度与连线流动都已停止');}
+  },
+  reset(){for(const k in S.scenes)resetRuntime(S.scenes[k]);S.started=false;S.running=false;S.sel=null;syncDock(true);toast('演示已重置到初始状态（节点布局与编辑内容保留），点击「开始演示」重新运行');},
+  speed(){S.speed=S.speed===1?2:S.speed===2?4:1;toast('演示速度 '+S.speed+'×');},
+  fault(){
+    const sc=cur(),run=sc.order.map(i=>sc.nodes[i]).filter(n=>n.status==='running');
+    const t=run.find(n=>n.def.api)||run[0];
+    if(t){failNode(sc,t);toast(`已模拟接口故障：「${t.name}」失败，可在节点浮层中重试`);}
+    else{sc.fault=true;toast('当前没有运行中的节点：已预约，下一个开始运行的节点将模拟接口故障');}
+  },
+  retry(id){const sc=cur(),n=sc.nodes[id];if(n.status!=='failed')return;n.status='running';n.progress=0;n.attempt++;n.err='';ev(sc,n,'run',`重试（第 ${n.attempt} 次执行）：`+ftxt(n.def.task,n,sc));if(!S.running){S.started=true;S.running=true;}toast('已重试：'+n.name);},
+  approve(id){const sc=cur(),n=sc.nodes[id];if(n.status!=='review')return;n.status='done';ev(sc,n,'done','人工审核通过');toast(sc.id==='lead'?'审核已通过：下一步是等待客户确认，尚未成交':'审核已通过');},
+  reject(id){const sc=cur(),n=sc.nodes[id];if(n.status!=='review')return;const t=sc.nodes[n.def.reworkTo];
+    sc.ver++;sc.rej++;n.status='idle';n.progress=0;ev(sc,n,'rev',`退回修改：请「${t.name}」重做后重新提交`);
+    t.status='running';t.progress=0;t.attempt++;ev(sc,t,'run',`返工（第 ${t.attempt} 次执行）：`+ftxt(t.def.task,t,sc));
+    S.sel=t.id;if(!S.running){S.started=true;S.running=true;}toast(`已退回「${t.name}」修改，完成后会重新提交审核`);},
+  confirm(id){const sc=cur(),n=sc.nodes[id];if(n.status!=='hold')return;n.status='done';ev(sc,n,'done','客户已确认（模拟）');S.sel='n10';if(!S.running){S.started=true;S.running=true;}toast('客户已确认（模拟）：开始创建 ERP 模拟订单');},
+  machine(i){const sc=cur(),n=sc.nodes.d4;i=+i;if(sc.machine===i)return toast('当前已是：'+MACH[i].name);sc.machine=i;
+    if(n.status==='queued'||n.status==='running'){n.status='queued';n.qleft=MACH[i].queue;n.progress=0;ev(sc,n,'info',`任务改派至 ${MACH[i].name}，重新排队`);toast('渲染任务已改派并重新排队：'+MACH[i].name);}
+    else if(n.status==='done'){ev(sc,n,'info',`渲染节点改为 ${MACH[i].name}（下次执行生效）`);toast('本次渲染已完成，下次执行将使用：'+MACH[i].name);}
+    else{ev(sc,n,'info',`渲染节点选定为 ${MACH[i].name}`);toast('已选择渲染节点：'+MACH[i].name);}},
+  close(){S.sel=null;},
+  zoomIn(){zoomBy(1.2);toast('已放大到 '+Math.round(cur().view.k*100)+'%');},
+  zoomOut(){zoomBy(1/1.2);toast('已缩小到 '+Math.round(cur().view.k*100)+'%');},
+  fit(){fit();toast('已适应屏幕，显示全部节点');},
+  log(){S.logOpen=!S.logOpen;},
+  layout(){const sc=cur();for(const id of sc.order){const n=sc.nodes[id];n.x=n.def.x;n.y=n.def.y;}fit();toast('已恢复默认布局');},
+  rsv(v){toast(`「${v}」为预留功能，本原型未实现`);},
+  dockToggle(){S.dockOpen=!S.dockOpen;},
+  sendCmd(){
+    const sc=S.scenes.quote,t=$('#cmd').value.trim();
+    if(!t)return toast('请先输入一句报价指令');
+    sc.cmd=t;sc.p=parseCmd(t);sc.submitted=true;sc.ver=1;sc.rej=0;
+    for(const id of sc.order){const n=sc.nodes[id];if(n.def.kind!=='res')Object.assign(n,{status:'idle',progress:0,err:''});}
+    sc.nodes.q1.gate=false;ev(sc,sc.nodes.q1,'info','收到指令：'+t);
+    syncDock(true);S.dockOpen=true;if(!S.running){S.started=true;S.running=true;}
+    const m=missing(sc.p);toast(m.length?'指令已解析，但缺少：'+m.join('、')+'，请在下方补充':'指令已解析，报价流程开始运行');
+    requestAnimationFrame(()=>fit());
+  },
+  preview(v){openModal(v);},
+  modalClose(){$('#modal').hidden=true;}
+};
+function onParam(k,v){
+  const sc=S.scenes.quote;if(!sc.p)return;
+  const old=sc.p[k];sc.p[k]=(k==='qty'||k==='power')?(v===''?'':+v):v;if(old===sc.p[k])return;
+  const q1=sc.nodes.q1,m=missing(sc.p),label=KEYS.find(a=>a[0]===k)[1];
+  const down=()=>{for(const id of ['q2','q3','q4','q5','q6'])Object.assign(sc.nodes[id],{status:'idle',progress:0,err:''});};
+  if(q1.status==='hold'){if(!m.length){q1.status='done';ev(sc,q1,'done','字段已补全：'+ftxt(q1.def.out,q1,sc));toast('字段已补全，报价流程继续');}}
+  else if(q1.status==='done'){
+    if(m.length){q1.status='hold';down();ev(sc,q1,'rev','缺少关键字段：'+m.join('、'));}
+    else{sc.ver++;down();ev(sc,q1,'info',`参数变更：${label} ${old} → ${sc.p[k]}，重新生成报价（第 ${sc.ver} 版）`);toast('参数已变更，报价重新计算');}
+  }
+  if(!S.running&&q1.status==='done'){S.started=true;S.running=true;}
+}
+
+/* ================= 视图：画布 ================= */
+const stage=$('#stage'),world=$('#world'),nodesEl=$('#nodes'),edgeG=$('#edgeG'),pop=$('#pop'),dock=$('#dock');
+const NS='http://www.w3.org/2000/svg';
+let els={n:{},e:[]};
+function build(){
+  const sc=cur();nodesEl.innerHTML='';edgeG.innerHTML='';els={n:{},e:[]};
+  for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
+  for(const id of sc.order){const n=sc.nodes[id],el=document.createElement('div');el.dataset.id=id;
+    if(n.def.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
+    else{el.className='node';el.innerHTML='<div class="nh"><span class="ic"></span><span class="nm"></span><span class="badge"></span></div><div class="tk"></div><div class="nf"><span class="id"></span><span class="pc"></span></div><div class="bar"><i></i></div>';
+      els.n[id]={el,ic:el.querySelector('.ic'),nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),idt:el.querySelector('.id'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
+      els.n[id].ic.textContent=n.def.ic;}
+    el.style.width=n.w+'px';nodesEl.append(el);}
+  dock.hidden=sc.id!=='quote';$('#hint').hidden=sc.id==='quote';
+  pop._edit=null;
+  if(!sc.fitted){sc.fitted=true;fit();}
+}
+function pads(){return {l:64,r:20,t:58,b:(dock.hidden?26:dock.offsetHeight+34)};}
+function fit(){
+  const sc=cur(),W=stage.clientWidth,H=stage.clientHeight;if(!W||!H)return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id of sc.order){const n=sc.nodes[id];x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+n.w);y1=Math.max(y1,n.y+n.h);}
+  const p=pads(),aw=Math.max(120,W-p.l-p.r),ah=Math.max(120,H-p.t-p.b);
+  const k=Math.max(.25,Math.min(1.15,aw/(x1-x0),ah/(y1-y0)));
+  sc.view={k,x:p.l+(aw-(x1-x0)*k)/2-x0*k,y:p.t+(ah-(y1-y0)*k)/2-y0*k};sc.touched=false;
+}
+function zoomAt(px,py,f){const v=cur().view,k=Math.max(.25,Math.min(2.2,v.k*f)),wx=(px-v.x)/v.k,wy=(py-v.y)/v.k;v.k=k;v.x=px-wx*k;v.y=py-wy*k;cur().touched=true;}
+function zoomBy(f){zoomAt(stage.clientWidth/2,stage.clientHeight/2,f);}
+function port(n,s){const cx=n.x+n.w/2,cy=n.y+n.h/2;return s==='r'?[n.x+n.w,cy,1,0]:s==='l'?[n.x,cy,-1,0]:s==='b'?[cx,n.y+n.h,0,1]:[cx,n.y,0,-1];}
+function edgePath(a,b){
+  const dx=(b.x+b.w/2)-(a.x+a.w/2),dy=(b.y+b.h/2)-(a.y+a.h/2);let sa,sb;
+  if(Math.abs(dx)>=Math.abs(dy)*.9){sa=dx>0?'r':'l';sb=dx>0?'l':'r';}else{sa=dy>0?'b':'t';sb=dy>0?'t':'b';}
+  const p=port(a,sa),q=port(b,sb),d=Math.max(30,Math.hypot(q[0]-p[0],q[1]-p[1])*.42);
+  return `M${p[0]},${p[1]} C${p[0]+p[2]*d},${p[1]+p[3]*d} ${q[0]+q[2]*d},${q[1]+q[3]*d} ${q[0]},${q[1]}`;
+}
+function taskLine(n,sc){
+  const d=n.def;
+  if(n.status==='failed')return n.err;
+  if(n.status==='review')return d.revText||'等待人工审核';
+  if(n.status==='queued')return `排队中 · ${MACH[sc.machine].name}`;
+  if(n.status==='hold')return d.kind==='input'?'待补充：'+missing(sc.p).join('、'):d.holdText;
+  if(n.status==='idle'&&n.gate)return d.idleText;
+  return ftxt(d.task,n,sc);
+}
+function render(){
+  const sc=cur(),v=sc.view;
+  world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
+  stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
+  stage.classList.toggle('edit',S.mode==='edit');
+  world.style.setProperty('--pulse',(0.5+0.5*Math.sin(sc.clock*3.2)).toFixed(3));
+  for(const id of sc.order){const n=sc.nodes[id],r=els.n[id];if(!r)continue;
+    const pos=n.x+','+n.y;if(r._p!==pos){r._p=pos;r.el.style.left=n.x+'px';r.el.style.top=n.y+'px';}
+    setText(r.nm,n.name);r.nm.title=n.name;
+    const sel=S.sel===id;
+    if(n.def.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+(r.el.classList.contains('drag')?' drag':'');}continue;}
+    const st=ST[n.status],c='node st-'+st[0]+(sel?' sel':'');
+    if(r._c!==c){r._c=c;r.el.className=c+(r.el.classList.contains('drag')?' drag':'');r.bd.className='badge s-'+st[0];}
+    setText(r.bd,st[1]);setText(r.tk,taskLine(n,sc));r.tk.title=r.tk._t;
+    setText(r.idt,n.def.tid+(n.attempt>1?' · 第'+n.attempt+'次':''));
+    const pc=Math.round(n.progress*100);setText(r.pc,n.status==='idle'||n.status==='queued'?'':pc+'%');
+    const w=pc+'%';if(r._w!==w){r._w=w;r.bar.style.width=w;}
+  }
+  const off=-(sc.clock*38%18);
+  for(const o of els.e){const a=sc.nodes[o.e.a],b=sc.nodes[o.e.b],d=edgePath(a,b);
+    if(o._d!==d){o._d=d;o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
+    let c='res';
+    if(!o.e.res){c=b.status==='failed'?'fail':(a.status==='done'&&(b.status==='running'||b.status==='queued'))?'act':(a.status==='done'&&b.status!=='idle')?'done':'idle';}
+    if(o._c!==c){o._c=c;o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
+    if(c==='act')o.f.setAttribute('stroke-dashoffset',off.toFixed(1));
+  }
+  renderTop(sc);renderPop(sc);renderLog(sc);renderDock();
+}
+function renderTop(sc){
+  document.querySelectorAll('#scenes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.scene));
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode));
+  setText($('#bPlay'),!S.started?'开始演示':S.running?'暂停':'继续');
+  setText($('#bSpeed'),S.speed+'×');
+  setHTML($('#clk'),`${!S.started?'未开始':S.running?'运行中':'已暂停'} · <b>${mmss(sc.clock)}</b>`);
+  $('#editTip').hidden=S.mode!=='edit';
+  $('#tLog').classList.toggle('on',S.logOpen);
+}
+const evHTML=l=>l.map(e=>`<li><time>${mmss(e.t)}</time><span class="d s-${({run:'run',done:'done',rev:'rev',fail:'fail'})[e.type]||'wait'}"></span><span>${e.name?`<b>${esc(e.name)}</b>`:''}${esc(e.text)}</span></li>`).join('');
+function renderPop(sc){
+  const n=S.sel&&sc.nodes[S.sel];
+  if(!n){pop.hidden=true;return;}
+  pop.hidden=false;const d=n.def,H=$('#pHead'),P=$('#pProg'),B=$('#pBody'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
+  const closeBtn='<button class="ghost" data-act="close" aria-label="关闭详情">✕</button>';
+  if(d.kind==='res'){
+    setHTML(H,`<h3><span class="t">${esc(n.name)}</span>${closeBtn}</h3><div class="meta">关联资源 · 不参与任务执行</div>`);
+    setHTML(P,'');setHTML(B,`<div class="kv"><div>${esc(d.desc)}</div></div>`);
+    setHTML(AC,`<div class="acts"><button data-act="rsv" data-v="${esc(n.name)} 管理页面">打开管理页面（预留）</button></div>`);setHTML(E,'');
+  }else{
+    const st=ST[n.status];
+    setHTML(H,`<h3><span class="t">${esc(n.name)}</span><span class="badge s-${st[0]}">${st[1]}</span>${closeBtn}</h3><div class="meta">${esc(d.agent)} · 任务 ${d.tid}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div>`);
+    const pc=Math.round(n.progress*100);
+    setHTML(P,n.status==='running'?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${S.running?'':'（演示已暂停）'}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.qleft)} 秒后开始（模拟）</div>`:'');
+    const outReady=n.status==='done'||(n.status==='review');
+    setHTML(B,`<div class="kv"><label>当前任务</label><div>${esc(taskLine(n,sc))}</div></div>
+      <div class="kv"><label>输入</label><div>${esc(ftxt(d.inp,n,sc))}</div></div>
+      <div class="kv"><label>输出</label><div>${n.status==='done'?esc(ftxt(d.out,n,sc)):n.status==='review'?'待审核后生效':'<span style="color:var(--dim)">尚未产生</span>'}</div></div>`);
+    let a='';
+    if(n.status==='review')a+=`<div class="acts"><button class="pri" data-act="approve" data-v="${n.id}">通过审核</button><button data-act="reject" data-v="${n.id}">退回修改</button></div>`+(sc.id==='lead'?'<div class="note">通过审核只代表报价可以发给客户，不代表成交。</div>':'');
+    if(n.status==='hold'&&d.kind==='confirm')a+=`<div class="acts"><button class="pri" data-act="confirm" data-v="${n.id}">模拟客户确认</button></div><div class="note">客户确认之后才会创建 ERP 模拟订单。</div>`;
+    if(n.status==='hold'&&d.kind==='input')a+='<div class="note">请在下方「识别到的参数」里补充标红的字段。</div>';
+    if(n.status==='failed')a+=`<div class="acts"><button class="pri" data-act="retry" data-v="${n.id}">重试</button></div>`;
+    if(d.render)a+='<span class="sec">渲染节点</span><div class="opt">'+MACH.map((m,i)=>`<button class="${sc.machine===i?'on':''}" data-act="machine" data-v="${i}">${esc(m.name)}<small>${esc(m.note)}</small></button>`).join('')+'</div><div class="note">不做真实 GPU 渲染，只演示任务分配与排队。</div>';
+    if(d.preview){a+='<span class="sec">示例预览</span>'+(outReady?'<div class="thumbs">'+d.preview.map(k=>`<button class="thumb" data-act="preview" data-v="${k}">${ART[k].svg()}<span>${ART[k].tag}</span></button>`).join('')+'</div>':'<div class="note">节点完成后可预览。</div>');
+      if(d.id==='d5')a+='<div class="note">尺寸来自独立的 CAD 几何分支，不是从渲染图推测。本原型不做真实 CAD 转换或几何测量。</div>';}
+    setHTML(AC,a);
+    const l=sc.log.filter(e=>e.id===n.id).slice(-4).reverse();
+    setHTML(E,`<span class="sec" style="margin-top:8px">最近事件</span><ul class="evs">${l.length?evHTML(l):'<li><span style="color:var(--dim)">暂无事件</span></li>'}</ul>`);
+  }
+  const ek=S.mode==='edit'?sc.id+n.id:'';
+  if(pop._edit!==ek){pop._edit=ek;
+    ED.innerHTML=!ek?'':`<div class="fm"><span class="sec">编辑节点（示例参数）</span>
+      <label>节点名称<input id="ed-name" data-ed="name" value="${esc(n.name)}"></label>
+      ${d.kind!=='res'&&!d.render?`<label>处理时长（秒）<input id="ed-dur" data-ed="dur" type="number" min="1" max="60" value="${n.dur}"></label>`:''}
+      ${n.params.map((p,i)=>`<label>${esc(p.label)}<input id="ed-p${i}" data-ed="p${i}" value="${esc(p.v)}"></label>`).join('')}
+      <div class="note">修改立即生效于本次演示；新增/删除节点与连线为预留功能。</div></div>`;}
+  // 浮层贴在节点旁边
+  const v=sc.view,W=stage.clientWidth,Hh=stage.clientHeight,pw=pop.offsetWidth,ph=pop.offsetHeight;
+  const nl=v.x+n.x*v.k,nr=nl+n.w*v.k,nt=v.y+n.y*v.k;
+  let left=nr+12;if(left+pw>W-8)left=nl-12-pw;if(left<56)left=Math.max(8,Math.min(W-pw-8,nr+12));
+  const top=Math.max(8,Math.min(Hh-ph-8,nt));
+  pop.style.left=Math.round(left)+'px';pop.style.top=Math.round(top)+'px';
+}
+function renderLog(sc){
+  const p=$('#logPanel');p.hidden=!S.logOpen;if(!S.logOpen)return;
+  setText($('#logCnt'),sc.log.length+' 条 · '+sc.def.title);
+  setHTML($('#logList'),'<ul class="evs">'+(sc.log.length?evHTML(sc.log.slice(-60).reverse().map(e=>({...e,name:e.id?sc.nodes[e.id].name+' '+e.tid:''}))):'<li><span style="color:var(--dim)">暂无事件</span></li>')+'</ul>');
+}
+/* 场景二：指令框 */
+function syncDock(fill){
+  const sc=S.scenes.quote;$('#dkParams').hidden=$('#dkRes').hidden=!sc.submitted;
+  if(fill&&sc.p)for(const [k] of KEYS){const el=$('#p-'+k);el.value=sc.p[k]===''?'':sc.p[k];}
+}
+function chip(n){const s=ST[n.status];return `<span class="badge s-${s[0]}">${s[1]}</span>`;}
+function renderDock(){
+  if(dock.hidden)return;const sc=S.scenes.quote;
+  $('#dkBody').hidden=!S.dockOpen;setText($('#bDock'),S.dockOpen?'收起':'展开');
+  if(!sc.submitted||!S.dockOpen)return;
+  const p=sc.p,m=missing(p),q=quote(p,sc.rej),g=id=>sc.nodes[id];
+  for(const [k,l] of KEYS)$(`#dkParams label[data-k=${k}]`).classList.toggle('miss',m.includes(l));
+  const need='<div class="note">请先补充标红字段：'+esc(m.join('、'))+'</div>';
+  const pend=id=>g(id).status==='done'?'':' pend';
+  $('#rb1').className='rb'+pend('q2');$('#rb2').className='rb'+pend('q3');$('#rb3').className='rb'+pend('q4');
+  setHTML($('#rb1'),`<h4>配置摘要${chip(g('q2'))}</h4>`+(q?`<div class="val"><div>${esc(cfg(p))}</div><div>客户：${esc(p.customer)}</div><div>数量：${q.qty.toLocaleString()} 套 · ${p.currency}</div></div><small>预设配置，可在上方修改</small>`:need));
+  const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
+  setHTML($('#rb2'),`<h4>示例成本（USD/套）${chip(g('q3'))}</h4>`+(q?`<div class="val"><div class="rows2">${r('灯体结构件',q.body.toFixed(2))}${r(esc(p.chip)+' 芯片',q.chip.toFixed(2))}${r(esc(p.driver)+' 电源',q.drv.toFixed(2))}${r('包装辅料',q.pack.toFixed(2))}${r('组装测试',q.labor.toFixed(2))}${r('数量阶梯',(q.tier>1?'+':q.tier<1?'−':'')+Math.abs(Math.round((q.tier-1)*100))+'%')}</div><div class="row sum"><span>单套成本</span><span>${q.cost.toFixed(2)}</span></div></div><small>来自示例价格表（假设数据）</small>`:need));
+  setHTML($('#rb3'),`<h4>报价草稿 v${sc.ver}${chip(g('q4'))}</h4>`+(q?`<div class="val"><div class="big">${money(q.unit,q.cur)}<small> /套</small></div>${r('合计',money(q.total,q.cur))}${r('交期',q.lead+' 天')}${r('利润率',Math.round(q.margin*100)+'%（示例）')}</div>${q.cur!=='USD'?`<small>示例汇率 1 USD = ${PRICE.fx[q.cur]} ${q.cur}</small>`:''}`:need));
+  const s5=g('q5').status,s6=g('q6').status;
+  setHTML($('#rb4'),`<h4>审核状态${chip(g('q5'))}</h4>`+(s5==='review'?`<div>报价草稿 v${sc.ver} 等待人工审核</div><div class="acts"><button class="pri" data-act="approve" data-v="q5">通过审核</button><button data-act="reject" data-v="q5">退回修改</button></div>`
+    :s5==='done'?`<div>审核已通过（v${sc.ver}）</div><div>${s6==='done'?'报价单已模拟发送':'正在模拟发送报价单…'}</div><small>未发出任何真实邮件</small>`
+    :`<div style="color:var(--mut)">${g('q1').status==='hold'?'等待补充字段':g('q4').status==='done'?'正在整理审核材料…':'报价草稿生成后进入审核'}</div>`));
+}
+
+/* ================= 示例素材（内嵌 SVG） ================= */
+const lampG=`<rect x="40" y="26" width="240" height="10" rx="2" fill="#2a2d36"/><rect x="132" y="36" width="56" height="24" rx="3" fill="#1b1d24"/><rect x="156" y="60" width="8" height="34" fill="#22252d"/>
+<g transform="rotate(24 160 120)"><rect x="112" y="94" width="96" height="52" rx="8" fill="url(#lg1)"/><rect x="112" y="100" width="6" height="40" rx="2" fill="#0f1014"/><ellipse cx="208" cy="120" rx="7" ry="24" fill="#ffe9b0"/></g>
+<polygon points="200,128 214,150 300,214 150,214" fill="url(#lg2)"/>`;
+const ART={
+ lamp:{tag:'产品图 · 演示素材',cap:'TL-20 导轨灯产品图。演示素材：手绘示意，不是真实渲染结果。',svg:()=>`<svg viewBox="0 0 320 220" xmlns="${NS}"><defs><linearGradient id="lg0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3d47"/><stop offset="1" stop-color="#6a6e7a"/></linearGradient><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3e48"/><stop offset=".5" stop-color="#15161b"/><stop offset="1" stop-color="#26282f"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b0" stop-opacity=".55"/><stop offset="1" stop-color="#ffe9b0" stop-opacity="0"/></linearGradient></defs><rect width="320" height="220" fill="url(#lg0)"/>${lampG}<text x="10" y="210" font-size="11" fill="#fff" opacity=".8" font-family="sans-serif">演示素材 · 非真实渲染</text></svg>`},
+ dims:{tag:'尺寸图 · 演示尺寸',cap:'TL-20 侧视尺寸图。演示尺寸：数值为示意，来源标注为 CAD 几何投影分支，不是从图片推测。',svg:()=>`<svg viewBox="0 0 320 220" xmlns="${NS}" font-family="sans-serif"><rect width="320" height="220" fill="#f3f4f7"/><g fill="none" stroke="#20242e" stroke-width="1.4"><rect x="60" y="30" width="150" height="9"/><rect x="112" y="39" width="46" height="22"/><rect x="131" y="61" width="8" height="30"/><rect x="85" y="91" width="100" height="52" rx="4"/><path d="M185 96v42" stroke-dasharray="3 3"/></g>
+<g stroke="#3b56c4" stroke-width="1" fill="none"><path d="M85 160h100M85 154v12M185 154v12"/><path d="M230 30v113M224 30h12M224 143h12"/><path d="M200 91v52M196 91h8M196 143h8" /><path d="M60 18h150M60 12v12M210 12v12"/></g>
+<g fill="#3b56c4" font-size="11" text-anchor="middle"><text x="135" y="175">145</text><text x="248" y="90">182</text><text x="216" y="120" font-size="10">Ø60</text><text x="135" y="13">220</text></g>
+<g font-size="10" fill="#444b5c"><text x="10" y="198">TL-20 侧视图 · 单位 mm · 演示尺寸</text><text x="10" y="212">来源：CAD 几何投影分支（非图片推测）</text></g><rect x="252" y="184" width="60" height="28" fill="none" stroke="#20242e"/><text x="282" y="202" font-size="10" text-anchor="middle" fill="#20242e">比例 1:2</text></svg>`},
+ sheet:{tag:'Data Sheet · 演示素材',cap:'TL-20 Data Sheet 草稿。演示素材：参数均为示例值。',svg:()=>`<svg viewBox="0 0 320 400" xmlns="${NS}" font-family="sans-serif"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3e48"/><stop offset=".5" stop-color="#15161b"/><stop offset="1" stop-color="#26282f"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient></defs><rect width="320" height="400" fill="#fff"/><rect width="320" height="40" fill="#1d2030"/><text x="14" y="25" fill="#fff" font-size="13" font-weight="600">Soulighting · TL-20 导轨灯</text><text x="306" y="25" fill="#aab2ff" font-size="10" text-anchor="end">DATA SHEET</text>
+<rect x="14" y="52" width="140" height="100" fill="#e9ebf0"/><g transform="translate(14 52) scale(.4375 .4545)">${lampG}</g>
+<rect x="166" y="52" width="140" height="100" fill="#f3f4f7" stroke="#d5d8e0"/><g fill="none" stroke="#20242e" transform="translate(176 56) scale(.42)"><rect x="60" y="30" width="150" height="9"/><rect x="112" y="39" width="46" height="22"/><rect x="131" y="61" width="8" height="30"/><rect x="85" y="91" width="100" height="52" rx="4"/><path d="M85 160h100M230 30v113" stroke="#3b56c4"/></g><text x="236" y="146" font-size="8" fill="#555" text-anchor="middle">演示尺寸</text>
+<g font-size="11" fill="#20242e">${[['功率','20 W'],['光通量','2,000 lm（示例）'],['色温','3000K / 4000K'],['显色指数','Ra > 90'],['芯片','CREE'],['电源','Tridonic'],['光束角','24° / 36°'],['尺寸','Ø60 × 145 mm（演示）']].map((r,i)=>`<rect x="14" y="${168+i*24}" width="292" height="24" fill="${i%2?'#fff':'#f5f6f9'}"/><text x="22" y="${184+i*24}" fill="#59607a">${r[0]}</text><text x="120" y="${184+i*24}">${r[1]}</text>`).join('')}</g>
+<text x="160" y="384" font-size="10" fill="#b0364a" text-anchor="middle">演示素材 · 参数均为示例值</text></svg>`}
+};
+function openModal(k){const a=ART[k],m=$('#modal');m.innerHTML=`<div class="box card">${a.svg()}<div class="cap"><span>${esc(a.cap)}</span><button data-act="modalClose">关闭</button></div></div>`;m.hidden=false;}
+
+/* ================= 交互 ================= */
+let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2600);}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const f=A[b.dataset.act];if(f)f(b.dataset.v);
+});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')A.modalClose();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#modal').hidden)A.modalClose();else S.sel=null;}});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.p)onParam(t.dataset.p,t.value);
+  else if(t.dataset.ed){const n=cur().nodes[S.sel];if(!n)return;const k=t.dataset.ed;
+    if(k==='name')n.name=t.value||n.def.name;else if(k==='dur')n.dur=Math.max(1,Math.min(60,+t.value||1));else n.params[+k.slice(1)].v=t.value;}
+});
+let ptr=null;
+stage.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('.ui'))return;
+  const ne=e.target.closest('.node'),sc=cur();
+  ptr={x:e.clientX,y:e.clientY,moved:false,node:ne?sc.nodes[ne.dataset.id]:null,el:ne,ox:0,oy:0};
+  if(ptr.node){ptr.ox=ptr.node.x;ptr.oy=ptr.node.y;}else{ptr.ox=sc.view.x;ptr.oy=sc.view.y;}
+  try{stage.setPointerCapture(e.pointerId);}catch(_){}
+});
+stage.addEventListener('pointermove',e=>{
+  if(!ptr)return;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y,sc=cur();
+  if(!ptr.moved&&Math.hypot(dx,dy)<4)return;
+  if(!ptr.moved){ptr.moved=true;if(ptr.el)ptr.el.classList.add('drag');else stage.classList.add('pan');}
+  if(ptr.node){ptr.node.x=Math.round(ptr.ox+dx/sc.view.k);ptr.node.y=Math.round(ptr.oy+dy/sc.view.k);}
+  else{sc.view.x=ptr.ox+dx;sc.view.y=ptr.oy+dy;sc.touched=true;}
+});
+function ptrEnd(){
+  if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag');
+  if(!p.moved){if(p.node)S.sel=S.sel===p.node.id?null:p.node.id;else S.sel=null;}
+}
+stage.addEventListener('pointerup',ptrEnd);stage.addEventListener('pointercancel',ptrEnd);
+stage.addEventListener('wheel',e=>{
+  if(e.target.closest('.ui'))return;e.preventDefault();
+  const r=stage.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*(e.ctrlKey?0.01:0.0016)));
+},{passive:false});
+
+/* 画布尺寸变化时，若用户没有手动平移/缩放过，则自动重新适应 */
+if(window.ResizeObserver)new ResizeObserver(()=>{const sc=S.scenes[S.scene];if(sc&&!sc.touched)fit();}).observe(stage);
+/* ================= 启动 ================= */
+document.querySelectorAll('#toolbar button').forEach(b=>b.setAttribute('aria-label',b.dataset.tip));
+for(const k in DEFS)S.scenes[k]=mkScene(k);
+build();
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(S.running)step(cur(),dt*S.speed);
+  render();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+/* 调试钩子：按模拟时钟快进（仅用于自测，不影响演示） */
+window.__sl={S,cur,A,advance(sec){for(let t=0;t<sec;t+=.05)step(cur(),.05);render();},render,quote,parseCmd,fit};
+</script>
+</body>
+</html>
