@@ -1,6 +1,5 @@
 /* Soulighting AI Workflow Center · js/robots.js — 合成每个 Agent 专属机器人与三大核心状态（待命/干活/审核） */
 'use strict';
-let _rbUid=0;
 
 const RB_EYES='<g class="rb-eyes">'+
   '<g class="rb-e rb-e-n"><rect x="18.2" y="20.8" width="4.8" height="3.4" rx="1.7"/><rect x="29" y="20.8" width="4.8" height="3.4" rx="1.7"/></g>'+
@@ -18,9 +17,9 @@ function gptCoreSVG(sg,vg){
     `<path class="rb-glint" d="M19.8 20A7.8 7.8 0 0 1 30 18.6"/>`;
 }
 
-function robotSVG(scene,id){
+function robotSVG(scene,id,slot){
   const {RB_ART,RB_ROLE,ROBOT}=window.RB_DATA;
-  const r=ROBOT[id]||['gear',216],uid=++_rbUid,sg='rbs'+uid,vg='rbv'+uid;
+  const r=ROBOT[id]||['gear',216],gk=(String(scene||'s')+'_'+String(id||'n')+(slot?'_'+slot:'')).replace(/[^a-zA-Z0-9_]/g,'_'),sg='rbs_'+gk,vg='rbv_'+gk;
   const isGpt=id==='gpt',shellFn=RB_ART[id]||RB_ART.cfg;
   const body=isGpt?gptCoreSVG(sg,vg):shellFn(sg,vg)+RB_EYES;
   return `<svg class="bot${isGpt?' bot-gpt':''}" viewBox="0 0 56 56" shape-rendering="geometricPrecision" style="--rb:hsl(${r[1]} 84% 64%);--rbl:hsl(${r[1]} 74% 44%)" aria-hidden="true">`+
@@ -42,5 +41,5 @@ const RB_MOOD={run:'干活中',wait:'等待响应',rev:'需要审核',done:'已�
 const robotMood=w=>{const live=!!(window.__slApi&&window.__slApi.B&&window.__slApi.B.tok);return w.held||(!S.running&&!live)?'已暂停':RB_MOOD[w.cls]||'待命不干活';};
 function robotLegend(){
   const it=[['idle','待命不干活','src','lead'],['run','干活中','enr','lead'],['wait','等待响应','conf','lead'],['rev','需要审核','crm','lead'],['done','已完成','out','lead'],['fail','执行异常','rnd','doc']];
-  return '<div class="rbrow">'+it.map(([c,t,id,sc])=>`<span class="rbw st-${c}">${robotSVG(sc,id)}<small>${t}</small></span>`).join('')+'</div>';
+  return '<div class="rbrow">'+it.map(([c,t,id,sc])=>`<span class="rbw st-${c}">${robotSVG(sc,id,'lg_'+c)}<small>${t}</small></span>`).join('')+'</div>';
 }

@@ -85,7 +85,7 @@ function renderPop(sc,f,vs){
   }else{
     const n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w),mi=window.AGENT_RECS?window.AGENT_RECS.modelInfo(id,d):null;
     const nav=sc.order.filter(x=>sc.defs[x].kind!=='res').map(x=>`<button class="s-${vs[x].cls}${x===id?' on':''}" data-act="sel" data-v="${x}">${stepNo(sc,x)} ${esc(sc.lay[x].name)}</button>`).join('');
-    setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id)}</span><span class="t">${stepNo(sc,id)} · ${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${tools}</h3>
+    setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id,'p')}</span><span class="t">${stepNo(sc,id)} · ${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${tools}</h3>
       <div class="meta">${mi?`<span class="mtag m-${mi.cls}" title="${esc(mi.full)}">${esc(mi.label)}</span> · `:''}机器人：${robotMood(w)}${d.agg?'':' · <b data-notr>'+esc(f.label)+'</b>'}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div><div class="nav">${nav}</div>`);
     if(H._nav!==id){H._nav=id;const on=H.querySelector('.nav .on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});}
     const rec=(w.cls!=='run'&&window.AGENT_RECS)?window.AGENT_RECS.renderBox(sc,f,id,w):'';

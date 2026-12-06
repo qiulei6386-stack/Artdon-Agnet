@@ -12,7 +12,7 @@ function build(){
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
     else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span><button class="n-go" data-act="agentWorkOpen" data-v="${id}" title="手动派活 · 查看智能推荐">▶ 派活</button></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
       els.n[id]={el,nm:el.querySelector('.nm'),ty:el.querySelector('.ty'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),go:el.querySelector('.n-go'),bar:el.querySelector('.bar i')};
-      el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);el.style.height=d.h+'px';}
+      el.querySelector('.ic').innerHTML=robotSVG(sc.id,id,'c');el.style.height=d.h+'px';}
     el.style.width=d.w+'px';nodesEl.append(el);}
   pop._edit=null;
   if(!sc.fitted){sc.fitted=true;fit();}
@@ -72,17 +72,21 @@ function render(){
   live_tick();
   {const sc=cur(),k=S.sel+'|'+stage.clientWidth+'|'+stage.clientHeight;if(sc._fk!==k){const first=!sc._fk;sc._fk=k;if(!sc.touched&&!first)refit();stage.classList.toggle('narrow',stage.clientWidth<820);}}
   const sc=cur(),v=sc.view,f=F(),live=isLive(),clk=S.running?S.clock:(live?(S.anim||0):S.clock);
-  if(USE_ZOOM){
-    world.style.transform=`translate(${Math.round(v.x)}px,${Math.round(v.y)}px)`;
-    nodesEl.style.zoom=v.k;
-    edgeG.setAttribute('transform',`scale(${v.k})`);
-  }else{
-    world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
+  const vk=Math.round(v.x)+','+Math.round(v.y)+','+v.k.toFixed(4);
+  if(world._vk!==vk){
+    world._vk=vk;
+    if(USE_ZOOM){
+      world.style.transform=`translate(${Math.round(v.x)}px,${Math.round(v.y)}px)`;
+      nodesEl.style.zoom=v.k;
+      edgeG.setAttribute('transform',`scale(${v.k})`);
+    }else{
+      world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
+    }
+    stage.style.backgroundSize=`${28*v.k}px ${28*v.k}px,${112*v.k}px ${112*v.k}px,${112*v.k}px ${112*v.k}px`;
+    stage.style.backgroundPosition=`${Math.round(v.x)}px ${Math.round(v.y)}px`;
   }
-  stage.style.backgroundSize=`${28*v.k}px ${28*v.k}px,${112*v.k}px ${112*v.k}px,${112*v.k}px ${112*v.k}px`;
-  stage.style.backgroundPosition=`${Math.round(v.x)}px ${Math.round(v.y)}px`;
   stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running&&!live);
-  world.style.setProperty('--pulse',(0.5+0.5*Math.sin(clk*3.2)).toFixed(3));
+  const pl=(0.5+0.5*Math.sin(clk*3.2)).toFixed(2);if(world._pl!==pl){world._pl=pl;world.style.setProperty('--pulse',pl);}
   const vs={};
   for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
     const s=d.kind==='res'?1:(l.s||1),pos=l.x+','+l.y+','+s;
