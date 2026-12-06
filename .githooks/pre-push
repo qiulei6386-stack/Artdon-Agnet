@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 1. Block direct pushes to refs/heads/main (PR-only policy for Gemini, Claude, Codex)
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "${remote_ref:-}" = "refs/heads/main" ]; then
+    echo "ERROR: Direct push to 'main' is blocked by .githooks/pre-push!" >&2
+    echo "Please push a feature branch (e.g. gemini/<topic>, claude/<topic>, codex/<topic>) and merge via a GitHub Pull Request." >&2
+    exit 1
+  fi
+done
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+# 2. Check for unresolved git conflict markers in active code files
+if grep -rnE '^(<<<<<<<|=======|>>>>>>>)' --include='*.py' --include='*.php' --include='*.sql' --include='*.js' --include='*.html' --include='*.css' --exclude-dir=.git --exclude-dir=dev .; then
+  echo "ERROR: Unresolved conflict markers found!" >&2
+  exit 1
+fi
+
+# 3. Enforce <= 350 lines per active code file (excluding dev/ and *backup*)
+fail=0
+while IFS= read -r f; do
+  n=$(wc -l < "$f")
+  if [ "$n" -gt 350 ]; then
+    echo "ERROR: $f has $n lines (limit 350)" >&2
+    fail=1
+  fi
+done < <(find . -maxdepth 4 -type f \( -name '*.py' -o -name '*.php' -o -name '*.sql' -o -name '*.js' -o -name '*.html' -o -name '*.css' \) | grep -v '/dev/' | grep -v 'backup' | sort)
+if [ "$fail" -ne 0 ]; then
+  exit 1
+fi
+
+# 4. Syntax check Python and JavaScript files when available
+if command -v python3 >/dev/null 2>&1; then
+  for f in backend/app/*.py workers/*.py; do
+    [ -f "$f" ] && python3 -m py_compile "$f"
+  done
+fi
+if command -v node >/dev/null 2>&1; then
+  for f in js/*.js; do
+    [ -f "$f" ] && node --check "$f"
+  done
+elif [ -x /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc ]; then
+  JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
+  for f in js/*.js; do
+    [ -f "$f" ] && "$JSC" -e "new Function(read('$f'))" >/dev/null
+  done
+fi
+
+exit 0
