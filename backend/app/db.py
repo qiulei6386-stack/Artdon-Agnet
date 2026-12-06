@@ -196,5 +196,7 @@ def init_db() -> None:
             rs_migrate(cur)
             from .ppt_templates import migrate_ppt  # PPT 方案 Agent（只做加法）
             migrate_ppt(cur)
+            from .gz_quote_store import migrate_gz_quote  # 广州 ERP 真实报价引擎（只做加法）
+            migrate_gz_quote(cur)
             cur.execute((Path(__file__).parent / "ga_schema.sql").read_text(encoding="utf-8"))  # GPT 通用 Agent（只做加法）
         conn.commit()

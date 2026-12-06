@@ -72,7 +72,7 @@ function buildRecs(sc,f,id){
   const B=window.__slApi&&window.__slApi.B,live=!!(B&&B.tok),rl=f&&f.realLead&&f.realLead.id?f.realLead:null;
   if(!live||sc.id!=='lead'){
     const map={
-      cmd:{title:'空闲可派活 · 推荐操作',hint:'输入报价指令即可解析：20W 导轨射灯 + CREE + Tridonic + 500 套',items:[{t:'聚焦并试算一句话报价',d:'直接跳转到报价指令卡试算',a:'dockFocus',p:1}]},
+      cmd:{title:'空闲可派活 · 推荐操作',hint:'支持广州 ERP 676 款真实 BOM + 易飞 2,200+ 芯片/驱动物料直接算价',items:[{t:'一键试算：52.08516 + CREE 1820 芯片报价',d:'直接调用广州真实 BOM 与易飞物料价格试算阶梯报价并出 PDF',a:'gzqSampleCmd',p:1},{t:'聚焦一句话报价输入框',d:'自行输入型号、芯片、电源与数量要求',a:'dockFocus',p:0}]},
       up:{title:'空闲可派活 · 推荐操作',hint:'支持上传 .step / .stp / .igs / .stl 真实模型自动生成 Data Sheet',items:[{t:'上传真实 STEP 模型',d:'打开技术资料上传控制台',a:'realOpen',p:1}]}
     };
     return map[id]||{title:'空闲可派活 · 推荐动作',hint:live?'可在当前节点查看详情或发起下一步任务':'请先登录真实后端以获取实时客户队列推荐',items:live?[]:[{t:'登录真实后端',d:'连接 Tokyo API 与真实客户池',a:'realOpen',p:1}]};
