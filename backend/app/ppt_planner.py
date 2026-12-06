@@ -65,7 +65,7 @@ def gather_sources(owner: str, prompt: str, file_ids: list[int], lead_id: int | 
             with conn.cursor() as cur:
                 cur.execute("SELECT id, name, country, domain, email, phone, ai_note, research_json FROM crm_leads WHERE id=%s", (int(lead_id),))
                 lead = cur.fetchone()
-                cur.execute("SELECT name, sku, category, url FROM product_catalog LIMIT 12")
+                cur.execute("SELECT name, slug, category, headline, url FROM product_catalog LIMIT 12")
                 cat = cur.fetchall()
         if lead:
             rj = lead.get("research_json") or {}
