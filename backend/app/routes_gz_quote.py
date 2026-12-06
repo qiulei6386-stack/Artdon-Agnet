@@ -51,7 +51,7 @@ class SaveQuoteReq(CalcReq):
     source_command: str = ""
 
 
-@router.post("/sync/gz-quote-catalog")
+@router.post("/erp/quote-catalog-sync")
 async def sync_gz_quote_catalog(req: CatalogSyncReq, _tok: str = Depends(require_sync_token)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
