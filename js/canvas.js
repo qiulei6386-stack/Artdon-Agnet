@@ -10,10 +10,10 @@ function build(){
   for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
   for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
-    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div>`;
+    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
       els.n[id]={el,nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
-      el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);}
-    el.style.width=l.w+'px';nodesEl.append(el);}
+      el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);el.style.height=d.h+'px';}
+    el.style.width=d.w+'px';nodesEl.append(el);}
   pop._edit=null;
   if(!sc.fitted){sc.fitted=true;fit();}
   fxEnter(sc);
@@ -85,7 +85,16 @@ function render(){
   world.style.setProperty('--pulse',(0.5+0.5*Math.sin(clk*3.2)).toFixed(3));
   const vs={};
   for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
-    const pos=l.x+','+l.y;if(r._p!==pos){r._p=pos;r.el.style.left=l.x+'px';r.el.style.top=l.y+'px';}
+    const s=d.kind==='res'?1:(l.s||1),pos=l.x+','+l.y+','+s;
+    if(r._p!==pos){r._p=pos;
+      if(USE_ZOOM){
+        if(d.kind!=='res'){r.el.style.zoom=s;r.el.style.left=(l.x/s)+'px';r.el.style.top=(l.y/s)+'px';}
+        else{r.el.style.left=l.x+'px';r.el.style.top=l.y+'px';}
+      }else{
+        r.el.style.left=l.x+'px';r.el.style.top=l.y+'px';
+        if(d.kind!=='res'){r.el.style.transformOrigin='0 0';r.el.style.transform=s===1?'':'scale('+s+')';}
+      }
+    }
     setText(r.nm,l.name);if(r.nm._tt!==l.name){r.nm._tt=l.name;r.nm.title=l.name;}
     const sel=S.sel===id,dg=r.el.classList.contains('drag')?' drag':'';
     if(d.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+dg;}continue;}

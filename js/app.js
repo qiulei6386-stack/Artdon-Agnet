@@ -28,7 +28,13 @@ document.addEventListener('change',e=>{
 let ptr=null;
 stage.addEventListener('pointerdown',e=>{
   if(e.button!==0||e.target.closest('.ui'))return;
-  const ne=e.target.closest('.node'),sc=cur();
+  const rz=e.target.closest('.n-rz'),ne=e.target.closest('.node'),sc=cur();
+  if(rz&&ne){
+    const nid=ne.dataset.id,lay=sc.lay[nid];
+    ptr={resize:true,x:e.clientX,y:e.clientY,moved:false,id:nid,node:lay,def:sc.defs[nid],os:lay.s||1,el:ne};
+    try{stage.setPointerCapture(e.pointerId);}catch(_){}
+    return;
+  }
   ptr={x:e.clientX,y:e.clientY,moved:false,id:ne?ne.dataset.id:null,node:ne?sc.lay[ne.dataset.id]:null,el:ne,ox:0,oy:0};
   if(ptr.node){ptr.ox=ptr.node.x;ptr.oy=ptr.node.y;}else{ptr.ox=sc.view.x;ptr.oy=sc.view.y;}
   try{stage.setPointerCapture(e.pointerId);}catch(_){}
@@ -36,14 +42,26 @@ stage.addEventListener('pointerdown',e=>{
 stage.addEventListener('pointermove',e=>{
   if(!ptr)return;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y,sc=cur();
   if(!ptr.moved&&Math.hypot(dx,dy)<4)return;
-  if(!ptr.moved){ptr.moved=true;if(ptr.el)ptr.el.classList.add('drag');else stage.classList.add('pan');}
+  if(!ptr.moved){ptr.moved=true;if(ptr.resize)ptr.el.classList.add('resizing-node');else if(ptr.el)ptr.el.classList.add('drag');else stage.classList.add('pan');}
+  if(ptr.resize){
+    const wx=dx/sc.view.k,wy=dy/sc.view.k,sx=(ptr.def.w*ptr.os+wx)/ptr.def.w,sy=(ptr.def.h*ptr.os+wy)/ptr.def.h;
+    const ns=Math.max(.75,Math.min(1.85,Math.round(((sx+sy)/2)*100)/100));
+    ptr.node.s=ns;ptr.node.w=Math.round(ptr.def.w*ns);ptr.node.h=Math.round(ptr.def.h*ns);
+    return;
+  }
   if(ptr.node){ptr.node.x=Math.round(ptr.ox+dx/sc.view.k);ptr.node.y=Math.round(ptr.oy+dy/sc.view.k);}
   else{sc.view.x=ptr.ox+dx;sc.view.y=ptr.oy+dy;sc.touched=true;}
 });
 function ptrEnd(){
-  if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag');
+  if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag','resizing-node');
+  if(p.resize&&p.moved){saveNodeScale(cur().id,p.id,p.node.s);toast(`${p.node.name}：${Math.round(p.node.s*100)}%`);return;}
   if(!p.moved){S.inboxOpen=false;if(p.id)S.sel=p.id;}
 }
+stage.addEventListener('dblclick',e=>{
+  const rz=e.target.closest('.n-rz');if(!rz)return;const ne=rz.closest('.node');if(!ne)return;
+  const sc=cur(),nid=ne.dataset.id,d=sc.defs[nid],l=sc.lay[nid];
+  l.s=1;l.w=d.w;l.h=d.h;saveNodeScale(sc.id,nid,1);toast(`${l.name} 已恢复 100%`);
+});
 stage.addEventListener('pointerup',ptrEnd);stage.addEventListener('pointercancel',ptrEnd);
 stage.addEventListener('wheel',e=>{
   if(e.target.closest('.ui'))return;e.preventDefault();
