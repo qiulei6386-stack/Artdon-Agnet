@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/outreach.css?v=20261214h">
 <link rel="stylesheet" href="css/statusbar.css?v=20261214i">
 <link rel="stylesheet" href="css/core-hub.css?v=20261214j">
+<link rel="stylesheet" href="css/timeline.css?v=20261214l">
 </head>
 <body>
 <header id="top">
@@ -36,6 +37,7 @@
     <button data-act="scene" data-v="doc">③ 技术资料</button>
   </nav>
   <span class="sp"></span>
+  <button id="bTimeline" data-act="tlOpen" title="客户发现日结 / 周结 / 自定义时间线">📅 日结周结</button>
   <button id="bInbox" data-act="inbox">待我处理 0</button>
   <div class="seg" id="prefs" aria-label="界面">
     <button id="bLang" data-act="lang" data-notr title="切换中英文界面">EN</button>
@@ -63,6 +65,7 @@
     <button data-act="fit" data-tip="适应屏幕（显示全部节点）"><svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><rect x="7" y="7" width="6" height="6" rx="1"/></svg></button>
     <button data-act="lyOpen" data-tip="一键排布 · 我的布局 · 恢复默认"><svg viewBox="0 0 20 20"><rect x="2.5" y="3" width="6" height="5" rx="1"/><rect x="11.5" y="3" width="6" height="5" rx="1"/><rect x="2.5" y="12" width="6" height="5" rx="1"/><rect x="11.5" y="12" width="6" height="5" rx="1"/><path d="M8.5 5.5h3M5.5 8v4"/></svg></button>
     <button data-act="hubToggle" id="tHub" data-tip="中心大圆中枢：实时映射干活中的 AGENT"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.6"/></svg></button>
+    <button data-act="tlOpen" id="tTl" data-tip="日结 / 周结时间线视图"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8.5h14M7 2.5v3M13 2.5v3M6.5 12h2.5M6.5 14.5h5"/></svg></button>
     <hr>
     <button data-act="log" id="tLog" data-tip="事件日志"><svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h8"/></svg></button>
     <button data-act="work" data-v="cfg" id="tCfg" data-tip="模型与接口设置"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.8v2.1M10 15.1v2.1M2.8 10h2.1M15.1 10h2.1M4.9 4.9l1.5 1.5M13.6 13.6l1.5 1.5M4.9 15.1l1.5-1.5M13.6 6.4l1.5-1.5"/></svg></button>
@@ -192,5 +195,6 @@
 <script defer src="js/adm-sys.js?v=20261214e"></script>
 <script defer src="js/statusbar.js?v=20261214j"></script>
 <script defer src="js/core-hub.js?v=20261214k"></script>
+<script defer src="js/timeline.js?v=20261214l"></script>
 </body>
 </html>

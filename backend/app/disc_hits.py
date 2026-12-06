@@ -44,14 +44,35 @@ async def _ai_fit(run: dict[str, Any], h: dict[str, Any], v: dict[str, Any], lea
     if run["config_json"].get("sample"):
         ai = {"used": False, "note": "本地样例：未调用 AI"}
     else:
-        from .lead_discovery import score_lead_with_llm
-        from .llm_service import run_task  # noqa: F401  (确认模型路由可用)
+        import asyncio
+        from .lead_discovery import get_auto_research_config, score_lead_with_llm
+        from .lead_research import run_batch_research
         crawled = v.get("_crawled") or {}
         scored = await score_lead_with_llm({"name": h.get("claimed_name") or crawled.get("title", ""), "summary": h.get("snippet", "")}, crawled)
         fallback = scored.get("fit_reason", "").startswith("官网可访问，主营照明相关业务")
         ai = {"used": not fallback, "note": "未配置 AI 模型，以下为规则默认文字，需人工判断" if fallback else "AI 根据官网正文推断", **scored}
-        prof_patch = {k: {"v": str(scored.get(src) or ""), "c": "i"} for k, src in (("type", "customer_type"), ("biz", "main_business"), ("fit_grade", "fit_grade"), ("fit", "fit_reason"), ("suggested_product", "suggested_product"))}
+        prof_patch = {
+            k: {"v": str(scored.get(src) or ""), "c": "i"}
+            for k, src in (("type", "customer_type"), ("biz", "main_business"), ("fit_grade", "fit_grade"),
+                           ("fit_score", "fit_score"), ("fit", "fit_reason"), ("suggested_product", "suggested_product"))
+        }
         _q("UPDATE crm_leads SET profile_json = profile_json || %s::jsonb WHERE id=%s", (json.dumps(prof_patch, ensure_ascii=False), lead_id))
+        try:
+            fit_sc = int(scored.get("fit_score") or 0)
+        except (TypeError, ValueError):
+            fit_sc = 0
+        enabled, min_score = get_auto_research_config()
+        if enabled and (fit_sc >= min_score or (scored.get("fit_grade") == "A" and min_score <= 88)):
+            claimed = _q(
+                "UPDATE crm_leads SET research_status='running', updated_at=NOW() WHERE id=%s AND research_status='pending' RETURNING id",
+                (lead_id,), one=True,
+            )
+            if claimed:
+                asyncio.create_task(run_batch_research([lead_id]))
+                try:
+                    await emit_event("lead", "research", lead_id, "run", f"初筛 {fit_sc} 分（≥{min_score}分）：已自动触发深度背调")
+                except Exception:
+                    pass
     _q("UPDATE discovery_hits SET review_json = review_json || %s::jsonb WHERE id=%s", (json.dumps({"ai": ai}, ensure_ascii=False), h["id"]))
 
 
