@@ -6,7 +6,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_user, require_perm
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -211,7 +211,7 @@ async def submit_quote(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/quotes/{quote_id}/approve")
-async def approve_quote(quote_id: int, user: dict = Depends(require_user)):
+async def approve_quote(quote_id: int, user: dict = Depends(require_perm("can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -229,7 +229,7 @@ async def approve_quote(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/quotes/{quote_id}/reject")
-async def reject_quote(quote_id: int, req: RejectReq, user: dict = Depends(require_user)):
+async def reject_quote(quote_id: int, req: RejectReq, user: dict = Depends(require_perm("can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(

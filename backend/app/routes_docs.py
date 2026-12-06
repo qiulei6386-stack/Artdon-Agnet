@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user, require_worker_token
+from .auth import require_user, require_worker_token, require_perm
 from .config import settings
 from .db import pool
 from .events import emit_event
@@ -100,7 +100,7 @@ async def assign_machine(doc_id: int, req: MachineReq, user: dict = Depends(requ
 
 
 @router.post("/docs/{doc_id}/approve")
-async def approve_doc(doc_id: int, user: dict = Depends(require_user)):
+async def approve_doc(doc_id: int, user: dict = Depends(require_perm("can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))
@@ -120,7 +120,7 @@ async def approve_doc(doc_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/docs/{doc_id}/reject")
-async def reject_doc(doc_id: int, req: DocRejectReq, user: dict = Depends(require_user)):
+async def reject_doc(doc_id: int, req: DocRejectReq, user: dict = Depends(require_perm("can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))

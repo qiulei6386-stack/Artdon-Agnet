@@ -9,13 +9,13 @@ async function api(path,opt={}){
   if(B.tok)h.Authorization='Bearer '+B.tok;
   if(opt.json!==undefined){h['Content-Type']='application/json';opt.body=JSON.stringify(opt.json);}
   const r=await fetch(API+path,Object.assign({},opt,{headers:h}));
-  if(r.status===401){B.tok='';localStorage.removeItem('sl_jwt');}
+  if(r.status===401&&B.tok&&!/^\/auth\/(login|register|2fa)/.test(path)){B.tok='';B.me=null;localStorage.removeItem('sl_jwt');if(window.ADM&&ADM.onLogout)ADM.onLogout();}
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   return j;
 }
 let wsTimer=null;
-const rr=()=>{if(S.modal==='real')renderReal();}; /* 只有系统后台弹窗开着时才重画它；节点工作区由主渲染循环自动更新 */
+const rr=()=>{if(S.modal==='real')renderReal();if(window.ADM&&ADM.open)ADM.render();}; /* 只有系统后台弹窗开着时才重画它；节点工作区由主渲染循环自动更新 */
 function connectWS(){
   if(B.ws||!B.tok)return;
   try{const proto=location.protocol==='https:'?'wss:':'ws:';
@@ -119,7 +119,7 @@ async function openPdf(kind,id){
   if(!r.ok)return toast('PDF 下载失败');
   const url=URL.createObjectURL(await r.blob());window.open(url,'_blank');
 }
-window.__slApi={API,B,VIEWS,api,refreshData,renderReal,rr,injectBtn};
+window.__slApi={API,B,VIEWS,api,refreshData,renderReal,rr,injectBtn,openPdf};
 Object.assign(A,{
   async realOpen(){await refreshData();renderReal();},
   realTab(v){B.tab=v;renderReal();},

@@ -250,7 +250,7 @@ async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, u
 
 
 @router.post("/leads/{lead_id}/outreach/approve")
-async def approve_outreach(lead_id: int, user: dict = Depends(require_user)):
+async def approve_outreach(lead_id: int, user: dict = Depends(require_perm("can_send_outreach"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE outreach_touches SET status = 'scheduled' WHERE lead_id = %s AND status = 'pending_approval' RETURNING *", (lead_id,))
@@ -299,7 +299,7 @@ async def inbound_message(lead_id: int, req: InboundMsgReq, user: dict = Depends
 
 
 @router.post("/leads/{lead_id}/messages/approve-reply")
-async def approve_reply(lead_id: int, user: dict = Depends(require_user)):
+async def approve_reply(lead_id: int, user: dict = Depends(require_perm("can_send_outreach"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(

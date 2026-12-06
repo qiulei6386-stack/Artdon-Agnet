@@ -82,7 +82,7 @@ def update_provider(provider: str, req: ProviderUpdateReq, user: dict = Depends(
 
 
 @router.post("/llm/providers/{provider}/test")
-async def test_llm_provider(provider: str, user: dict = Depends(require_user)):
+async def test_llm_provider(provider: str, user: dict = Depends(require_perm("can_manage_llm"))):
     try:
         return await test_provider(provider)
     except Exception as exc:
