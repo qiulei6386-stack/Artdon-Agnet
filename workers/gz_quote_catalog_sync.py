@@ -38,8 +38,9 @@ def main() -> int:
     data = json.loads(proc.stdout)
     boms = data.get("boms") or []
     comps = data.get("components") or []
+    custs = data.get("customers") or []
     print(
-        f"Exported: boms={len(boms)}, components={len(comps)}, std_configs={len(data.get('std_configs') or [])}, fx={data.get('fx')}"
+        f"Exported: boms={len(boms)}, components={len(comps)}, customers={len(custs)}, std_configs={len(data.get('std_configs') or [])}, fx={data.get('fx')}"
     )
     if args.dry_run:
         return 0
@@ -51,6 +52,7 @@ def main() -> int:
         "fx": data.get("fx"),
         "policy": data.get("policy"),
         "std_configs": data.get("std_configs") or [],
+        "doc_profiles": data.get("doc_profiles") or {},
     })
     print("Synced meta:", res_meta)
 
@@ -61,6 +63,10 @@ def main() -> int:
     for i in range(0, len(comps), 300):
         res_c = post_chunk(SYNC_TOKEN, {"components": comps[i:i + 300]})
         print(f"Synced components {i}-{i + len(comps[i:i + 300])}:", res_c)
+
+    for i in range(0, len(custs), 300):
+        res_u = post_chunk(SYNC_TOKEN, {"customers": custs[i:i + 300]})
+        print(f"Synced customers {i}-{i + len(custs[i:i + 300])}:", res_u)
     return 0
 
 

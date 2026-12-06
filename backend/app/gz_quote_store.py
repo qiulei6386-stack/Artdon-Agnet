@@ -85,9 +85,24 @@ def migrate_gz_quote(cur: Any) -> None:
                fx_version INT NOT NULL DEFAULT 1,
                fx_updated_at TEXT NOT NULL DEFAULT '',
                policy_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+               profiles_json JSONB NOT NULL DEFAULT '{}'::jsonb,
                synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
            )"""
     )
+    cur.execute("ALTER TABLE gz_quote_policy ADD COLUMN IF NOT EXISTS profiles_json JSONB NOT NULL DEFAULT '{}'::jsonb")
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS gz_erp_customers (
+               public_id TEXT PRIMARY KEY,
+               code TEXT NOT NULL DEFAULT '',
+               name TEXT NOT NULL DEFAULT '',
+               name_en TEXT NOT NULL DEFAULT '',
+               country_code TEXT NOT NULL DEFAULT '',
+               address TEXT NOT NULL DEFAULT '',
+               owner_user_id INT NOT NULL DEFAULT 0,
+               synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+           )"""
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_gz_cust_code ON gz_erp_customers (code, name)")
     cur.execute(
         """CREATE TABLE IF NOT EXISTS gz_quotes (
                id SERIAL PRIMARY KEY,
@@ -116,6 +131,33 @@ def migrate_gz_quote(cur: Any) -> None:
                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
            )"""
     )
+    for ddl in (
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_customer_uuid TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_customer_code TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS customer_address TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS header_id INT NOT NULL DEFAULT 1",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS terms_id INT NOT NULL DEFAULT 3",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS bank_id INT NOT NULL DEFAULT 3",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS finish_color TEXT NOT NULL DEFAULT 'Matt Black'",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS customer_code TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS payment_terms TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS trade_terms TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS delivery_terms TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS valid_until TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_sync_status TEXT NOT NULL DEFAULT 'local'",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_quote_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_quote_number TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_status TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_version INT NOT NULL DEFAULT 0",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_revision INT NOT NULL DEFAULT 1",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_owner_name TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_sync_error TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_synced_at TIMESTAMPTZ",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS gz_snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb",
+        "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS external_sent_at TIMESTAMPTZ",
+    ):
+        cur.execute(ddl)
 
 
 def get_policy_and_fx() -> dict[str, Any]:
@@ -239,3 +281,49 @@ def recommend_driver(led_row: dict[str, Any] | None, dimming: str = "") -> tuple
     scored.sort(key=lambda x: (x[0], float(x[1]["unit_cost_cny"] or 999)))
     cands = [x[1] for x in scored[:10]]
     return (cands[0] if cands else None), cands
+
+
+def get_doc_profiles() -> dict[str, Any]:
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT profiles_json FROM gz_quote_policy WHERE id=1")
+            row = cur.fetchone()
+    raw = (row or {}).get("profiles_json") or {}
+    return {
+        "headers": list(raw.get("headers") or []),
+        "banks": list(raw.get("banks") or []),
+        "terms": list(raw.get("terms") or []),
+    }
+
+
+def search_gz_customers(q: str, limit: int = 15) -> list[dict[str, Any]]:
+    s = (q or "").strip()
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            if not s:
+                cur.execute(
+                    "SELECT public_id, code, name, name_en, country_code, address, owner_user_id FROM gz_erp_customers ORDER BY synced_at DESC, code ASC LIMIT %s",
+                    (int(limit),),
+                )
+            else:
+                like = f"%{s}%"
+                cur.execute(
+                    """SELECT public_id, code, name, name_en, country_code, address, owner_user_id
+                       FROM gz_erp_customers
+                       WHERE code ILIKE %s OR name ILIKE %s OR name_en ILIKE %s OR address ILIKE %s
+                       ORDER BY (lower(code)=lower(%s)) DESC, (code ILIKE %s) DESC, name ASC LIMIT %s""",
+                    (like, like, like, like, s, f"{s}%", int(limit)),
+                )
+            return cur.fetchall()
+
+
+def get_gz_customer(public_id: str) -> dict[str, Any] | None:
+    if not public_id:
+        return None
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT public_id, code, name, name_en, country_code, address, owner_user_id FROM gz_erp_customers WHERE public_id=%s LIMIT 1",
+                (public_id.strip(),),
+            )
+            return cur.fetchone()
