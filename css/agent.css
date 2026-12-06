@@ -1,0 +1,68 @@
+/* 客户搜索 Agent 工作区（js/agent-*.js）：铺满顶栏以下区域，沿用主题变量，深浅色都可用 */
+#agent{position:fixed;left:0;right:0;top:50px;bottom:0;z-index:70;background:var(--bg);display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.ag-top{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px}
+.ag-top .seg button{padding:4px 12px}
+.ag-err{font-size:12.5px}
+.ag-body{flex:1;overflow:auto;padding:12px 14px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;max-width:1180px;width:100%;margin:0 auto}
+.ag-body>.ag-b:empty{display:none}
+.ag-card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:11px 13px;font-size:13px}
+.ag-h{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.ag-h b{font-size:14.5px}
+.ag-sub{font-size:12px;color:var(--mut);font-weight:600;letter-spacing:.04em;margin-top:6px}
+.ag-edit .fgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ag-edit .fgrid .full{grid-column:1/-1}
+#agent label.ck{display:inline-flex;grid-template-columns:none;align-items:center;gap:4px;margin:2px 12px 2px 0;font-size:12.5px;color:var(--fg);white-space:nowrap}
+#agent .ck input{width:auto;margin:0}
+.ag-chan{border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.ag-ind{margin:5px 0 0 20px}
+.ag-ind small{display:block}
+.ag-sum{margin:4px 0;padding-left:18px}
+.ag-sum li{margin:1px 0}
+.ag-next{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.ag-confirm{border-color:var(--acc);box-shadow:0 0 0 3px rgba(125,139,255,.14)}
+.ag-pl{border:1px solid var(--line);border-radius:9px;margin:6px 0;overflow:hidden}
+.ag-pl.on{border-color:var(--acc)}
+.ag-plh{display:grid;grid-template-columns:1fr auto;gap:1px 10px;width:100%;text-align:left;white-space:normal;border:0;border-radius:0;background:transparent;padding:8px 10px}
+.ag-plh small{grid-column:1/-1;color:var(--mut)}
+.ag-plb{padding:4px 10px 10px;border-top:1px solid var(--line)}
+.ag-ch{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:6px 0}
+.ag-chh{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.ag-flt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ag-flt select{width:auto}
+.ag-day{font:600 12px var(--mono);color:var(--mut);margin:10px 0 4px}
+.ag-tl{display:block;width:100%;text-align:left;white-space:normal;margin:4px 0;padding:8px 10px;font-size:12.5px;line-height:1.55;border-radius:9px}
+.ag-tl.plan{border-style:dashed;cursor:default;opacity:.85}
+.ag-tlh{display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.ag-tlh b{font-size:13.5px}
+.ag-chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;border:1px solid var(--line);border-radius:12px;padding:0 7px;margin-right:4px;color:var(--mut);white-space:nowrap}
+.ag-chip .tag{font-size:10.5px;padding:0 4px}
+.ag-meta{color:var(--mut);font-size:12.5px;margin:-2px 0 8px}
+.ag-stats{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.ag-stats span{border:1px solid var(--line);border-radius:9px;padding:6px 10px;min-width:92px;display:flex;flex-direction:column;font-size:12px;color:var(--mut)}
+.ag-stats b{font-size:20px;color:var(--fg);font-variant-numeric:tabular-nums}
+.ag-stats small{font-size:10.5px;color:var(--dim)}
+.ag-subtabs{display:flex;gap:6px;align-items:center;padding:7px 10px}
+.ag-subtabs button.on{border-color:var(--acc);background:rgba(125,139,255,.16);color:var(--fg)}
+.ag-subtabs select{width:auto}
+.ag-ev{list-style:none;margin:0;padding:0}
+.ag-ev li{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.ag-ev time{font:11.5px var(--mono);color:var(--dim);flex:none;min-width:44px}
+.ag-co{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:8px 0}
+.ag-co.o-new{border-left:3px solid var(--done)} .ag-co.o-existing{border-left:3px solid var(--run)} .ag-co.o-pending_review{border-left:3px solid var(--rev)}
+.ag-coh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ag-coh b{font-size:14px}
+.ag-src{border-top:1px dashed var(--line);padding:8px 0 4px}
+.ag-src.hl{background:rgba(125,139,255,.08);border-radius:8px;padding:8px}
+.ag-srch{display:flex;align-items:center;gap:5px;margin-bottom:4px;flex-wrap:wrap}
+.ag-lbl{display:inline-block;font-size:10.5px;border-radius:4px;padding:0 5px;margin-right:2px;border:1px solid}
+.ag-lbl.f{color:var(--done);border-color:rgba(79,196,139,.5)} .ag-lbl.i{color:var(--wait);border-color:rgba(182,147,255,.5)} .ag-lbl.p{color:var(--rev);border-color:rgba(241,180,83,.5)}
+.ag-hist{border:1px solid var(--line);border-radius:8px;padding:6px 9px;margin:6px 0;font-size:12.5px}
+.ag-hist ul{margin:4px 0 0;padding-left:18px}
+.ag-src.flash{animation:fx-flash .9s ease-out}
+/* 画布「客户搜寻」与客户详情里的入口 */
+.agl{display:grid;gap:5px}
+.agl button{display:grid;grid-template-columns:1fr auto;gap:1px 8px;width:100%;text-align:left;white-space:normal;padding:6px 9px;border-radius:9px}
+.agl button small{grid-column:1/-1;color:var(--mut)}
+.agback{display:flex;align-items:center;gap:8px;border:1px solid var(--acc);border-radius:9px;padding:6px 9px;margin-bottom:10px;font-size:12.5px}
+@media(max-width:900px){.ag-edit .fgrid{grid-template-columns:1fr 1fr}#agent{top:0}}
+html[data-theme=light] .ag-src.hl{background:#eef0fd}

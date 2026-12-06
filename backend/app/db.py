@@ -126,3 +126,8 @@ def init_db() -> None:
                         camp,
                     )
         conn.commit()
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            from .disc_store import migrate  # 客户搜索 Agent 的表与旧计划迁移（只做加法）
+            migrate(cur)
+        conn.commit()

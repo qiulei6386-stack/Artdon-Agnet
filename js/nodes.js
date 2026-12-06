@@ -53,7 +53,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   task:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok)return `已核验 ${B.leads.length} 家真实客户 · 官网产品 ${B.catalog.length} 款`;return '等待连接真实后端';},
   inp:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`每日自动搜客计划 ${B.campaigns.filter(x=>x.enabled).length} 条启用（东南亚）`:'登录后同步真实搜客计划';},proc:'Gemini Google Search 联网搜客 + 官网实时抓取核验',
   out:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`累计真实客户 ${B.leads.length} 家`:'尚未加载';},
-  extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
+  extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="agOpen" data-v="plans:${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
   acts:()=>[B('登录系统后台','realOpen',null,1)],
   params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
  N('enr','析','深度背调',255,30,{deps:['src'],dur:8,ai:'enr',

@@ -1,5 +1,6 @@
 """FastAPI entrypoint for Soulighting AI Workflow Center backend."""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from .db import init_db, pool
@@ -7,6 +8,7 @@ from .events import register_ws, unregister_ws
 from .routes_auth_llm import router as auth_llm_router
 from .routes_crm import router as crm_router
 from .routes_discovery import router as discovery_router
+from .routes_disc import router as disc_router
 from .routes_docs import router as docs_router
 from .routes_erp_sync import router as erp_router
 from .routes_quotes import router as quotes_router
@@ -33,8 +35,20 @@ app.include_router(erp_router)
 app.include_router(quotes_router)
 app.include_router(crm_router)
 app.include_router(discovery_router)
+app.include_router(disc_router)
 app.include_router(research_router)
 app.include_router(docs_router)
+
+
+if os.environ.get("SERVE_STATIC_DIR"):  # 仅本地开发：同一端口提供前端页面，生产环境由 nginx 提供
+    from fastapi.staticfiles import StaticFiles
+
+    @app.middleware("http")
+    async def _no_cache(request, call_next):
+        resp = await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
 
 
 @app.websocket("/ws/events")
@@ -48,3 +62,7 @@ async def ws_events(ws: WebSocket):
         unregister_ws(ws)
     except Exception:
         unregister_ws(ws)
+
+
+if os.environ.get("SERVE_STATIC_DIR"):
+    app.mount("/", StaticFiles(directory=os.environ["SERVE_STATIC_DIR"], html=True), name="static")

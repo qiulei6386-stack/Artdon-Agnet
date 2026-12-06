@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -22,6 +22,7 @@ function connectWS(){
     const ws=new WebSocket(proto+'//'+location.host+'/ws/events');B.ws=ws;
     ws.onmessage=ev=>{try{const d=JSON.parse(ev.data);B.events.unshift(d);B.events=B.events.slice(0,20);
       if(typeof S!=='undefined'&&S.log){S.log.push({t:S.anim||S.clock||0,sc:d.scene||'lead',f:'',fl:'实时系统',id:d.entity_type==='discovery'?'src':d.entity_type==='research'?'enr':'crm',type:d.event_type==='fail'?'fail':d.event_type==='done'?'done':d.event_type==='rev'?'rev':'run',text:d.message});if(S.log.length>200)S.log.shift();}
+      if(window.__slApi&&window.__slApi.onEvent)window.__slApi.onEvent(d);
       rr();clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(rr),400);
     }catch(_){}};
     ws.onclose=()=>{B.ws=null;if(B.tok)setTimeout(connectWS,5000);};
@@ -30,6 +31,7 @@ function connectWS(){
 async function refreshData(){
   B.health=await fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
   if(!B.tok)return injectBtn();
+  B.dhistLoading={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
     [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([

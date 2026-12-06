@@ -1,0 +1,288 @@
+"""Channel adapters for the lead-search agent.
+
+Every adapter returns raw source hits plus the queries it sent and (when the service reports them) the queries
+the service actually ran. Failures are classified so the UI can tell apart: not configured, unauthorized,
+quota exhausted, failed, and successful-but-zero-results.
+"""
+import asyncio
+from dataclasses import dataclass, field
+import json
+import os
+import re
+import time
+from typing import Any
+from urllib.parse import urlparse
+import httpx
+from .crawler import normalize_domain
+from .db import pool
+from .disc_config import WEB_SOURCES, location_text, queries_for
+
+YT_BASE = "https://www.googleapis.com/youtube/v3"
+URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.I)
+SOCIAL = ("linkedin.com", "youtube.com", "youtu.be", "facebook.com", "instagram.com", "tiktok.com", "x.com", "twitter.com", "zalo.me")
+
+# 渠道与方式说明：界面上原样展示「实际搜索方式」
+METHODS: dict[str, dict[str, Any]] = {
+    "web:gemini_google_search": {"channel": "web", "label": "网页检索 · Gemini + Google Search", "provider": "gemini", "needs": "服务端 Gemini API Key（「服务端模型」中配置）"},
+    "linkedin:web_search": {"channel": "linkedin", "label": "网页检索 · LinkedIn 企业页", "provider": "gemini", "needs": "同上（通过 Google 搜索公开的 linkedin.com/company 页面，不登录 LinkedIn）"},
+    "linkedin:manual_import": {"channel": "linkedin", "label": "人工导入 · LinkedIn 企业页链接", "provider": "manual", "needs": "无（在「导入」中粘贴企业页链接）"},
+    "linkedin:official_api": {"channel": "linkedin", "label": "LinkedIn 授权接口", "provider": "linkedin", "needs": "需 LinkedIn 合作伙伴授权（目前未接入）"},
+    "youtube:data_api": {"channel": "youtube", "label": "YouTube Data API v3 · 搜索公开视频与频道", "provider": "youtube", "needs": "YouTube Data API Key（Google Cloud 开通，下方填写）"},
+}
+
+
+class ChannelError(Exception):
+    def __init__(self, status: str, message: str):
+        super().__init__(message)
+        self.status = status  # not_configured / unauthorized / quota / failed
+
+
+@dataclass
+class ChannelResult:
+    hits: list[dict[str, Any]] = field(default_factory=list)
+    sent: list[str] = field(default_factory=list)
+    returned: list[str] | None = None
+    quota_used: int = 0
+    provider: str = ""
+
+
+@dataclass
+class Ctx:
+    transport: httpx.AsyncBaseTransport | None = None  # 本地样例时注入，正式运行为 None
+    sample: str = ""
+
+
+def gemini_provider() -> dict[str, Any] | None:
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider = 'gemini'")
+            return cur.fetchone()
+
+
+def youtube_key() -> str:
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT api_key FROM discovery_credentials WHERE channel = 'youtube'")
+            row = cur.fetchone()
+    return (row["api_key"] if row else "") or os.environ.get("YOUTUBE_API_KEY", "")
+
+
+def _log_usage(task: str, provider: str, model: str, ok: bool, ms: int, err: str) -> None:
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, error) VALUES (%s,%s,%s,%s,%s,%s)",
+                (task, provider, model, ok, ms, err[:220]),
+            )
+        conn.commit()
+
+
+def _classify_google_error(resp: httpx.Response) -> ChannelError:
+    try:
+        err = resp.json().get("error") or {}
+    except Exception:
+        err = {}
+    reasons = " ".join(str(e.get("reason", "")) for e in err.get("errors") or []) + " " + str(err.get("status", ""))
+    msg = str(err.get("message") or f"HTTP {resp.status_code}")[:200]
+    if resp.status_code == 429 or re.search(r"quota|dailyLimit|rateLimit|RESOURCE_EXHAUSTED", reasons + msg, re.I):
+        return ChannelError("quota", f"配额不足：{msg}")
+    if resp.status_code in (401, 403) or re.search(r"keyInvalid|API_KEY_INVALID|PERMISSION_DENIED|accessNotConfigured|forbidden", reasons + msg, re.I):
+        return ChannelError("unauthorized", f"授权不足：{msg}")
+    return ChannelError("failed", f"服务返回错误：{msg}")
+
+
+async def _request(client: httpx.AsyncClient, method: str, url: str, **kw: Any) -> httpx.Response:
+    """Up to 3 attempts on timeouts / 5xx; quota and auth errors are never retried."""
+    last: Exception | None = None
+    for attempt in range(3):
+        try:
+            resp = await client.request(method, url, **kw)
+            if resp.status_code >= 500:
+                last = ChannelError("failed", f"服务暂时不可用：HTTP {resp.status_code}")
+            elif resp.status_code >= 400:
+                raise _classify_google_error(resp)
+            else:
+                return resp
+        except ChannelError as exc:
+            if exc.status != "failed" or attempt == 2:
+                raise
+            last = exc
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last = ChannelError("failed", f"网络超时或连接失败：{str(exc)[:120]}")
+        await asyncio.sleep(0.5 * (attempt + 1))
+    raise last or ChannelError("failed", "未知错误")
+
+
+def _json_array(text: str) -> list[dict[str, Any]]:
+    m = re.search(r"\[[\s\S]*\]", text or "")
+    if not m:
+        return []
+    try:
+        return [x for x in json.loads(m.group(0)) if isinstance(x, dict)]
+    except Exception:
+        return []
+
+
+async def _gemini_search(ctx: Ctx, prompt: str) -> tuple[str, list[str]]:
+    prov = gemini_provider()
+    if not ctx.transport and (not prov or not prov.get("api_key") or not prov.get("base_url")):
+        raise ChannelError("not_configured", "未配置：服务端 Gemini API Key 为空")
+    base = ((prov or {}).get("base_url") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+    model = (prov or {}).get("default_model") or "gemini-2.5-flash"
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]}
+    t0 = time.perf_counter()
+    ok, err = False, ""
+    try:
+        async with httpx.AsyncClient(timeout=60.0, transport=ctx.transport) as client:
+            resp = await _request(client, "POST", f"{base}/models/{model}:generateContent",
+                                  headers={"x-goog-api-key": (prov or {}).get("api_key") or "sample", "content-type": "application/json"}, json=body)
+        data = resp.json()
+        ok = True
+    except ChannelError as exc:
+        err = str(exc)
+        raise
+    finally:
+        if not ctx.transport:
+            _log_usage("discover", "gemini", model, ok, int((time.perf_counter() - t0) * 1000), err)
+    cand = (data.get("candidates") or [{}])[0]
+    text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
+    returned = [str(q) for q in (cand.get("groundingMetadata") or {}).get("webSearchQueries") or []]
+    return text, returned
+
+
+def _kind_for_url(url: str, default: str) -> str:
+    d = normalize_domain(url)
+    if d.endswith("linkedin.com"):
+        return "linkedin_company"
+    if d.endswith("youtube.com") or d.endswith("youtu.be"):
+        return "youtube_video" if "watch" in url or "youtu.be" in d else "youtube_channel"
+    return default
+
+
+async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
+    res = ChannelResult(provider="gemini", returned=[])
+    budget = cfg["per_channel_limit"]
+    for source in cfg["channels"]["web"]["sources"]:
+        for q in queries_for(cfg, "web", source):
+            if len(res.sent) >= budget:
+                break
+            res.sent.append(q)
+            prompt = (
+                f"Use Google Search: {q}\nFind real commercial lighting companies located in {location_text(cfg)} "
+                f"({WEB_SOURCES[source]} sources). Exclude B2B marketplaces. "
+                'Return ONLY a JSON array: [{"name":"","website":"https://...","source_url":"page where you found it","summary":""}]'
+            )
+            text, returned = await _gemini_search(ctx, prompt)
+            res.returned = (res.returned or []) + returned
+            for it in _json_array(text):
+                site = str(it.get("website") or "").strip()
+                src_url = str(it.get("source_url") or site).strip()
+                if not src_url.startswith("http"):
+                    continue
+                kind = _kind_for_url(src_url, source)
+                res.hits.append({
+                    "source_kind": kind, "url": src_url[:500], "title": str(it.get("name") or "")[:160], "snippet": str(it.get("summary") or "")[:400],
+                    "claimed_name": str(it.get("name") or "")[:160], "claimed_website": site if normalize_domain(site) and not normalize_domain(site).endswith(SOCIAL) else "",
+                    "query_sent": q, "platform_id": "",
+                })
+    return res
+
+
+async def run_linkedin_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
+    res = ChannelResult(provider="gemini", returned=[])
+    for q in queries_for(cfg, "linkedin"):
+        res.sent.append(q)
+        prompt = (
+            f"Use Google Search: {q}\nList public LinkedIn company pages (linkedin.com/company/...) of commercial lighting companies in {location_text(cfg)}. "
+            "Only include pages that appear in search results. If the page shows the company website, include it, otherwise leave it empty. "
+            'Return ONLY a JSON array: [{"name":"","linkedin_url":"https://www.linkedin.com/company/...","website":"","summary":""}]'
+        )
+        text, returned = await _gemini_search(ctx, prompt)
+        res.returned = (res.returned or []) + returned
+        for it in _json_array(text):
+            url = str(it.get("linkedin_url") or "").strip()
+            if "linkedin.com/company/" not in url:
+                continue
+            site = str(it.get("website") or "").strip()
+            res.hits.append({
+                "source_kind": "linkedin_company", "url": url.split("?")[0][:500], "title": str(it.get("name") or "")[:160],
+                "snippet": str(it.get("summary") or "")[:400], "claimed_name": str(it.get("name") or "")[:160],
+                "claimed_website": site if normalize_domain(site) and not normalize_domain(site).endswith(SOCIAL) else "",
+                "query_sent": q, "platform_id": urlparse(url).path.rstrip("/").split("/")[-1],
+            })
+    return res
+
+
+def _site_from_text(text: str) -> str:
+    for u in URL_RE.findall(text or ""):
+        d = normalize_domain(u)
+        if d and not d.endswith(SOCIAL):
+            return u.rstrip(".,;")
+    return ""
+
+
+async def run_youtube(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
+    key = youtube_key() if not ctx.transport else "sample"
+    if not key:
+        raise ChannelError("not_configured", "未配置：YouTube Data API Key 为空")
+    res = ChannelResult(provider="youtube")  # YouTube 不返回实际执行的搜索词：returned 保持 None，界面显示「未返回」
+    found: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=30.0, transport=ctx.transport) as client:
+        for q in queries_for(cfg, "youtube"):
+            res.sent.append(q)
+            params = {"part": "snippet", "q": q, "type": "video,channel", "maxResults": 10, "key": key, "relevanceLanguage": cfg["search_lang"]}
+            data = (await _request(client, "GET", f"{YT_BASE}/search", params=params)).json()
+            res.quota_used += 100
+            for it in data.get("items") or []:
+                found.append({**it, "_q": q})
+        ch_ids = sorted({(it.get("snippet") or {}).get("channelId") or (it.get("id") or {}).get("channelId") for it in found} - {None})
+        channels: dict[str, dict[str, Any]] = {}
+        if ch_ids:
+            data = (await _request(client, "GET", f"{YT_BASE}/channels", params={"part": "snippet", "id": ",".join(ch_ids[:50]), "key": key})).json()
+            res.quota_used += 1
+            channels = {c["id"]: c for c in data.get("items") or []}
+    for it in found:
+        sid, sn = it.get("id") or {}, it.get("snippet") or {}
+        cid = sn.get("channelId") or sid.get("channelId") or ""
+        ch = channels.get(cid) or {}
+        desc = (ch.get("snippet") or {}).get("description") or ""
+        site = _site_from_text(desc)
+        base = {"claimed_website": site, "query_sent": it["_q"], "snippet": (sn.get("description") or "")[:400],
+                "extra": {"channel_id": cid, "channel_title": (ch.get("snippet") or {}).get("title") or sn.get("channelTitle") or "",
+                          "channel_country_self_declared": (ch.get("snippet") or {}).get("country") or "",
+                          "website_from": "频道简介中的链接" if site else ""}}
+        if sid.get("kind") == "youtube#video":
+            res.hits.append({**base, "source_kind": "youtube_video", "url": f"https://www.youtube.com/watch?v={sid['videoId']}",
+                             "platform_id": sid["videoId"], "title": (sn.get("title") or "")[:160], "claimed_name": base["extra"]["channel_title"]})
+        elif cid:
+            res.hits.append({**base, "source_kind": "youtube_channel", "url": f"https://www.youtube.com/channel/{cid}",
+                             "platform_id": cid, "title": (sn.get("title") or "")[:160], "claimed_name": (sn.get("title") or "")[:160]})
+    return res
+
+
+ADAPTERS = {"web:gemini_google_search": run_web, "linkedin:web_search": run_linkedin_web, "youtube:data_api": run_youtube}
+
+
+def plan_methods(cfg: dict[str, Any]) -> list[str]:
+    ch = cfg["channels"]
+    out = []
+    if ch["web"]["enabled"]:
+        out.append("web:gemini_google_search")
+    if ch["linkedin"]["enabled"] and "web_search" in ch["linkedin"]["modes"]:
+        out.append("linkedin:web_search")
+    if ch["youtube"]["enabled"]:
+        out.append("youtube:data_api")
+    return out
+
+
+def availability() -> dict[str, dict[str, str]]:
+    """Static configuration state per method (the latest run result is added by the route)."""
+    prov = gemini_provider()
+    gem = "ok" if prov and prov.get("api_key") else "not_configured"
+    return {
+        "web:gemini_google_search": {"state": gem},
+        "linkedin:web_search": {"state": gem},
+        "linkedin:manual_import": {"state": "ok"},
+        "linkedin:official_api": {"state": "not_connected"},
+        "youtube:data_api": {"state": "ok" if youtube_key() else "not_configured"},
+    }
