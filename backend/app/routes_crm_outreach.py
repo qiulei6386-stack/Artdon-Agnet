@@ -19,6 +19,9 @@ class OutreachDraftReq(BaseModel):
     max_touches: int = 3
     mailbox_id: int | None = None
     layout_style: str = ""
+    product_slugs: list[str] = []
+    custom_brief: str = ""
+    force_new_layout: bool = False
 
 
 class ApproveOutreachReq(BaseModel):
@@ -39,7 +42,10 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
-    return await create_outreach_draft(lead, req.subject, req.body, req.send_hour_local, req.gap_days, req.max_touches, req.mailbox_id, req.layout_style)
+    return await create_outreach_draft(
+        lead, req.subject, req.body, req.send_hour_local, req.gap_days, req.max_touches,
+        req.mailbox_id, req.layout_style, req.product_slugs, req.custom_brief, req.force_new_layout,
+    )
 
 
 @router.post("/leads/{lead_id}/onboard-and-draft")
@@ -59,7 +65,10 @@ async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, u
                 raise HTTPException(status_code=404, detail="Lead not found")
         conn.commit()
     r = req or OutreachDraftReq()
-    res = await create_outreach_draft(lead, r.subject, r.body, r.send_hour_local, r.gap_days, r.max_touches, r.mailbox_id, r.layout_style)
+    res = await create_outreach_draft(
+        lead, r.subject, r.body, r.send_hour_local, r.gap_days, r.max_touches,
+        r.mailbox_id, r.layout_style, r.product_slugs, r.custom_brief, r.force_new_layout,
+    )
     return {"lead": lead, **res}
 
 

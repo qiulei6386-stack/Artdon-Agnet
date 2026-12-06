@@ -42,6 +42,8 @@ class MailboxPatchReq(BaseModel):
 
 class TemplateRegenReq(BaseModel):
     layout_style: str = ""
+    custom_brief: str = ""
+    product_slugs: list[str] = []
 
 
 class SendNowReq(BaseModel):
@@ -147,7 +149,13 @@ async def api_list_templates(user: dict = Depends(require_user)):
 
 @router.post("/outreach/templates/regenerate")
 async def api_regen_template(req: TemplateRegenReq, user: dict = Depends(require_user)):
-    tpl = await get_or_create_weekly_template(force_new=True, style_override=req.layout_style)
+    pnames: list[str] = []
+    if req.product_slugs:
+        with pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT name FROM product_catalog WHERE slug = ANY(%s)", (req.product_slugs[:4],))
+                pnames = [r["name"] for r in cur.fetchall()]
+    tpl = await get_or_create_weekly_template(force_new=True, style_override=req.layout_style, custom_brief=req.custom_brief, product_names=pnames)
     return {"ok": True, "current": tpl, "templates": list_weekly_templates(12)}
 
 
