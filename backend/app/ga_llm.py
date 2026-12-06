@@ -46,7 +46,7 @@ def config(cap: str) -> dict[str, Any]:
     """Capability config joined with the provider row. model falls back to the provider's admin-set default model."""
     row = q("SELECT * FROM agent_capabilities WHERE cap=%s", (cap,), one=True) or {"cap": cap, "provider": "openai", "model": "", "enabled": True, "is_fallback": False}
     prov = q("SELECT provider, display_name, base_url, api_key, default_model FROM llm_providers WHERE provider=%s", (row["provider"],), one=True) or {}
-    model = row.get("model") or (prov.get("default_model") if cap in ("text", "vision", "stream", "tools") else "")
+    model = row.get("model") or (prov.get("default_model") if cap in ("text", "vision", "stream", "tools", "web_search") else "")
     return {**row, "model": model, "base_url": (prov.get("base_url") or "").rstrip("/"), "api_key": prov.get("api_key") or "",
             "provider_name": prov.get("display_name") or row["provider"]}
 
@@ -101,6 +101,8 @@ async def chat(owner: str, messages: list[dict[str, Any]], *, cap: str = "text",
     body: dict[str, Any] = {"model": c["model"], "messages": messages}
     if tools:
         body["tools"], body["tool_choice"] = tools, "auto"
+        if str(c["model"]).lower().startswith("gpt-6"):
+            body["reasoning_effort"] = "none"
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:

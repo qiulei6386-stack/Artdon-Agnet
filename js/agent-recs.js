@@ -28,6 +28,7 @@ function shortModelName(m){
   if((x=s.match(/^gemini-(\d+(?:\.\d+)?)/i)))return 'Gemini '+x[1];
   if(/gpt-4o-mini/i.test(s))return 'GPT-4o-mini';
   if(/gpt-4o/i.test(s))return 'GPT-4o';
+  if((x=s.match(/^gpt-6(?:\.(\d+))?-([a-z]+)/i)))return 'GPT-6.'+(x[1]||'0')+' '+x[2][0].toUpperCase()+x[2].slice(1);
   if((x=s.match(/^gpt-(\d+(?:\.\d+)?\w*)/i)))return 'GPT-'+x[1];
   if((x=s.match(/^claude-(?:sonnet|opus|haiku)-(\d+)[-.](\d+)/i)))return 'Claude '+x[1]+'.'+x[2];
   if(/claude/i.test(s))return 'Claude';
@@ -46,7 +47,7 @@ function modelInfo(id,d){
       return {label:shortModelName(m),full:`Google Gemini (${m}) · Search Grounding`,cls:'ai'};
     }
     if(tkKey==='gpt'){
-      const m=provModel('openai')||'gpt-4o-mini';
+      const m=provModel('openai')||'gpt-6-sol';
       return {label:shortModelName(m),full:`OpenAI (${m}) · GPT 工具循环`,cls:'ai'};
     }
     const t=tasks.find(x=>x.task_key===tkKey);
@@ -56,7 +57,7 @@ function modelInfo(id,d){
       return {label:lbl,full:`${t.provider}/${raw}（${t.mode==='real'?'真实调用':'演示模式'}）`,cls:'ai'};
     }
   }
-  const def=(id==='src'||id==='enr'||id==='rep'||id==='ppt')?['Gemini 3.8','Google Gemini (gemini-3.8-flash)']:['GPT-4o-mini','OpenAI (gpt-4o-mini)'];
+  const def=(id==='src'||id==='enr'||id==='rep'||id==='ppt')?['Gemini 3.8','Google Gemini (gemini-3.8-flash)']:['GPT-6.0 Sol','OpenAI (gpt-6-sol)'];
   return {label:def[0],full:def[1],cls:'ai'};
 }
 

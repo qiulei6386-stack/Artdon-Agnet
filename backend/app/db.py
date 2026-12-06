@@ -14,7 +14,7 @@ pool = ConnectionPool(
 )
 
 BASELINE_PROVIDERS = [
-    ("openai", "OpenAI（GPT）", "https://api.openai.com/v1", "gpt-4o-mini"),
+    ("openai", "OpenAI（GPT）", "https://api.openai.com/v1", "gpt-6-sol"),
     ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash"),
     ("claude", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
     ("compat", "OpenAI 兼容接口（自定义）", "", ""),
@@ -149,6 +149,10 @@ def init_db() -> None:
             cur.execute(
                 """UPDATE llm_providers SET default_model = 'gemini-3.8-flash'
                    WHERE provider = 'gemini' AND default_model IN ('gemini-2.5-flash', 'gemini-2.5-pro')"""
+            )
+            cur.execute(
+                """UPDATE llm_providers SET default_model = 'gpt-6-sol', updated_at = NOW()
+                   WHERE provider = 'openai' AND default_model IN ('gpt-4o-mini', 'gpt-4o', '')"""
             )
             for key, name, mode, prov, model in BASELINE_TASKS:
                 cur.execute(
