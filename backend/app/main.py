@@ -11,6 +11,7 @@ from .routes_discovery import router as discovery_router
 from .routes_disc import router as disc_router
 from .routes_rs import router as rs_router
 from .routes_ga import router as ga_router
+from .routes_ga_media import router as ga_media_router
 from .routes_ppt import router as ppt_router
 from .routes_gz_quote import router as gz_quote_router
 from .routes_gz_quote_sync import router as gz_quote_sync_router
@@ -53,6 +54,7 @@ app.include_router(discovery_router)
 app.include_router(disc_router)
 app.include_router(rs_router)
 app.include_router(ga_router)
+app.include_router(ga_media_router)
 app.include_router(ppt_router)
 app.include_router(gz_quote_router)
 app.include_router(gz_quote_sync_router)

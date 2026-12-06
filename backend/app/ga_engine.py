@@ -17,7 +17,7 @@ BUDGET = {"max_tool_calls": 24, "max_seconds": 300, "retries": 2}
 ACTIVE = ("queued", "running")
 _active: set[int] = set()
 _sem = asyncio.Semaphore(3)
-DELIVERABLE_LABEL = {"cutout": "透明 PNG", "white": "白底版 PNG", "image_edit": "AI 改图", "image_gen": "AI 生成图", "verify": "官网核验", "proposal_en": "英文方案", "proposal_docx": "方案 DOCX",
+DELIVERABLE_LABEL = {"cutout": "透明 PNG", "white": "白底版 PNG", "image_edit": "AI 改图", "image_gen": "AI 生成图", "upscale": "超清放大 PNG", "verify": "官网核验", "proposal_en": "英文方案", "proposal_docx": "方案 DOCX",
                      "whatsapp": "WhatsApp 草稿", "email": "正式邮件", "shorten3": "三句版", "sheet_calc": "表格计算 CSV"}
 
 
@@ -52,6 +52,8 @@ def rule_plan(goal: str, files: dict[str, list[dict]]) -> list[dict[str, Any]]:
                 steps.append({"key": "white", "tool": "white_background", "args": {"file_id": f["id"], "cutout_step": "cutout", "keep_shadow": not has("不要阴影", "无阴影")}, "deps": ["cutout"]})
         elif has("改图", "修图", "换成", "场景图", "edit image") and i == 1:
             steps.append({"key": "image_edit", "tool": "edit_image", "args": {"file_id": f["id"], "prompt": goal}, "deps": [f"img{i}"]})
+        elif has("放大", "高清", "超清", "变清晰", "清晰", "upscale", "hd") and i == 1:
+            steps.append({"key": "upscale", "tool": "upscale_image", "args": {"file_id": f["id"]}, "deps": [f"img{i}"]})
     if has("生成图", "画一张", "配图", "generate image") and not files["image"]:
         steps.append({"key": "image_gen", "tool": "generate_image", "args": {"prompt": goal}, "deps": []})
     for f in files["sheet"]:
