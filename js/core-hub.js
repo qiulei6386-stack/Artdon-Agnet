@@ -19,6 +19,8 @@ hubEl.id='coreHub';hubEl.className='ui';
 st.append(beamSvg,hubEl);
 
 const bGlow=beamSvg.querySelector('.hub-beam-glow'),bLine=beamSvg.querySelector('.hub-beam-line'),bDot=beamSvg.querySelector('.hub-beam-node');
+function showBeam(on){beamSvg.style.display=on?'':'none';if(!on){beamSvg._k='';bGlow.removeAttribute('d');bLine.removeAttribute('d');}}
+showBeam(false);
 const saveMode=()=>{try{localStorage.setItem('sl_hub_mode',mode);}catch(_){}};
 const savePos=()=>{try{localStorage.setItem('sl_hub_pos',JSON.stringify(pos));}catch(_){}};
 
@@ -121,7 +123,7 @@ function placeHub(){
 let curItem=null,lastRenderAt=0;
 function renderHub(force){
   const tb=document.getElementById('tHub');if(tb)tb.classList.toggle('on',mode!=='off');
-  if(mode==='off'){hubEl.hidden=true;beamSvg.hidden=true;return;}
+  if(mode==='off'){hubEl.hidden=true;showBeam(false);return;}
   hubEl.hidden=false;
 
   const items=collectAgents();
@@ -137,7 +139,7 @@ function renderHub(force){
   if(beamSvg.getAttribute('class')!==bCls)beamSvg.setAttribute('class',bCls);
 
   if(mode==='mini'){
-    beamSvg.hidden=true;
+    showBeam(false);
     const runC=items.filter(x=>x.cls==='run').length;
     const mk=`mini:${runC}:${active.cls}:${items[0].key}`;
     if(hubEl._mk!==mk||force){
@@ -147,7 +149,6 @@ function renderHub(force){
     placeHub();return;
   }
 
-  beamSvg.hidden=false;
   if(!hubEl.querySelector('.hub-orb')){hubEl._mk=null;buildOrbDOM();}
   const arc=hubEl.querySelector('.hub-ring-arc'),stTx=hubEl.querySelector('.hub-st span'),
         bot=hubEl.querySelector('.hub-bot'),nm=hubEl.querySelector('.hub-name'),
@@ -174,13 +175,13 @@ function renderHub(force){
 }
 
 function updateBeam(){
-  if(mode!=='open'||!curItem){beamSvg.hidden=true;return;}
+  if(mode!=='open'||!curItem){showBeam(false);return;}
   const orb=hubEl.querySelector('.hub-orb'),sc=typeof cur==='function'?cur():null;
   const nodeEl=curItem.scene===(sc&&sc.id)?st.querySelector(`#nodes .node[data-id="${curItem.nodeId}"]`):null;
-  if(!orb||!nodeEl){if(!beamSvg.hidden)beamSvg.hidden=true;return;}
+  if(!orb||!nodeEl){showBeam(false);return;}
   const sr=st.getBoundingClientRect(),or=orb.getBoundingClientRect(),nr=nodeEl.getBoundingClientRect();
   if(!sr.width||!or.width||!nr.width)return;
-  beamSvg.hidden=false;
+  showBeam(true);
   const ox=or.left-sr.left+or.width/2,oy=or.top-sr.top+or.height/2,nx=nr.left-sr.left+nr.width/2,ny=nr.top-sr.top+nr.height/2;
   const ang=Math.atan2(ny-oy,nx-ox),R=or.width/2+7;
   const x1=Math.round(nx),y1=Math.round(ny),x2=Math.round(ox+Math.cos(ang)*R),y2=Math.round(oy+Math.sin(ang)*R);
