@@ -223,36 +223,39 @@ async def web_search(owner: str, query: str, *, task: int | None = None, conv: i
         raise CapError("failed", f"联网检索连接失败：{str(exc)[:120]}")
 
 
-def _prep_image_edit(raw: bytes) -> tuple[bytes, str]:
+def _prep_image_edit(raw: bytes, hd: bool = False) -> tuple[bytes, str]:
     import io
     from PIL import Image, ImageOps
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
     w, h = im.size
-    size = "1024x1536" if h > w * 1.15 else "1536x1024" if w > h * 1.15 else "1024x1024"
-    im.thumbnail((1536, 1536))
+    if hd:
+        size = "2048x3072" if h > w * 1.15 else "3072x2048" if w > h * 1.15 else "2048x2048"
+    else:
+        size = "1536x2048" if h > w * 1.15 else "2048x1536" if w > h * 1.15 else "2048x2048"
+    im.thumbnail((2048, 2048))
     buf = io.BytesIO()
     im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB").save(buf, "PNG", optimize=True)
     return buf.getvalue(), size
 
 
 async def image_request(owner: str, kind: str, prompt: str, image: bytes | None = None, mask: bytes | None = None, *,
-                        size: str = "auto", bg: str = "transparent", task: int | None = None) -> bytes:
+                        size: str = "auto", bg: str = "transparent", quality: str = "high", hd: bool = False, task: int | None = None) -> bytes:
     """Images API edit / generate; returns decoded PNG bytes."""
     cap = "image_edit" if kind == "edit" else "image_generate"
     c = config(cap)
     t0 = time.perf_counter()
     async with httpx.AsyncClient(timeout=180.0) as client:
         if kind == "edit":
-            img_png, auto_sz = _prep_image_edit(image or b"")
+            img_png, auto_sz = _prep_image_edit(image or b"", hd=hd)
             files = {"image": ("input.png", img_png, "image/png")}
             if mask:
                 files["mask"] = ("mask.png", mask, "image/png")
-            data = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": auto_sz if size == "auto" else size}
+            data = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": auto_sz if size == "auto" else size, "quality": quality}
             if bg and bg != "auto":
                 data["background"] = bg
             r = await client.post(f"{c['base_url']}/images/edits", headers=_headers(c), files=files, data=data)
         else:
-            payload = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": "1024x1024" if size == "auto" else size}
+            payload = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": "1024x1024" if size == "auto" else size, "quality": quality}
             if bg and bg != "auto":
                 payload["background"] = bg
             r = await client.post(f"{c['base_url']}/images/generations", headers=_headers(c), json=payload)

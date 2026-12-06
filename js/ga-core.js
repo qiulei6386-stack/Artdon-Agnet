@@ -13,7 +13,28 @@ const blobs={};
 GA.fileUrl=async id=>{if(blobs[id])return blobs[id];const r=await fetch(`${SAPI.API}/agent/files/${id}`,{headers:{Authorization:'Bearer '+B.tok},cache:'no-store'});
   if(!r.ok)throw new Error('文件不可用');return blobs[id]=URL.createObjectURL(await r.blob());};
 GA.img=(id,cls)=>{const u=blobs[id];if(!u)GA.fileUrl(id).then(()=>GA.render()).catch(()=>{});return u?`<img class="${cls||''}" src="${u}" alt="">`:'<span class="ga-ph"></span>';};
-GA.download=async(id,name)=>{try{const u=await GA.fileUrl(id);const a=document.createElement('a');a.href=u;a.download=name||('file-'+id);a.click();}catch(e){toast(e.message);}};
+GA.download=async(id,name)=>{try{const f=GA.files[id]||{},fn=name||f.name||(`artdon-file-${id}.png`);
+  const u=await GA.fileUrl(id);const a=document.createElement('a');a.href=u;a.download=fn;a.style.display='none';
+  document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),200);toast('已开始下载：'+fn);}catch(e){toast('下载失败：'+e.message);}};
+
+let lbState={id:null,zoom:false,bg:'chk',busy:false};
+function renderLightbox(){
+  let el=document.getElementById('gaLb');
+  if(!lbState.id){if(el)el.remove();return;}
+  if(!el){el=document.createElement('div');el.id='gaLb';el.addEventListener('click',e=>{if(e.target===el||e.target.classList.contains('ga-lbb'))A.gaLbClose();});document.body.appendChild(el);}
+  const id=lbState.id,f=GA.files[id]||{},sz=f.size?(f.size>=1048576?(f.size/1048576).toFixed(2)+' MB':Math.round(f.size/1024)+' KB'):'';
+  const u=blobs[id]||'';if(!u)GA.fileUrl(id).then(()=>renderLightbox()).catch(e=>{toast(e.message);A.gaLbClose();});
+  const bgLbl={chk:'棋盘格',dark:'深色背景',white:'纯白背景'}[lbState.bg];
+  el.innerHTML=`<div class="ga-lbh"><b data-notr>${esc(f.name||'图片 #'+id)}</b><span id="gaLbDim" class="mut">${sz}</span><span class="sp"></span>
+    <button class="sm" data-act="gaLbZoom">${lbState.zoom?'适应窗口':'1:1 原尺寸'}</button>
+    <button class="sm" data-act="gaLbBg">背景：${bgLbl}</button>
+    <button class="sm" data-act="gaUpscale" data-v="${id}"${lbState.busy?' disabled':''}>${lbState.busy?'正在 3K 超清放大…':'✨ AI 超清放大 (3K)'}</button>
+    <button class="sm pri" data-act="gaDl" data-v="${id}">⬇ 下载高清原图</button>
+    <button class="ghost" data-act="gaLbClose" aria-label="关闭">✕</button></div>
+    <div class="ga-lbb bg-${lbState.bg}${lbState.zoom?' zoom':''}">${u?`<img src="${u}" alt="" onload="const d=document.getElementById('gaLbDim');if(d)d.textContent=this.naturalWidth+'×'+this.naturalHeight+'${sz?' · '+sz:''}';">`:'<span class="note">加载高清原图中…</span>'}</div>`;
+}
+GA.openLightbox=id=>{lbState={id:+id,zoom:false,bg:((GA.files[id]||{}).deliverable_key==='cutout'||String((GA.files[id]||{}).name||'').includes('transparent'))?'chk':'dark',busy:false};renderLightbox();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&lbState.id)A.gaLbClose();});
 GA.upload=async file=>{const fd=new FormData();fd.append('file',file);const r=await fetch(`${SAPI.API}/agent/files`,{method:'POST',headers:{Authorization:'Bearer '+B.tok},body:fd});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||('上传失败：'+file.name));GA.files[j.id]=j;return j;};
 /* 流式：POST 后逐段读取 Server-Sent Events（只走本人这次请求，不经过公共推送） */
@@ -66,7 +87,15 @@ Object.assign(A,{
   gaClose(){GA.open=false;GA.render();},
   gaSide(){GA.side=!GA.side;GA.render();},
   gaView(v){GA.view=v;if(v==='caps')GA.loadCaps();if(v==='task'&&GA.taskId)GA.loadTask(GA.taskId);GA.render();},
-  gaTask(id){GA.openAt('task',id);}
+  gaTask(id){GA.openAt('task',id);},
+  gaImgOpen(id){GA.openLightbox(+id);},
+  gaLbClose(){lbState.id=null;renderLightbox();},
+  gaLbZoom(){lbState.zoom=!lbState.zoom;renderLightbox();},
+  gaLbBg(){const ord=['chk','dark','white'];lbState.bg=ord[(ord.indexOf(lbState.bg)+1)%ord.length];renderLightbox();},
+  async gaUpscale(id){if(lbState.busy)return;lbState.busy=true;if(lbState.id)renderLightbox();toast('正在调用 GPT Image 2.6 进行 3K 超清放大…');
+    try{const r=await api(`/agent/files/${id}/upscale`,{method:'POST'});const nf=r.file;GA.files[nf.id]=nf;await GA.fileUrl(nf.id);
+      toast(`超清放大完成：${nf.meta_json&&nf.meta_json.width||''}×${nf.meta_json&&nf.meta_json.height||''}`);lbState.busy=false;GA.openLightbox(nf.id);GA.render();if(SAPI.syncCanvasFromReal)SAPI.syncCanvasFromReal();}
+    catch(e){lbState.busy=false;if(lbState.id)renderLightbox();toast('放大失败：'+e.message);}}
 });
 const agOpenAt=AG.openAt;AG.openAt=(...a)=>{if(GA.open){GA.open=false;GA.render();}return agOpenAt(...a);};
 window.addEventListener('hashchange',()=>{if(B.tok&&fromHash())GA.openAt(GA.view,GA.view==='task'?GA.taskId:GA.convId);});

@@ -3,7 +3,7 @@
 (function(){
 const SAPI=window.__slApi,GA=window.GA;if(!SAPI||!GA)return;
 const {api}=SAPI;
-GA.TOOLS={read_file:'读取文件',analyze_image:'分析图片',remove_background:'去背',white_background:'白底版',web_search:'联网检索',fetch_page:'读取网页',
+GA.TOOLS={read_file:'读取文件',analyze_image:'分析图片',remove_background:'去背',white_background:'白底版',edit_image:'AI 改图',generate_image:'AI 生图',upscale_image:'超清放大',web_search:'联网检索',fetch_page:'读取网页',
   verify_specs:'核对参数',sheet_sum:'表格计算',write_text:'写稿',make_docx:'生成 DOCX',check_deliverables:'交付前检查'};
 const DST={ok:['f','已交付'],pending:['i','待办'],running:['m','进行中'],queued:['m','排队中']};
 const SST={done:'f',failed:'x',skipped:'u',running:'m',queued:'u',pending:'u',cancelled:'u'};
@@ -12,17 +12,18 @@ GA.text=id=>{if(texts[id]!=null)return texts[id];texts[id]='';GA.fileUrl(id).the
 const isImg=f=>f&&f.mime&&f.mime.startsWith('image/'),isTxt=f=>f&&f.mime&&f.mime.startsWith('text/');
 function fileView(t,fid,key){
   const f=GA.files[fid]||{name:'#'+fid};
-  const dl=`<button class="ghost sm" data-act="gaDl" data-v="${fid}">下载 ${esc(f.name)}${f.version>1?' · v'+f.version:''}</button>`;
+  const dl=`<button class="ghost sm" data-act="gaDl" data-v="${fid}">⬇ 下载 ${esc(f.name)}${f.version>1?' · v'+f.version:''}</button>`;
   if(isImg(f)){const orig=f.parent_file_id;
-    return `<div class="ga-cmp">${orig?`<figure><figcaption>原图</figcaption>${GA.img(orig)}</figure>`:''}<figure><figcaption>结果${f.mime==='image/png'&&key==='cutout'?'（棋盘格 = 透明）':''}</figcaption><div class="${key==='cutout'?'ga-chk':''}">${GA.img(fid)}</div></figure></div>
-      ${(f.meta_json||{}).check?`<small class="mut">${esc(chkLine(f.meta_json.check))}</small>`:''}<div>${dl}</div>`;}
+    return `<div class="ga-cmp">${orig?`<figure><figcaption>原图（点击放大）</figcaption><button class="ga-imgbtn" data-act="gaImgOpen" data-v="${orig}" title="放大查看">${GA.img(orig)}</button></figure>`:''}<figure><figcaption>结果${f.mime==='image/png'&&key==='cutout'?'（棋盘格 = 透明 · 点击放大）':'（点击放大）'}</figcaption><button class="ga-imgbtn ${key==='cutout'?'ga-chk':''}" data-act="gaImgOpen" data-v="${fid}" title="放大查看高清原图">${GA.img(fid)}</button></figure></div>
+      ${(f.meta_json||{}).check?`<small class="mut">${esc(chkLine(f.meta_json.check))}</small>`:''}<div class="ga-row"><button class="sm" data-act="gaImgOpen" data-v="${fid}">🔍 放大看高清</button><button class="sm" data-act="gaUpscale" data-v="${fid}">✨ 3K 超清放大</button>${dl}</div>`;}
   if(isTxt(f))return `<pre class="ga-pre" data-notr>${esc(GA.text(fid).slice(0,2400))}</pre><div>${dl}</div>`;
   return `<div>${dl}</div>`;
 }
-const chkLine=c=>`检查：透明 ${c.transparent_pct}% · 主体像素${c.subject_pixels_unchanged?'未改动':'有改动'} · 细线保留 ${c.dark_detail_kept_pct}%${c.enclosed_light_kept_pct!=null?' · 内部浅色保留 '+c.enclosed_light_kept_pct+'%':''}${(c.problems||[]).length?' · 问题：'+c.problems.join('、'):''}`;
+const chkLine=c=>c.ai_cutout?`AI 去背：透明 ${c.transparent_pct}% · ${c.width||''}×${c.height||''}${(c.problems||[]).length?' · 问题：'+c.problems.join('、'):''}`
+  :`检查：透明 ${c.transparent_pct}% · 主体像素${c.subject_pixels_unchanged?'未改动':'有改动'} · 细线保留 ${c.dark_detail_kept_pct}%${c.enclosed_light_kept_pct!=null?' · 内部浅色保留 '+c.enclosed_light_kept_pct+'%':''}${(c.problems||[]).length?' · 问题：'+c.problems.join('、'):''}`;
 GA.deliverables=(t,list,full)=>`<div class="ga-dl">${list.map(d=>{const s=DST[d.status]||['u',d.status];
   return `<div class="ga-di"><div class="ag-h"><b>${esc(d.label)}</b>${tag(s[0],s[1])}<span class="sp"></span>${full&&d.status==='ok'?`<button class="ghost sm" data-act="gaRevise" data-v="${t.id}:${d.key}">只改这一项</button>`:''}</div>
-    ${d.note?`<small class="mut">${esc(d.note)}</small>`:''}${full?(d.file_ids||[]).map(fid=>fileView(t,fid,d.key)).join(''):`<div class="ga-fs">${(d.file_ids||[]).map(fid=>{const f=GA.files[fid]||{};return isImg(f)?`<span class="ga-fc img ${d.key==='cutout'?'ga-chk':''}">${GA.img(fid)}</span>`:`<button class="ghost sm" data-act="gaDl" data-v="${fid}">📄 ${esc(f.name||'#'+fid)}</button>`;}).join('')}</div>`}</div>`;}).join('')}</div>`;
+    ${d.note?`<small class="mut">${esc(d.note)}</small>`:''}${full?(d.file_ids||[]).map(fid=>fileView(t,fid,d.key)).join(''):`<div class="ga-fs">${(d.file_ids||[]).map(fid=>{const f=GA.files[fid]||{};return isImg(f)?`<div class="ga-imgcard"><button class="ga-imgbtn ${d.key==='cutout'?'ga-chk':''}" data-act="gaImgOpen" data-v="${fid}" title="点击放大查看高清原图">${GA.img(fid)}</button><div class="ga-imgmeta"><b data-notr>${esc(f.name||'图片 #'+fid)}</b><div class="ga-row"><button class="ghost sm" data-act="gaImgOpen" data-v="${fid}">🔍 放大</button><button class="ghost sm" data-act="gaUpscale" data-v="${fid}">✨ 3K超清</button><button class="sm pri" data-act="gaDl" data-v="${fid}">⬇ 下载</button></div></div></div>`:`<button class="ghost sm" data-act="gaDl" data-v="${fid}">📄 ${esc(f.name||'#'+fid)}</button>`;}).join('')}</div>`}</div>`;}).join('')}</div>`;
 
 GA.viewTask=()=>{
   const d=GA.tasks[GA.taskId];

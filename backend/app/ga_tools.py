@@ -19,6 +19,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "white_background": {"label": "白底版", "args": ["file_id", "cutout_step"]},
     "edit_image": {"label": "AI 改图 / 换背景", "args": ["file_id", "prompt"]},
     "generate_image": {"label": "AI 生成图片", "args": ["prompt"]},
+    "upscale_image": {"label": "AI 超清放大 (3K HD)", "args": ["file_id"]},
     "web_search": {"label": "联网检索", "args": ["query"]},
     "fetch_page": {"label": "读取网页", "args": ["url"]},
     "verify_specs": {"label": "核对型号与参数", "args": []},
@@ -130,6 +131,20 @@ async def t_generate_image(c: Ctx, a: dict) -> dict:
     png = await image_request(c.owner, "generate", a.get("prompt") or c.task["goal"], size="1024x1024", bg="auto", task=c.task["id"])
     art = c.artifact("generated-image.png", png, "image_gen", "image/png", meta={"engine": f"OpenAI {mdl}"})
     return {"file_id": art["id"], "note": f"AI 生成图片完成（{mdl}）", "files": [art["id"]]}
+
+
+async def t_upscale_image(c: Ctx, a: dict) -> dict:
+    from PIL import Image
+    row = c.file(a["file_id"])
+    raw = F.data(row)
+    bg = "transparent" if Image.open(io.BytesIO(raw)).mode in ("RGBA", "LA") else "auto"
+    mdl = config("image_edit")["model"]
+    png = await image_request(c.owner, "edit", "Upscale to ultra-high-definition 3K clarity with sharp edges and preserve exact subject and transparency.",
+                              image=raw, size="auto", bg=bg, quality="high", hd=True, task=c.task["id"])
+    im = Image.open(io.BytesIO(png))
+    art = c.artifact(row["name"].rsplit(".", 1)[0] + "-HD.png", png, "upscale", "image/png", parent=row["id"],
+                     meta={"engine": f"OpenAI {mdl} (3K HD)", "width": im.width, "height": im.height, "hd": True})
+    return {"file_id": art["id"], "note": f"AI 超清放大（{im.width}×{im.height} · {mdl}）", "files": [art["id"]]}
 
 
 async def t_web_search(c: Ctx, a: dict) -> dict:
@@ -320,6 +335,6 @@ async def t_check(c: Ctx, a: dict) -> dict:
 
 
 RUN = {"read_file": t_read_file, "analyze_image": t_analyze_image, "remove_background": t_remove_background, "white_background": t_white_background,
-       "edit_image": t_edit_image, "generate_image": t_generate_image,
+       "edit_image": t_edit_image, "generate_image": t_generate_image, "upscale_image": t_upscale_image,
        "web_search": t_web_search, "fetch_page": t_fetch_page, "verify_specs": t_verify_specs, "sheet_sum": t_sheet_sum, "write_text": t_write_text,
        "make_docx": t_make_docx, "check_deliverables": t_check}

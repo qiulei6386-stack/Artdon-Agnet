@@ -91,4 +91,21 @@
 .ga-pt .ag-h{margin-bottom:3px}
 .ga-pt .mut{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 #pHead .ga-handb{font-size:12px;padding:2px 8px;margin-left:auto;margin-right:4px;border-color:var(--acc);color:var(--acc)}
+.ga-imgbtn{display:block;padding:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;cursor:zoom-in;background:none;max-width:100%}
+.ga-imgbtn:hover{border-color:var(--acc)}
+.ga-imgbtn img{display:block;max-width:100%;height:auto}
+.ga-imgcard{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--panel2);width:100%;box-sizing:border-box}
+.ga-imgcard .ga-imgbtn{flex:none;width:84px;height:84px;display:grid;place-items:center}
+.ga-imgcard .ga-imgbtn img{max-width:84px;max-height:84px;object-fit:contain}
+.ga-imgmeta{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ga-imgmeta b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gaLb{position:fixed;inset:0;z-index:95;background:rgba(6,8,14,.94);display:flex;flex-direction:column}
+.ga-lbh{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.ga-lbb{flex:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:20px}
+.ga-lbb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 12px 36px rgba(0,0,0,.45)}
+.ga-lbb.zoom{display:block;text-align:center}
+.ga-lbb.zoom img{max-width:none;max-height:none}
+.ga-lbb.bg-chk{background-color:#fff;background-image:linear-gradient(45deg,#d8dce3 25%,transparent 25%,transparent 75%,#d8dce3 75%),linear-gradient(45deg,#d8dce3 25%,transparent 25%,transparent 75%,#d8dce3 75%);background-size:24px 24px;background-position:0 0,12px 12px}
+.ga-lbb.bg-dark{background:#0b0e17}
+.ga-lbb.bg-white{background:#ffffff}
 @media (max-width:760px){#gaw .ga-side{position:absolute;z-index:3;top:46px;bottom:0;box-shadow:4px 0 18px rgba(0,0,0,.25)}.ga-b{max-width:94%}}
