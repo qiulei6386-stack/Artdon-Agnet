@@ -236,3 +236,7 @@ html[data-theme=light] .gzq-res>div{background:#f1f5f9}
 .gzq-res small{display:block;font-size:10.5px;color:var(--mut)}
 .gzq-res b{display:block;font-size:15px;margin:2px 0}
 .gzq-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.gzq-st{display:inline-block;padding:2px 6px;border-radius:6px;font-size:11px;background:rgba(148,163,184,.18)}
+.gzq-st.wait{background:rgba(56,189,248,.16);color:#0284c7}.gzq-st.dr{background:rgba(245,158,11,.18);color:#b45309}
+.gzq-st.rev{background:rgba(99,102,241,.18);color:#4f46e5}.gzq-st.ok{background:rgba(16,185,129,.18);color:#047857}
+.gzq-st.err{background:rgba(239,68,68,.16);color:#dc2626}

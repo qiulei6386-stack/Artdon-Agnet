@@ -132,10 +132,40 @@ foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
     ];
 }
 
+$docProfiles = ['headers' => [], 'banks' => [], 'terms' => []];
+$pStmt = $db->query('SELECT profile_type, legacy_id, name, value_json FROM quotation_document_profiles ORDER BY profile_type ASC, legacy_id ASC');
+foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+    $val = json_decode((string) $pr['value_json'], true) ?: [];
+    $pt = (string) $pr['profile_type'];
+    if ($pt === 'header') {
+        $docProfiles['headers'][] = ['id' => (int) $pr['legacy_id'], 'name' => (string) $pr['name'], 'value' => $val];
+    } elseif ($pt === 'bank') {
+        $docProfiles['banks'][] = ['id' => (int) $pr['legacy_id'], 'name' => (string) $pr['name'], 'value' => $val];
+    } elseif ($pt === 'terms') {
+        $docProfiles['terms'][] = ['id' => (int) $pr['legacy_id'], 'name' => (string) $pr['name'], 'value' => $val];
+    }
+}
+
+$customers = [];
+$custStmt = $db->query("SELECT public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE deleted_at IS NULL AND status='active' ORDER BY updated_at DESC LIMIT 2000");
+foreach ($custStmt->fetchAll(PDO::FETCH_ASSOC) as $cu) {
+    $customers[] = [
+        'public_id' => (string) $cu['public_id'],
+        'code' => (string) ($cu['code'] ?? ''),
+        'name' => (string) ($cu['name'] ?? ''),
+        'name_en' => (string) ($cu['name_en'] ?? ''),
+        'country_code' => (string) ($cu['country_code'] ?? ''),
+        'address' => (string) ($cu['address'] ?? ''),
+        'owner_user_id' => (int) ($cu['owner_user_id'] ?? 0),
+    ];
+}
+
 echo json_encode([
     'fx' => $fx,
     'policy' => $policy,
     'std_configs' => $stdConfigs,
     'boms' => $boms,
     'components' => $components,
+    'doc_profiles' => $docProfiles,
+    'customers' => $customers,
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
