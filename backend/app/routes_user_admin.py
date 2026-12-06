@@ -1,0 +1,185 @@
+"""Admin RBAC user management, 2FA policy assignment, audit logs, and reserved Guangzhou ERP user pull endpoint."""
+import json
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+from .auth import hash_password, require_perm, require_sync_token
+from .auth_security import ALL_PERMS, ROLE_PERMS, effective_perms, log_audit, must_use_2fa
+from .db import pool
+from .routes_users import USER_RE, req_ip
+
+router = APIRouter(prefix="/api/v1", tags=["user-admin"])
+
+
+class UserCreateReq(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+    email: str = ""
+    role: str = "sales"
+    require_2fa: bool = False
+    permissions: dict[str, bool] = {}
+
+
+class UserPatchReq(BaseModel):
+    display_name: str | None = None
+    email: str | None = None
+    role: str | None = None
+    status: str | None = None
+    require_2fa: bool | None = None
+    permissions: dict[str, bool] | None = None
+    force_logout: bool = False
+
+
+class ErpUserItem(BaseModel):
+    gz_user_id: int
+    username: str
+    display_name: str = ""
+    email: str = ""
+    dept: str = ""
+    role_hint: str = "sales"
+    active: bool = True
+
+
+class ErpUserSyncReq(BaseModel):
+    users: list[ErpUserItem]
+
+
+@router.get("/users")
+def list_users(admin: dict = Depends(require_perm("can_manage_users"))):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, username, display_name, email, role, status, permissions_json,
+                          require_2fa, totp_verified, source, gz_user_id, gz_dept, last_login_at, created_at
+                   FROM users ORDER BY id ASC"""
+            )
+            rows = cur.fetchall()
+    for r in rows:
+        r["effective_perms"] = effective_perms(r)
+        r["must_use_2fa"] = must_use_2fa(r)
+    return rows
+
+
+@router.post("/users")
+def create_user(req: UserCreateReq, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    uname = req.username.strip()
+    if not USER_RE.fullmatch(uname):
+        raise HTTPException(status_code=400, detail="账号名需 3–32 位字母、数字、点或下划线")
+    if req.role not in ROLE_PERMS:
+        raise HTTPException(status_code=400, detail="无效角色")
+    if len(req.password) < 8:
+        raise HTTPException(status_code=400, detail="初始密码至少 8 位")
+    perms = {k: bool(v) for k, v in req.permissions.items() if k in ALL_PERMS}
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE lower(username) = lower(%s)", (uname,))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail="账号已存在")
+            cur.execute(
+                """INSERT INTO users (username, display_name, email, password_hash, role, status, require_2fa, permissions_json, source)
+                   VALUES (%s,%s,%s,%s,%s,'active',%s,%s::jsonb,'local') RETURNING id""",
+                (uname, req.display_name.strip() or uname, req.email.strip().lower(), hash_password(req.password), req.role, req.require_2fa, json.dumps(perms)),
+            )
+            uid = int(cur.fetchone()["id"])
+        conn.commit()
+    log_audit(admin["sub"], "user_create", uname, req_ip(request), True, f"role={req.role} req_2fa={req.require_2fa}")
+    return {"ok": True, "id": uid}
+
+
+@router.patch("/users/{uid}")
+def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    if req.role is not None and req.role not in ROLE_PERMS:
+        raise HTTPException(status_code=400, detail="无效角色")
+    if req.status is not None and req.status not in ("active", "disabled", "pending_approval"):
+        raise HTTPException(status_code=400, detail="无效状态")
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM users WHERE id = %s", (uid,))
+            target = cur.fetchone()
+            if not target:
+                raise HTTPException(status_code=404, detail="账号不存在")
+            if target["role"] == "super_admin" and req.status and req.status != "active":
+                raise HTTPException(status_code=400, detail="不可停用系统超级管理员")
+            perms = {k: bool(v) for k, v in req.permissions.items() if k in ALL_PERMS} if req.permissions is not None else target["permissions_json"]
+            bump = 1 if (req.force_logout or (req.status and req.status != "active") or (req.require_2fa is True and not target["totp_verified"])) else 0
+            cur.execute(
+                """UPDATE users SET
+                       display_name = COALESCE(%s, display_name),
+                       email = COALESCE(%s, email),
+                       role = COALESCE(%s, role),
+                       status = COALESCE(%s, status),
+                       require_2fa = COALESCE(%s, require_2fa),
+                       permissions_json = %s::jsonb,
+                       token_version = token_version + %s
+                   WHERE id = %s RETURNING id, username, role, status, require_2fa""",
+                (req.display_name, req.email, req.role, req.status, req.require_2fa, json.dumps(perms or {}), bump, uid),
+            )
+            updated = cur.fetchone()
+        conn.commit()
+    log_audit(admin["sub"], "user_patch", target["username"], req_ip(request), True, f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}")
+    return updated
+
+
+@router.post("/users/{uid}/reset-2fa")
+def reset_user_2fa(uid: int, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE users SET totp_secret_enc = '', totp_verified = FALSE, last_totp_step = 0,
+                       totp_recovery_hashes = '[]'::jsonb, token_version = token_version + 1
+                   WHERE id = %s RETURNING username""",
+                (uid,),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="账号不存在")
+        conn.commit()
+    log_audit(admin["sub"], "user_reset_2fa", row["username"], req_ip(request), True, "管理员重置 2FA 并强制下线")
+    return {"ok": True}
+
+
+@router.get("/auth/audit-logs")
+def audit_logs(admin: dict = Depends(require_perm("can_manage_users"))):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM auth_audit_logs ORDER BY id DESC LIMIT 80")
+            return cur.fetchall()
+
+
+@router.post("/erp/users/sync")
+def sync_erp_users(req: ErpUserSyncReq, _tok: str = Depends(require_sync_token)):
+    """Reserved interface for pulling Guangzhou ERP accounts (protected by X-ERP-Sync-Token + IP allowlist)."""
+    created = updated = 0
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for item in req.users:
+                role = item.role_hint if item.role_hint in ROLE_PERMS and item.role_hint != "super_admin" else "sales"
+                st = "active" if item.active else "disabled"
+                cur.execute("SELECT id FROM users WHERE gz_user_id = %s OR username = %s LIMIT 1", (item.gz_user_id, item.username))
+                row = cur.fetchone()
+                if row:
+                    cur.execute(
+                        """UPDATE users SET display_name=%s, email=%s, role=%s, status=%s, source='gz_erp',
+                               gz_user_id=%s, gz_dept=%s WHERE id=%s""",
+                        (item.display_name or item.username, item.email.lower(), role, st, item.gz_user_id, item.dept, row["id"]),
+                    )
+                    updated += 1
+                else:
+                    cur.execute(
+                        """INSERT INTO users (username, display_name, email, password_hash, role, status, source, gz_user_id, gz_dept, require_2fa)
+                           VALUES (%s,%s,%s,%s,%s,%s,'gz_erp',%s,%s,%s)""",
+                        (item.username, item.display_name or item.username, item.email.lower(), hash_password("GzSyncTemp!2026"), role, st, item.gz_user_id, item.dept, role in ("admin", "manager")),
+                    )
+                    created += 1
+        conn.commit()
+    log_audit("gz_erp_sync", "erp_users_sync", "gz_erp", "erp", True, f"created={created} updated={updated}")
+    return {"created": created, "updated": updated}
+
+
+@router.get("/erp/users/status")
+def erp_user_sync_status(admin: dict = Depends(require_perm("can_manage_users"))):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS cnt, MAX(created_at) AS last_at FROM users WHERE source = 'gz_erp'")
+            r = cur.fetchone() or {}
+    return {"gz_user_count": int(r.get("cnt") or 0), "last_sync_at": r.get("last_at"), "endpoint": "/api/v1/erp/users/sync"}

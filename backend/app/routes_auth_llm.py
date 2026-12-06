@@ -1,17 +1,12 @@
 """Auth, Health, Server-side LLM config, and External System endpoints."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import create_jwt, require_user, verify_password
+from .auth import require_perm, require_user
 from .db import pool
 from .events import get_redis
 from .llm_service import test_provider
 
 router = APIRouter(prefix="/api/v1", tags=["auth-llm"])
-
-
-class LoginReq(BaseModel):
-    username: str
-    password: str
 
 
 class ProviderUpdateReq(BaseModel):
@@ -49,22 +44,6 @@ def health():
     return {"ok": db_ok and redis_ok, "db": "ok" if db_ok else "error", "redis": "ok" if redis_ok else "error"}
 
 
-@router.post("/auth/login")
-def login(req: LoginReq):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT username, password_hash, role FROM users WHERE username = %s", (req.username,))
-            user = cur.fetchone()
-    if not user or not verify_password(req.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
-    return {"token": create_jwt(user["username"], user["role"]), "username": user["username"], "role": user["role"]}
-
-
-@router.get("/auth/me")
-def me(user: dict = Depends(require_user)):
-    return {"username": user["sub"], "role": user.get("role", "admin")}
-
-
 @router.get("/llm/providers")
 def list_providers(user: dict = Depends(require_user)):
     with pool.connection() as conn:
@@ -86,7 +65,7 @@ def list_providers(user: dict = Depends(require_user)):
 
 
 @router.put("/llm/providers/{provider}")
-def update_provider(provider: str, req: ProviderUpdateReq, user: dict = Depends(require_user)):
+def update_provider(provider: str, req: ProviderUpdateReq, user: dict = Depends(require_perm("can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT provider FROM llm_providers WHERE provider = %s", (provider,))
@@ -119,7 +98,7 @@ def list_tasks(user: dict = Depends(require_user)):
 
 
 @router.put("/llm/tasks/{task_key}")
-def update_task(task_key: str, req: TaskUpdateReq, user: dict = Depends(require_user)):
+def update_task(task_key: str, req: TaskUpdateReq, user: dict = Depends(require_perm("can_manage_llm"))):
     if req.mode not in ("demo", "real"):
         raise HTTPException(status_code=400, detail="mode must be demo or real")
     with pool.connection() as conn:
@@ -152,7 +131,7 @@ def list_systems(user: dict = Depends(require_user)):
 
 
 @router.put("/systems/{sys_key}")
-def update_system(sys_key: str, req: SystemUpdateReq, user: dict = Depends(require_user)):
+def update_system(sys_key: str, req: SystemUpdateReq, user: dict = Depends(require_perm("can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(

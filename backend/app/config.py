@@ -14,6 +14,7 @@ class Settings:
     admin_password: str
     upload_dir: str
     pdf_dir: str
+    google_client_id: str = ""
 
 
 def get_settings() -> Settings:
@@ -27,6 +28,7 @@ def get_settings() -> Settings:
         admin_password=os.environ.get("ADMIN_PASSWORD", "changeme"),
         upload_dir=os.environ.get("UPLOAD_DIR", "/data/uploads"),
         pdf_dir=os.environ.get("PDF_DIR", "/data/pdfs"),
+        google_client_id=os.environ.get("GOOGLE_CLIENT_ID", ""),
     )
 
 

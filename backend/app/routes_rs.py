@@ -186,6 +186,8 @@ async def review(req: ReviewReq, user: dict = Depends(require_user)):
     already-onboarded, outdated reports, conflicts, dropped or opted-out leads keep their state with a stated reason."""
     if req.decision not in ("onboard", "hold"):
         raise HTTPException(status_code=400, detail="不支持的决定")
+    if req.decision == "onboard" and not (user.get("perms") or {}).get("can_onboard_crm"):
+        raise HTTPException(status_code=403, detail="权限不足：需要 can_onboard_crm（且需完成 Google 验证）")
     seen: dict[int, ReviewItem] = {}
     for it in req.items:
         seen.setdefault(it.lead_id, it)
