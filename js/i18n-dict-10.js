@@ -162,4 +162,40 @@
 已有|existing
 自动背调规则|Auto research rule
 批量导入|Bulk import
-智能派活推荐|Smart dispatch picks`);
+智能派活推荐|Smart dispatch picks
+波浪交错|Wave
+相邻步骤一上一下错开|Neighbouring steps alternate up and down
+横向更紧凑|more compact horizontally
+阶梯下行|Staircase
+每一步向右下迈一级|Each step moves one tread down and right
+像台阶一样读下去|read it like a flight of stairs
+时间轴|Timeline
+沿一条竖轴左右交替排开|Alternating left and right along a vertical axis
+适合窄屏和长流程|good for narrow screens and long flows
+销售漏斗|Sales funnel
+上宽下窄逐层收拢|Wide at the top, narrowing row by row
+从线索一路收敛到订单|from leads down to the order
+鱼骨主干|Fishbone
+最长的主线拉成一条直线|The longest main line is pulled straight
+分支挂在上下两侧|branches hang above and below
+进度看板|Progress board
+按当前客户的进度分栏|Columns by this customer's progress
+待你处理|Needs you
+进行中|In progress
+未开始|Not started
+环形轨道|Orbit ring
+流程绕成一圈顺时针运转|The flow runs clockwise around a ring
+独立的|standalone
+放在圆心|sit in the centre
+螺旋星系|Spiral galaxy
+从中心的第一步向外一圈圈展开|Unwinds outward from the first step in the centre
+蜂巢|Honeycomb
+隔行错开半格的蜂窝排列|Rows offset by half a cell like a honeycomb
+密而不乱|dense but tidy
+按流程走向|By flow direction
+按业务结构|By business structure
+造型|Shapes
+把鼠标移到某个布局上看说明|Hover a layout to read about it
+点击即可切换|click to switch
+缩略图就是这条流程排出来的样子|each thumbnail is this flow arranged that way
+种布局|layouts`);

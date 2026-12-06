@@ -1,4 +1,4 @@
-/* Soulighting AI Workflow Center · js/layouts.js — 画布一键排布：5 种预设布局（横向流水 / 纵向瀑布 / 蛇形折返 / 泳道分组 / 紧凑网格）+ 我的布局（按账号云端保存）+ 恢复默认 */
+/* Soulighting AI Workflow Center · js/layouts.js — 画布一键排布：基础 5 种预设布局（横向流水 / 纵向瀑布 / 蛇形折返 / 泳道分组 / 紧凑网格，更多造型见 js/layouts-more.js）+ 实时缩略图面板+ 我的布局（按账号云端保存）+ 恢复默认 */
 'use strict';
 (function(){
 const SAPI=window.__slApi;
@@ -35,21 +35,21 @@ function placeRes(sc,g,out,side){
 const perRow=(L,max)=>L<=max?L:Math.ceil(L/Math.ceil(L/max));
 
 const PRESETS=[
-  {k:'h',name:'横向流水',desc:'从左到右分层，长流程自动折行',ico:'<rect x="2" y="7" width="5" height="4" rx="1"/><rect x="9.5" y="7" width="5" height="4" rx="1"/><rect x="17" y="7" width="5" height="4" rx="1"/><path d="M7 9h2.5M14.5 9H17"/><rect x="2" y="15" width="5" height="4" rx="1"/><rect x="9.5" y="15" width="5" height="4" rx="1"/><path d="M7 17h2.5M19.5 11v2.5H4.5V15"/>',
+  {k:'h',grp:'flow',name:'横向流水',desc:'从左到右分层，长流程自动折行',
    run(sc,g){const out={},per=perRow(g.cols.length,5);let y=0;
      for(let r=0;r*per<g.cols.length;r++){const row=g.cols.slice(r*per,(r+1)*per),tall=Math.max(...row.map(c=>c.length));let x=0;
        row.forEach(c=>{const off=(tall-c.length)*(g.H+GY)/2;c.forEach((id,i)=>out[id]={x,y:Math.round(y+off+i*(g.H+GY))});x+=g.W+GX;});y+=tall*(g.H+GY)-GY+ROW_GAP;}
      placeRes(sc,g,out,'above');return out;}},
-  {k:'v',name:'纵向瀑布',desc:'从上到下分层，同层左右并排',ico:'<rect x="9" y="1.5" width="6" height="4" rx="1"/><rect x="4" y="10" width="6" height="4" rx="1"/><rect x="14" y="10" width="6" height="4" rx="1"/><rect x="9" y="18.5" width="6" height="4" rx="1"/><path d="M12 5.5v2H7V10M12 7.5h5V10M7 14v2.5h5v2M17 14v2.5h-5"/>',
+  {k:'v',grp:'flow',name:'纵向瀑布',desc:'从上到下分层，同层左右并排',
    run(sc,g){const out={},wide=Math.max(...g.cols.map(c=>c.length)),SX=g.W+230;
      g.cols.forEach((c,l)=>{const off=(wide-c.length)*SX/2;c.forEach((id,i)=>out[id]={x:Math.round(off+i*SX),y:l*(g.H+GY+20)});});
      placeRes(sc,g,out,'left');return out;}},
-  {k:'s',name:'蛇形折返',desc:'逐行往返排列，很长的流程也能一屏看完',ico:'<rect x="2" y="3" width="5" height="4" rx="1"/><rect x="9.5" y="3" width="5" height="4" rx="1"/><rect x="17" y="3" width="5" height="4" rx="1"/><rect x="17" y="11" width="5" height="4" rx="1"/><rect x="9.5" y="11" width="5" height="4" rx="1"/><rect x="2" y="11" width="5" height="4" rx="1"/><rect x="2" y="19" width="5" height="3.5" rx="1"/><path d="M7 5h2.5M14.5 5H17M19.5 7v4M17 13h-2.5M9.5 13H7M4.5 15v4"/>',
+  {k:'s',grp:'flow',name:'蛇形折返',desc:'逐行往返排列，很长的流程也能一屏看完',
    run(sc,g){const out={},per=perRow(g.cols.length,4);let y=0;
      for(let r=0;r*per<g.cols.length;r++){const row=g.cols.slice(r*per,(r+1)*per),tall=Math.max(...row.map(c=>c.length));
        row.forEach((c,j)=>{const col=r%2?per-1-j:j,off=(tall-c.length)*(g.H+GY)/2;c.forEach((id,i)=>out[id]={x:col*(g.W+GX+40),y:Math.round(y+off+i*(g.H+GY))});});y+=tall*(g.H+GY)-GY+ROW_GAP;}
      placeRes(sc,g,out,'above');return out;}},
-  {k:'l',name:'泳道分组',desc:'按职能分成几条泳道，每条从左到右排列',ico:'<path d="M1.5 8h21M1.5 16h21" stroke-dasharray="2 2"/><rect x="3" y="2.5" width="5" height="3.5" rx="1"/><rect x="10" y="2.5" width="5" height="3.5" rx="1"/><rect x="10" y="10.2" width="5" height="3.5" rx="1"/><rect x="17" y="10.2" width="5" height="3.5" rx="1"/><rect x="17" y="18" width="5" height="3.5" rx="1"/>',
+  {k:'l',grp:'struct',name:'泳道分组',desc:'按职能分成几条泳道，每条从左到右排列',
    run(sc,g){const out={},cat=(B.wfCatalog&&B.wfCatalog.agents)||[],grp=id=>(cat.find(a=>a.id===id)||{}).group||'其他',lanes=[];
      g.ids.slice().sort((a,b)=>g.lv[a]-g.lv[b]).forEach(id=>{const k=grp(id);if(!lanes.includes(k))lanes.push(k);});
      /* 每条泳道只按自己用到的层从左到右紧凑排列（不按全局层对齐，避免出现大片空白的阶梯） */
@@ -57,13 +57,14 @@ const PRESETS=[
        mem.forEach(id=>{const c=lvls.indexOf(g.lv[id]),i=used[c]=(used[c]||0)+1;rows=Math.max(rows,i);out[id]={x:c*(g.W+GX),y:y+(i-1)*(g.H+GY)};});
        y+=rows*(g.H+GY)-GY+ROW_GAP;});
      placeRes(sc,g,out,'above');return out;}},
-  {k:'g',name:'紧凑网格',desc:'按执行顺序排成方阵，适合总览',ico:'<rect x="2" y="2" width="5.5" height="5.5" rx="1"/><rect x="9.25" y="2" width="5.5" height="5.5" rx="1"/><rect x="16.5" y="2" width="5.5" height="5.5" rx="1"/><rect x="2" y="9.25" width="5.5" height="5.5" rx="1"/><rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1"/><rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1"/><rect x="2" y="16.5" width="5.5" height="5.5" rx="1"/><rect x="9.25" y="16.5" width="5.5" height="5.5" rx="1"/>',
+  {k:'g',grp:'shape',name:'紧凑网格',desc:'按执行顺序排成方阵，适合总览',
    run(sc,g){const out={},ord=g.ids.slice().sort((a,b)=>g.lv[a]-g.lv[b]||sc.order.indexOf(a)-sc.order.indexOf(b)),n=ord.length;
      const asp=Math.max(1,stage.clientWidth/Math.max(1,stage.clientHeight)),cols=Math.max(2,Math.min(n,Math.round(Math.sqrt(n*asp*(g.H+ROW_GAP)/(g.W+GX)))));
      ord.forEach((id,i)=>out[id]={x:(i%cols)*(g.W+GX),y:Math.floor(i/cols)*(g.H+ROW_GAP)});
      placeRes(sc,g,out,'above');return out;}}
 ];
 LY.presets=PRESETS;
+LY.h={graph,placeRes,hit,perRow,GX,GY,ROW_GAP}; /* 给 js/layouts-more.js 复用 */
 LY.compute=(k,sc)=>{const p=PRESETS.find(x=>x.k===k);sc=sc||cur();return p&&sc?p.run(sc,graph(sc)):null;};
 
 /* —— 平滑移动到目标位置（连线随每帧重绘一起移动），结束后适配视图并保存到账号 —— */
@@ -86,18 +87,36 @@ const sameAs=(a,b)=>!!b&&Object.keys(b).every(id=>!a[id]||(Math.abs(a[id].x-b[id
 /* 我的布局：服务器返回的 views_json.mine；本机刚保存/删除的以本机为准 */
 function mine(k){if(k in LY.local)return LY.local[k];const w=(B.workflows||[]).find(x=>x.wf_key===k);return w&&w.views_json&&w.views_json.mine||null;}
 
+/* 缩略图：直接用这条工作流在该布局下算出的真实位置画（卡片 = 小方块，连线 = 细线），所见即所得 */
+function thumb(sc,g,out,on){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const b={};
+  g.ids.forEach(id=>{const p=out[id],l=sc.lay[id];if(!p)return;b[id]=[p.x,p.y,l.w,l.h];x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x+l.w);y1=Math.max(y1,p.y+l.h);});
+  const pad=40,W=x1-x0+pad*2,H=y1-y0+pad*2,sw=Math.max(W/96,H/58)*1.1;
+  const ln=g.ed.map(e=>{const a=b[e.a],c=b[e.b];return a&&c?`<line x1="${a[0]+a[2]/2}" y1="${a[1]+a[3]/2}" x2="${c[0]+c[2]/2}" y2="${c[1]+c[3]/2}"/>`:'';}).join('');
+  const rc=Object.values(b).map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="${r[3]*.18}"/>`).join('');
+  return `<svg class="ly-th" viewBox="${x0-pad} ${y0-pad} ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="stroke-width:${sw.toFixed(1)}">${ln}${rc}</svg>`;
+}
+const GROUPS=[['flow','按流程走向'],['struct','按业务结构'],['shape','造型']];
 function panel(){
   let p=document.getElementById('lyPanel');
   if(!p){p=document.createElement('div');p.id='lyPanel';p.className='ui card';stage.append(p);}
-  const sc=cur(),now=snapNow(sc),m=mine(S.scene),login=!!B.tok,curK=PRESETS.find(x=>sameAs(now,LY.compute(x.k,sc)));
+  const sc=cur(),g=graph(sc),now=snapNow(sc),m=mine(S.scene),login=!!B.tok,outs={};
+  PRESETS.forEach(x=>{try{outs[x.k]=x.run(sc,g);}catch(_){}});
+  const curP=PRESETS.find(x=>sameAs(now,outs[x.k]));
   const when=m&&m.saved_at?new Date(m.saved_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  p.innerHTML=`<h6>一键排布<small>${esc(sc.def.title||'')}</small></h6>
-    <div class="ly-list">${PRESETS.map(x=>`<button class="ly-it${curK&&curK.k===x.k?' on':''}" data-act="lyApply" data-v="${x.k}"><svg viewBox="0 0 24 24">${x.ico}</svg><span><b>${x.name}</b><small>${x.desc}</small></span>${curK&&curK.k===x.k?'<em>当前</em>':''}</button>`).join('')}</div>
+  const tile=x=>{const on=curP&&curP.k===x.k;return outs[x.k]?`<button class="ly-tile${on?' on':''}" data-act="lyApply" data-v="${x.k}" data-d="${esc(x.desc)}">${thumb(sc,g,outs[x.k],on)}<b>${x.name}</b>${on?'<em>当前</em>':''}</button>`:'';};
+  p.innerHTML=`<h6>一键排布<small>${PRESETS.length} 种布局 · ${esc(sc.def.title||'')}</small></h6>
+    ${GROUPS.map(([k,t])=>`<div class="ly-grp">${t}</div><div class="ly-grid">${PRESETS.filter(x=>x.grp===k).map(tile).join('')}</div>`).join('')}
+    <div class="ly-desc" id="lyDesc">${curP?`<b>${curP.name}</b>${curP.desc}`:'把鼠标移到某个布局上看说明，点击即可切换；缩略图就是这条流程排出来的样子。'}</div>
     <h6>我的布局${m?`<small>保存于 ${esc(when)}</small>`:''}</h6>
     <div class="ly-mine">${login?`<button class="${m?'':'pri'}" data-act="lySave">${m?'用当前位置覆盖':'保存当前为我的布局'}</button>
       <button class="${m?'pri':''}" data-act="lyMine"${m?'':' disabled'}>${m&&sameAs(now,m.layout)?'✓ 正在使用':'应用我的布局'}</button>${m?'<button class="ly-del" data-act="lyDel" title="删除我的布局">删除</button>':''}`:'<div class="note">登录后可以保存自己的布局，换电脑也能用。</div>'}</div>
     <button class="ly-reset" data-act="lyReset">↺ 恢复默认布局与大小</button>
     <div class="ly-tip">排布后可以继续拖动微调，位置会自动保存到你的账号。</div>`;
+  p._def=document.getElementById('lyDesc').innerHTML;
+  if(!p._hov){p._hov=1;
+    p.addEventListener('pointerover',e=>{const t=e.target.closest('.ly-tile'),d=document.getElementById('lyDesc');if(t&&d)d.innerHTML=`<b>${t.querySelector('b').textContent}</b>${esc(t.dataset.d)}`;});
+    p.addEventListener('pointerleave',()=>{const d=document.getElementById('lyDesc');if(d)d.innerHTML=p._def;});}
   p.hidden=false;
 }
 function close(){LY.open=false;const p=document.getElementById('lyPanel');if(p)p.hidden=true;const b=document.querySelector('#toolbar [data-act="lyOpen"]');if(b)b.classList.remove('on');}
