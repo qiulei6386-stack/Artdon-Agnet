@@ -8,9 +8,10 @@ from pydantic import BaseModel
 from .auth import require_perm, require_user
 from .db import pool
 from .whatsapp_service import (
-    draft_wa_copy, get_wa_config, process_webhook_payload, save_wa_config,
-    send_wa_message, sync_wa_templates, test_wa_connection, verify_webhook_signature,
+    draft_wa_copy, get_wa_config, save_wa_config,
+    send_wa_message, sync_wa_templates, test_wa_connection,
 )
+from .whatsapp_webhook import process_webhook_payload, verify_webhook_signature
 
 router = APIRouter(prefix="/api/v1", tags=["whatsapp"])
 
