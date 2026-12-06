@@ -20,7 +20,7 @@ def post_chunk(token: str, payload: dict) -> dict:
         f"{TOKYO_API}/sync/gz-quote-catalog",
         data=data,
         method="POST",
-        headers={"Content-Type": "application/json", "X-Sync-Token": token},
+        headers={"Content-Type": "application/json", "X-Sync-Token": token, "User-Agent": "ArtdonGzQuoteSync/1.0"},
     )
     with urllib.request.urlopen(req, timeout=45) as resp:
         return json.loads(resp.read().decode("utf-8"))
