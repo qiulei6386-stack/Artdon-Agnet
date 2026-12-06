@@ -110,7 +110,8 @@ const WORK={
    <h5>③ 技术资料</h5><div class="note">支持上传真实 STEP / CAD 模型，派发给办公室渲染机或 CAD 分支，两边完成后合成正式 Data Sheet PDF。</div>
    <h5>界面语言与配色</h5><div class="note">顶栏右侧「EN / 中文」切换界面语言，「浅色 / 深色」切换配色；选择会保存在本浏览器。</div>
    <h5>机器人</h5><div class="note">每个流程一组机器人：获客到订单是圆头，一句话报价是方头，技术资料是六角头；手里的工具代表岗位。</div>${robotLegend()}`);},
- wa(){showModal('wa','WhatsApp 接入说明（真实接入前需确认）',`<div class="warnbox">本原型没有接入真实 WhatsApp，界面中的 WhatsApp 消息与回复草稿都是模拟。以下内容按 Meta 官方文档整理（2026-12 查阅），接入时须按最新文档与价目表复核。</div>
+ wa(){if(window.WA&&WA.openConfig){WA.openConfig();return;}
+  showModal('wa','WhatsApp 接入说明（真实接入前需确认）',`<div class="warnbox">本原型没有接入真实 WhatsApp，界面中的 WhatsApp 消息与回复草稿都是模拟。以下内容按 Meta 官方文档整理（2026-12 查阅），接入时须按最新文档与价目表复核。</div>
    <table class="t"><tr><th style="width:120px">账号类型</th><th>能做什么</th></tr>
    <tr><td>普通 WhatsApp</td><td>没有官方接口。不能由系统读取消息或自动回复，只能人工在手机上操作。</td></tr>
    <tr><td>WhatsApp Business App</td><td>手机 App，有问候语、离开消息、快捷回复等内置功能，本身没有可供系统调用的接口。可以通过服务商的 Embedded Signup「共存（Coexistence）」把同一号码同时接到 Cloud API。</td></tr>

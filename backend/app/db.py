@@ -201,4 +201,5 @@ def init_db() -> None:
             migrate_gz_quote(cur)
             cur.execute((Path(__file__).parent / "ga_schema.sql").read_text(encoding="utf-8"))  # GPT 通用 Agent（只做加法）
             cur.execute((Path(__file__).parent / "outreach_schema.sql").read_text(encoding="utf-8"))  # 多域名发信与每周 AI 版式（只做加法）
+            cur.execute((Path(__file__).parent / "wa_schema.sql").read_text(encoding="utf-8"))  # WhatsApp Cloud API 通道（只做加法）
         conn.commit()

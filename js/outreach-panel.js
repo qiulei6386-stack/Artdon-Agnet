@@ -72,7 +72,8 @@ window.OUTREACH={render(l,deps){
   else top=hero('rev','开发信等你审批',`当前发件箱：${esc((t0&&t0.sender_email)||'未指定')} · 批准前不会对外发出`,`<button class="btn pri" data-act="outApprove" data-v="${l.id}">批准并排程</button><button class="btn" data-act="discToggleEdit" data-v="${l.id}">编辑文案</button><button class="btn" data-act="outDraft" data-v="${l.id}">重做</button>`);
 
   const testBar=t0?sec('内部测试投递（不触发客户真实发送）',`<div class="frow"><input id="out-test-to" placeholder="输入内部测试邮箱如 tech@artdon.cn" value="tech@artdon.cn">${sm('发测试信','outSendTest',l.id,1)}</div>`):'';
-  const cards=[['out-hero-'+l.id,top],['out-mb-'+l.id,mailboxSection()],['out-tpl-'+l.id,templateSection(l)]];
+  const waBox=window.WA?[['out-wa-'+l.id,WA.renderOutreachBox(l)]]:[];
+  const cards=[['out-hero-'+l.id,top],['out-mb-'+l.id,mailboxSection()],['out-tpl-'+l.id,templateSection(l)],...waBox];
   if(!has||B.busy[k]||!t0)return cards;
 
   const cu=cardUrl(l.id,t0),renderedHtml=(t0.html_body||'').replace(/__ARTDON_CARD_CID__/g,cu||'');

@@ -20,6 +20,7 @@ from .routes_quotes import router as quotes_router
 from .routes_outreach import router as outreach_router
 from .routes_research import router as research_router
 from .routes_user_admin import router as user_admin_router
+from .routes_whatsapp import router as whatsapp_router
 from .routes_account import router as account_router
 from .routes_users import router as users_router
 from .routes_workflows import router as workflows_router
@@ -46,6 +47,7 @@ app.include_router(auth_llm_router)
 app.include_router(erp_router)
 app.include_router(quotes_router)
 app.include_router(outreach_router)
+app.include_router(whatsapp_router)
 app.include_router(crm_router)
 app.include_router(discovery_router)
 app.include_router(disc_router)
