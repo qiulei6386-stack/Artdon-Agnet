@@ -106,9 +106,9 @@ function calcCardHtml(){
     </div>
     <div class="gzq-params">
       <label class="fl" style="grid-column:span 2">广州客户（推送草稿需绑定）
-        <div class="frow"><input id="gzqCustQ" data-gzq="customer" value="${esc(GZQ.customer)}" placeholder="输入客户名或编号点搜索（如 EX076 / Lamphill）"><button class="sm" data-act="gzqSearchCust">搜广州客户</button></div>
-        ${GZQ.gzCustUuid?`<small style="color:#16a34a">✅ 已绑广州客户：${esc(GZQ.gzCustCode||GZQ.customer)}</small>`:'<small class="mut">提示：搜索并点选广州客户，保存后自动推入广州报价草稿</small>'}
-        ${GZQ.custSearch.length?`<div class="gzq-chips">${GZQ.custSearch.map(x=>`<button class="sm" data-act="gzqPickCust" data-v="${esc(x.public_id)}">${esc((x.code?x.code+' · ':'')+x.name)}</button>`).join('')}</div>`:''}
+        <div class="frow"><input id="gzqCustQ" data-gzq="customer" value="${esc(GZQ.customer)}" placeholder="输入客户代码或名称自动联想（如 EX004 / CHANGI）"><button class="sm" data-act="gzqSearchCust">搜广州客户</button></div>
+        ${GZQ.gzCustUuid?`<small style="color:#16a34a">✅ 已绑广州客户：${esc((GZQ.gzCustCode?GZQ.gzCustCode+' · ':'')+GZQ.customer)}</small>`:'<small class="mut">输入客户编号或名称后自动联想，点选即可绑定；或直接输入客户号如 EX004</small>'}
+        <div id="gzqCustList" class="gzq-chips">${GZQ.custSearch.map(x=>`<button class="sm${GZQ.gzCustUuid===x.public_id?' pri':''}" data-act="gzqPickCust" data-v="${esc(x.public_id)}">${esc((x.code?x.code+' · ':'')+x.name)}</button>`).join('')}</div>
       </label>
       <label class="fl">数量(PCS)<input data-gzq="qty" type="number" min="1" value="${GZQ.qty}"></label>
       <label class="fl">币种<select data-gzq="currency"><option value="USD"${GZQ.currency==='USD'?' selected':''}>USD</option><option value="EUR"${GZQ.currency==='EUR'?' selected':''}>EUR</option><option value="CNY"${GZQ.currency==='CNY'?' selected':''}>CNY</option></select></label>
@@ -203,6 +203,15 @@ async function runParse(text){
 
 const origSendCmd=A.sendCmd;
 A.sendCmd=function(){if(B.tok&&GZQ.status&&GZQ.status.bom_count)return runParse($('#cmd').value);return origSendCmd();};
+
+let _custT=0;
+document.addEventListener('input',e=>{
+  if(!e.target||e.target.id!=='gzqCustQ')return;
+  GZQ.customer=e.target.value;GZQ.gzCustUuid='';GZQ.gzCustCode='';
+  clearTimeout(_custT);const q=GZQ.customer.trim();
+  if(!q){GZQ.custSearch=[];if($('#gzqCustList'))setHTML($('#gzqCustList'),'');return;}
+  _custT=setTimeout(async()=>{try{const r=await api('/gz-quotes/search?kind=customer&q='+encodeURIComponent(q));GZQ.custSearch=r.items||[];const box=$('#gzqCustList');if(box)setHTML(box,GZQ.custSearch.map(x=>`<button class="sm" data-act="gzqPickCust" data-v="${esc(x.public_id)}">${esc((x.code?x.code+' · ':'')+x.name)}</button>`).join(''));}catch(_){}},280);
+});
 
 document.addEventListener('change',e=>{
   const k=e.target.dataset&&e.target.dataset.gzq;if(!k)return;

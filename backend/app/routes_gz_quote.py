@@ -194,32 +194,40 @@ def list_gz_quotes(_user: dict = Depends(require_user)):
              "created_at": r["created_at"].isoformat() if r.get("created_at") else None} for r in rows]
 
 
-@router.post("/gz-quotes/{quote_id}/push-gz")
-def queue_push_gz(quote_id: int, _user: dict = Depends(require_user)):
+def _queue_gz_state(quote_id: int, target_status: str) -> dict[str, Any]:
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE gz_quotes SET gz_sync_status='queued_draft', gz_sync_error='', updated_at=NOW() WHERE id=%s RETURNING id, qid, gz_sync_status", (quote_id,))
-            row = cur.fetchone()
-            if not row:
+            cur.execute("SELECT id, qid, customer, gz_customer_uuid, gz_customer_code, customer_address, gz_status FROM gz_quotes WHERE id=%s", (quote_id,))
+            cur_r = cur.fetchone()
+            if not cur_r:
                 raise HTTPException(status_code=404, detail="报价单不存在")
+            if target_status == "queued_submit" and cur_r.get("gz_status") == "approved":
+                raise HTTPException(status_code=409, detail="该报价单已由广州审批通过")
+            gz_uuid, gz_code, c_name, c_addr = cur_r.get("gz_customer_uuid") or "", cur_r.get("gz_customer_code") or "", cur_r.get("customer") or "", cur_r.get("customer_address") or ""
+            if not gz_uuid and c_name.strip():
+                hit = (search_gz_customers(c_name.strip(), 1) or [None])[0]
+                if hit:
+                    gz_uuid, gz_code = hit.get("public_id") or "", hit.get("code") or ""
+                    c_name, c_addr = (hit.get("name") or c_name)[:160], hit.get("address") or c_addr
+            cur.execute(
+                """UPDATE gz_quotes SET gz_sync_status=%s, gz_sync_error='', gz_customer_uuid=%s, gz_customer_code=%s,
+                       customer=%s, customer_address=%s, updated_at=NOW()
+                   WHERE id=%s RETURNING id, qid, gz_sync_status, gz_customer_code, customer""",
+                (target_status, gz_uuid, gz_code, c_name, c_addr, quote_id),
+            )
+            row = cur.fetchone()
         conn.commit()
     return row
+
+
+@router.post("/gz-quotes/{quote_id}/push-gz")
+def queue_push_gz(quote_id: int, _user: dict = Depends(require_user)):
+    return _queue_gz_state(quote_id, "queued_draft")
 
 
 @router.post("/gz-quotes/{quote_id}/submit-gz")
 def queue_submit_gz(quote_id: int, _user: dict = Depends(require_user)):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, qid, gz_status FROM gz_quotes WHERE id=%s", (quote_id,))
-            cur_r = cur.fetchone()
-            if not cur_r:
-                raise HTTPException(status_code=404, detail="报价单不存在")
-            if cur_r.get("gz_status") == "approved":
-                raise HTTPException(status_code=409, detail="该报价单已由广州审批通过")
-            cur.execute("UPDATE gz_quotes SET gz_sync_status='queued_submit', gz_sync_error='', updated_at=NOW() WHERE id=%s RETURNING id, qid, gz_sync_status", (quote_id,))
-            row = cur.fetchone()
-        conn.commit()
-    return row
+    return _queue_gz_state(quote_id, "queued_submit")
 
 
 @router.post("/gz-quotes/{quote_id}/approve")

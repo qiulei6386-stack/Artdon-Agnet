@@ -146,12 +146,16 @@ foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pr) {
     }
 }
 
+require_once '/www/server/artdon_runtime/new_erp/services/quotation/current/code/centers/quotation/QuoteCustomerCode.php';
 $customers = [];
-$custStmt = $db->query("SELECT public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE deleted_at IS NULL AND status='active' ORDER BY updated_at DESC LIMIT 2000");
-foreach ($custStmt->fetchAll(PDO::FETCH_ASSOC) as $cu) {
+$custRows = $db->query("SELECT id, public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE deleted_at IS NULL AND status='active' ORDER BY updated_at DESC LIMIT 2000")->fetchAll(PDO::FETCH_ASSOC);
+$codeMap = \Artdon\Centers\Quotation\QuoteCustomerCode::map($db, array_column($custRows, 'id'));
+foreach ($custRows as $cu) {
+    $cid = (int) $cu['id'];
+    $visCode = \Artdon\Centers\Quotation\QuoteCustomerCode::show($codeMap[$cid] ?? '', (string) ($cu['code'] ?? ''));
     $customers[] = [
         'public_id' => (string) $cu['public_id'],
-        'code' => (string) ($cu['code'] ?? ''),
+        'code' => $visCode !== '' ? $visCode : (string) ($cu['code'] ?? ''),
         'name' => (string) ($cu['name'] ?? ''),
         'name_en' => (string) ($cu['name_en'] ?? ''),
         'country_code' => (string) ($cu['country_code'] ?? ''),
