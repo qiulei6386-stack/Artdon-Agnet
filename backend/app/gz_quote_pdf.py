@@ -38,6 +38,65 @@ def _pay_lines(total: float, pay_text: str) -> list[tuple[str, float]]:
     return []
 
 
+_BRAND_MAP = (
+    (re.compile(r"普瑞|BRIDGELUX", re.I), "Bridgelux"), (re.compile(r"科锐|CREE", re.I), "CREE"),
+    (re.compile(r"西铁城|西鐵城|CITIZEN", re.I), "Citizen"), (re.compile(r"朗明纳斯|LUMINUS", re.I), "Luminus"),
+    (re.compile(r"伊戈尔|EAGLERISE", re.I), "Eaglerise"), (re.compile(r"锐高|TRIDONIC", re.I), "Tridonic"),
+    (re.compile(r"莱福德|LEDFRIEND|LIFUD", re.I), "Ledfriend"), (re.compile(r"欧切斯|EUCHIPS", re.I), "Euchips"),
+    (re.compile(r"科谷|KGP", re.I), "KGP"), (re.compile(r"飞利浦|PHILIPS", re.I), "Philips"),
+    (re.compile(r"欧司朗|OSRAM", re.I), "OSRAM"), (re.compile(r"明纬|MEAN\s*WELL", re.I), "Meanwell"),
+    (re.compile(r"晟瑞|SUNRICHER", re.I), "SUNRICHER"), (re.compile(r"雷特|LTECH", re.I), "LTECH"),
+)
+
+
+def _brand_en(raw: str) -> str:
+    for pat, label in _BRAND_MAP:
+        if pat.search(raw):
+            return label
+    return ""
+
+
+def _spec_lines_en(bom: dict[str, Any], bd: dict[str, Any], row: dict[str, Any]) -> str:
+    lines = [str(bom.get("name") or bom.get("model") or "")]
+    if bom.get("dimensions"):
+        lines.append(f"Size: {bom['dimensions']}")
+    if bom.get("cutout"):
+        lines.append(f"Cut out: Ø{bom['cutout']} mm")
+    for c in (bd.get("components") or []):
+        slot = str(c.get("slot") or "")
+        raw = f"{c.get('item_name') or ''} {c.get('spec') or ''}"
+        brand = _brand_en(raw)
+        if slot == "led":
+            parts = [p for p in (brand, "F90" if re.search(r"\bF90\b", raw, re.I) else "",
+                                (re.search(r"\b(V\d+[A-Z]?|C\d+|BX[A-Z]{2}-[A-Z0-9-]+|CX[AB]\d{4}|CLU\d+[A-Z0-9-]*)\b", raw, re.I) or [None])[0]) if p]
+            if m2 := re.search(r"\b(BX[A-Z]{2}-[A-Z0-9-]+)\b", raw, re.I):
+                if m2.group(1) not in " ".join(parts):
+                    parts.append(m2.group(1))
+            lines.append("LED: " + (" ".join(parts) or str(c.get("item_name") or "")))
+            if mc := re.search(r"\b(\d{4,5}\s*K)\b", raw, re.I):
+                lines.append("CCT: " + mc.group(1).replace(" ", "").upper())
+            if mcri := re.search(r"\b(?:CRI|Ra)\s*[≥>=:：]?\s*(\d{2,3})\b", raw, re.I):
+                lines.append("CRI: " + mcri.group(1))
+        elif slot == "driver":
+            mod = re.search(r"\b([A-Z]{1,6}[._-][A-Z0-9._-]*\d[A-Z0-9._-]*(?:\s+[A-Z][A-Z0-9]{0,5}){0,2})", raw)
+            head = " ".join(filter(None, [brand, mod.group(1).strip("-") if mod else ""])) or str(c.get("item_name") or "")
+            extras = [head]
+            if mv := re.search(r"(?:输入(?:电压)?|Input)\s*[:=]?\s*(\d+(?:\s*[-~]\s*\d+)?\s*V(?:AC|DC)?)", raw, re.I):
+                extras.append("Input: " + mv.group(1).replace(" ", ""))
+            if mp := re.search(r"(\d+(?:\.\d+)?\s*W)\b", raw, re.I):
+                extras.append("Power: " + mp.group(1).replace(" ", "").upper())
+            lines.append("LED Driver: " + ", ".join(extras))
+        elif slot == "connector":
+            wire = "4-wire" if re.search(r"四线|4\s*wire", raw, re.I) else ("3-wire" if re.search(r"三线|3\s*wire", raw, re.I) else ("2-wire" if re.search(r"两线|二线|2\s*wire", raw, re.I) else ""))
+            mod = re.search(r"\b(PRO-\d+|[A-Z]{2,}-\d[\w-]*)", raw, re.I)
+            lines.append("Adapter: " + " · ".join(filter(None, [mod.group(1) if mod else "", wire or str(c.get("item_name") or "")])))
+        else:
+            lines.append(f"{c.get('label') or 'Accessories'}: {c.get('item_name') or ''}")
+    if row.get("notes"):
+        lines.append(f"Notes: {row['notes']}")
+    return "\n".join(f"{i + 1}. {v}" for i, v in enumerate(lines) if v)
+
+
 def render_gz_quote_pdf(row: dict[str, Any], bom: dict[str, Any], bd: dict[str, Any], profiles: dict[str, Any]) -> str:
     """Render Guangzhou ERP official-format A4 portrait quotation PDF with approval gate watermark."""
     pdf_dir = Path(settings.pdf_dir) / "gz_quotes"
@@ -108,10 +167,7 @@ def render_gz_quote_pdf(row: dict[str, Any], bom: dict[str, Any], bd: dict[str, 
                 f"<td class='num'>{up_i:.2f}</td><td class='num'>{amt_i:,.2f}</td><td>100</td></tr>"
             )
     else:
-        comp_lines = [f"{c['label']}: {c['item_name']}" for c in (bd.get("components") or [])]
-        if row.get("notes"):
-            comp_lines.append(f"Notes: {row['notes']}")
-        spec_txt = "\n".join([str(bom.get("name") or bom.get("model") or "")] + comp_lines)
+        spec_txt = _spec_lines_en(bom, bd, row)
         total_qty = int(bd.get("qty") or row.get("qty") or 100)
         up = float(bd.get("net_unit_price") or row.get("net_unit_price") or 0)
         total_amt = float(bd.get("net_total") or round(up * total_qty, 2))
