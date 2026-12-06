@@ -30,6 +30,11 @@ class RunReq(BaseModel):
     max_results: int | None = None
 
 
+class BatchRunReq(BaseModel):
+    plan_ids: list[int] = []
+    run_ids: list[int] = []
+
+
 class HitAction(BaseModel):
     action: str
     lead_id: int | None = None
@@ -94,6 +99,55 @@ def get_run(run_id: int, user: dict = Depends(require_user)):
     if not d:
         raise HTTPException(status_code=404, detail="运行不存在")
     return d
+
+
+@router.post("/discovery/runs/batch")
+async def batch_runs(req: BatchRunReq, user: dict = Depends(require_user)):
+    """Execute multiple scheduled plans and/or repeat multiple historical discovery runs."""
+    started: list[int] = []
+    errors: list[str] = []
+    pids = list(dict.fromkeys(int(x) for x in req.plan_ids if x))[:10]
+    rids = list(dict.fromkeys(int(x) for x in req.run_ids if x))[:10]
+    for pid in pids:
+        if len(started) >= 15:
+            break
+        row = q("SELECT id, name, config_json FROM lead_search_campaigns WHERE id=%s", (pid,), one=True)
+        if not row:
+            errors.append(f"计划 #{pid} 不存在")
+            continue
+        try:
+            cfg = _cfg(row["config_json"] or {})
+            nid, _ = await create_run(cfg, "manual", pid, note="批量执行搜索计划")
+            started.append(nid)
+        except Exception as exc:
+            errors.append(f"计划 #{pid}: {str(exc)[:80]}")
+    for rid in rids:
+        if len(started) >= 15:
+            break
+        r = q("SELECT * FROM lead_discovery_runs WHERE id=%s", (rid,), one=True)
+        if not r:
+            errors.append(f"运行 #{rid} 不存在")
+            continue
+        base = r.get("config_json") if isinstance(r.get("config_json"), dict) and r["config_json"].get("market") else None
+        if not base and r.get("campaign_id"):
+            p = q("SELECT config_json FROM lead_search_campaigns WHERE id=%s", (r["campaign_id"],), one=True)
+            if p and isinstance(p.get("config_json"), dict) and p["config_json"].get("market"):
+                base = p["config_json"]
+        if not base:
+            base = {
+                "market": {"country": r.get("country") or "Vietnam", "city": r.get("city") or "", "timezone": "Asia/Shanghai"},
+                "customer_types": list(CUSTOMER_TYPES),
+                "product_terms": r.get("keywords") or "commercial lighting",
+                "channels": {"web": {"enabled": True}},
+                "target_new": 5,
+            }
+        try:
+            cfg = _cfg(base)
+            nid, _ = await create_run(cfg, "manual", r.get("campaign_id"), note=f"重复执行自运行 #{rid}")
+            started.append(nid)
+        except Exception as exc:
+            errors.append(f"运行 #{rid}: {str(exc)[:80]}")
+    return {"started": len(started), "run_ids": started, "errors": errors}
 
 
 @router.post("/discovery/runs/{run_id}/retry")
