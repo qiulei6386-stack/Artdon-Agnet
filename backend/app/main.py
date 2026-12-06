@@ -25,7 +25,9 @@ from .routes_whatsapp import router as whatsapp_router
 from .routes_account import router as account_router
 from .routes_users import router as users_router
 from .routes_workflows import router as workflows_router
+from .routes_telemetry import router as telemetry_router
 from .scheduler import scheduler_loop, stop_scheduler
+from .system_telemetry import record_gz_bridge
 from .viewer_guard import guard as viewer_guard
 
 
@@ -43,6 +45,30 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Soulighting AI Workflow Center API", version="1.0.0", lifespan=lifespan)
 app.middleware("http")(viewer_guard)  # 只读访客：统一拦截写操作
+
+
+@app.middleware("http")
+async def _track_gz_bridges(request, call_next):
+    resp = await call_next(request)
+    p = request.url.path
+    if resp.status_code < 400 and (p.startswith("/api/v1/erp/") or p.startswith("/api/v1/sync/erp/")):
+        ua = request.headers.get("user-agent", "")
+        ip = (request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]).strip()
+        if not ip and request.client:
+            ip = request.client.host
+        key = ""
+        if "ArtdonGzCrmSync" in ua or "/erp/crm-outbox" in p or "/sync/erp/customers" in p:
+            key = "crm"
+        elif "ArtdonGzMailBridge" in ua or "/erp/outreach-outbox" in p or "/erp/mailboxes/sync" in p:
+            key = "mail"
+        elif "ArtdonGzQuotePush" in ua or "/erp/gz-quote" in p or "/erp/quote-catalog-sync" in p or p.startswith("/api/v1/sync/erp/"):
+            key = "quote"
+        if key:
+            record_gz_bridge(key, ip=ip, ua=ua, path=p)
+    return resp
+
+
+app.include_router(telemetry_router)
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)

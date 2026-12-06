@@ -1,0 +1,75 @@
+/* Soulighting AI Workflow Center · css/statusbar.css — 底部实时状态栏与上弹详情卡片 */
+#sbar{
+  flex:none;height:30px;display:flex;align-items:center;gap:4px;padding:0 10px;
+  background:#141720;border-top:1px solid var(--line);
+  font:12px/1 var(--font);color:var(--mut);user-select:none;overflow:hidden;z-index:45;
+}
+#sbar .sb-seg{
+  display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;
+  border-radius:6px;border:1px solid transparent;background:transparent;
+  color:var(--mut);font:inherit;cursor:pointer;white-space:nowrap;min-width:0;
+}
+#sbar .sb-seg:hover,#sbar .sb-seg.on{background:var(--panel2);border-color:var(--line);color:var(--fg)}
+#sbar .sb-seg b{color:var(--fg);font-weight:600}
+#sbar .sb-mono{font:11.5px var(--mono);color:var(--mut)}
+#sbar .sb-sep{width:1px;height:14px;background:var(--line);flex:none;margin:0 2px}
+#sbar .sb-sp{flex:1;min-width:4px}
+#sbar .sb-ref{
+  width:24px;height:22px;padding:0;display:grid;place-items:center;
+  border-radius:6px;border:1px solid transparent;background:transparent;color:var(--mut);
+}
+#sbar .sb-ref:hover{background:var(--panel2);color:var(--fg)}
+#sbar .sb-ref.spin{animation:sbSpin .8s linear infinite;color:var(--acc)}
+
+.sb-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--idle)}
+.sb-dot.ok{background:var(--done);box-shadow:0 0 0 2px rgba(79,196,139,.18)}
+.sb-dot.warn{background:var(--rev);box-shadow:0 0 0 2px rgba(241,180,83,.2)}
+.sb-dot.bad{background:var(--fail);box-shadow:0 0 0 2px rgba(255,107,107,.2)}
+.sb-dot.run{background:var(--run);animation:sbPulse 1.3s ease-in-out infinite}
+@keyframes sbPulse{0%,100%{box-shadow:0 0 0 2px rgba(95,168,255,.15)}50%{box-shadow:0 0 0 5px rgba(95,168,255,.35)}}
+@keyframes sbSpin{to{transform:rotate(360deg)}}
+
+.sb-pill{padding:1px 6px;border-radius:10px;font:11px var(--mono);background:rgba(125,139,255,.12);color:var(--fg);border:1px solid var(--line)}
+.sb-pill.warn{background:rgba(241,180,83,.14);border-color:rgba(241,180,83,.45);color:var(--rev)}
+.sb-pill.bad{background:rgba(255,107,107,.14);border-color:rgba(255,107,107,.45);color:var(--fail)}
+.sb-pill.ok{background:rgba(79,196,139,.12);border-color:rgba(79,196,139,.4);color:var(--done)}
+
+/* 上弹详情卡片 */
+#sbPop{
+  position:fixed;bottom:36px;left:10px;width:390px;max-width:calc(100vw - 16px);
+  max-height:72vh;overflow-y:auto;z-index:95;
+  background:rgba(25,28,37,.98);backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.55);
+  padding:12px 14px;font-size:12.5px;color:var(--fg);
+}
+.sb-hd{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.sb-hd b{font-size:13.5px}
+.sb-hd .sp{flex:1}
+.sb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.sb-kv{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.sb-kv small{display:block;color:var(--mut);font-size:11px;margin-bottom:3px}
+.sb-kv strong{font:600 13px var(--mono);color:var(--fg)}
+.sb-bar{height:5px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:5px}
+.sb-bar i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .25s}
+.sb-bar i.warn{background:var(--rev)}
+.sb-bar i.bad{background:var(--fail)}
+
+.sb-sec{font-size:11.5px;color:var(--mut);margin:9px 0 5px;font-weight:600}
+.sb-list{display:flex;flex-direction:column;gap:5px}
+.sb-row{
+  display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:8px;
+  background:var(--panel2);border:1px solid var(--line);min-width:0;
+}
+.sb-row .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-row small{color:var(--mut);font:11px var(--mono);flex:none}
+.sb-btn{padding:3px 9px;font-size:11.5px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);color:var(--fg);cursor:pointer}
+.sb-btn:hover{border-color:var(--acc)}
+.sb-ft{display:flex;align-items:center;gap:7px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+
+@media(max-width:1180px){#sbar .sb-sub{display:none}}
+@media(max-width:760px){#sbar .sb-opt,#sbar .sb-sep.opt{display:none}}
+
+html[data-theme=light] #sbar{background:#f3f5fa;border-top-color:#dde2ef}
+html[data-theme=light] #sbar .sb-seg:hover,html[data-theme=light] #sbar .sb-seg.on{background:#e6eaf5;border-color:#cfd6e8}
+html[data-theme=light] #sbPop{background:rgba(255,255,255,.98);box-shadow:0 12px 32px rgba(20,30,60,.16)}
+html[data-theme=light] .sb-bar{background:rgba(0,0,0,.08)}

@@ -13,6 +13,7 @@ import time
 from typing import Any, AsyncIterator
 import httpx
 from .db import pool
+from .system_telemetry import track_llm_call
 
 CAPS = {
     "text": ("普通聊天 / 写作", "chat"), "vision": ("图片理解（多模态输入）", "chat"), "stream": ("流式输出", "chat"),
@@ -130,15 +131,16 @@ async def chat(owner: str, messages: list[dict[str, Any]], *, cap: str = "text",
     c = config(cap)
     t0 = time.perf_counter()
     try:
-        if tools and c["provider"] == "openai" and str(c["model"]).lower().startswith("gpt-6"):
-            rres = await _chat_via_responses(c, messages, tools, timeout)
-            usage(owner, cap, True, rres["ms"], conv=conv, task=task, provider=c["provider"], model=c["model"], tin=rres["tin"], tout=rres["tout"])
-            return {"text": rres["text"], "tool_calls": rres["tool_calls"], "model": c["model"], "provider": c["provider_name"], "fallback": c["is_fallback"]}
-        body: dict[str, Any] = {"model": c["model"], "messages": messages}
-        if tools:
-            body["tools"], body["tool_choice"] = tools, "auto"
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            r = await client.post(f"{c['base_url']}/chat/completions", headers=_headers(c), json=body)
+        with track_llm_call(c["provider"], c["model"], f"ga:{cap}"):
+            if tools and c["provider"] == "openai" and str(c["model"]).lower().startswith("gpt-6"):
+                rres = await _chat_via_responses(c, messages, tools, timeout)
+                usage(owner, cap, True, rres["ms"], conv=conv, task=task, provider=c["provider"], model=c["model"], tin=rres["tin"], tout=rres["tout"])
+                return {"text": rres["text"], "tool_calls": rres["tool_calls"], "model": c["model"], "provider": c["provider_name"], "fallback": c["is_fallback"]}
+            body: dict[str, Any] = {"model": c["model"], "messages": messages}
+            if tools:
+                body["tools"], body["tool_choice"] = tools, "auto"
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.post(f"{c['base_url']}/chat/completions", headers=_headers(c), json=body)
         if r.status_code >= 400:
             raise _classify(r)
         j = r.json()
@@ -159,25 +161,26 @@ async def chat_stream(owner: str, messages: list[dict[str, Any]], *, conv: int |
     """Streaming Chat Completions: yields text deltas as they arrive."""
     c = config("stream" if mode_of("stream") == "real" else "text")
     t0, n = time.perf_counter(), 0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, read=60.0)) as client:
-        async with client.stream("POST", f"{c['base_url']}/chat/completions", headers=_headers(c),
-                                 json={"model": c["model"], "messages": messages, "stream": True}) as r:
-            if r.status_code >= 400:
-                await r.aread()
-                raise _classify(r)
-            async for line in r.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    delta = (((json.loads(data).get("choices") or [{}])[0]).get("delta") or {}).get("content") or ""
-                except Exception:
-                    delta = ""
-                if delta:
-                    n += len(delta)
-                    yield delta
+    with track_llm_call(c["provider"], c["model"], "ga:stream"):
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, read=60.0)) as client:
+            async with client.stream("POST", f"{c['base_url']}/chat/completions", headers=_headers(c),
+                                     json={"model": c["model"], "messages": messages, "stream": True}) as r:
+                if r.status_code >= 400:
+                    await r.aread()
+                    raise _classify(r)
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        delta = (((json.loads(data).get("choices") or [{}])[0]).get("delta") or {}).get("content") or ""
+                    except Exception:
+                        delta = ""
+                    if delta:
+                        n += len(delta)
+                        yield delta
     usage(owner, "stream", True, int((time.perf_counter() - t0) * 1000), conv=conv, provider=c["provider"], model=c["model"], tout=n // 4)
 
 
@@ -209,8 +212,9 @@ async def web_search(owner: str, query: str, *, task: int | None = None, conv: i
     body = {"model": c["model"] or "sample", "tools": [tool], "tool_choice": "auto", "include": ["web_search_call.action.sources"], "input": query}
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            r = await client.post(f"{c['base_url'] or 'https://api.openai.com/v1'}/responses", headers=_headers(c) if not transport else {}, json=body)
+        with track_llm_call(c["provider"], c["model"] or "sample", "ga:web_search"):
+            async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+                r = await client.post(f"{c['base_url'] or 'https://api.openai.com/v1'}/responses", headers=_headers(c) if not transport else {}, json=body)
         if r.status_code >= 400:
             raise _classify(r)
         out = parse_responses(r.json())
@@ -244,21 +248,22 @@ async def image_request(owner: str, kind: str, prompt: str, image: bytes | None 
     cap = "image_edit" if kind == "edit" else "image_generate"
     c = config(cap)
     t0 = time.perf_counter()
-    async with httpx.AsyncClient(timeout=180.0) as client:
-        if kind == "edit":
-            img_png, auto_sz = _prep_image_edit(image or b"", hd=hd)
-            files = {"image": ("input.png", img_png, "image/png")}
-            if mask:
-                files["mask"] = ("mask.png", mask, "image/png")
-            data = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": auto_sz if size == "auto" else size, "quality": quality}
-            if bg and bg != "auto":
-                data["background"] = bg
-            r = await client.post(f"{c['base_url']}/images/edits", headers=_headers(c), files=files, data=data)
-        else:
-            payload = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": "1024x1024" if size == "auto" else size, "quality": quality}
-            if bg and bg != "auto":
-                payload["background"] = bg
-            r = await client.post(f"{c['base_url']}/images/generations", headers=_headers(c), json=payload)
+    with track_llm_call(c["provider"], c["model"], f"ga:{cap}"):
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            if kind == "edit":
+                img_png, auto_sz = _prep_image_edit(image or b"", hd=hd)
+                files = {"image": ("input.png", img_png, "image/png")}
+                if mask:
+                    files["mask"] = ("mask.png", mask, "image/png")
+                data = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": auto_sz if size == "auto" else size, "quality": quality}
+                if bg and bg != "auto":
+                    data["background"] = bg
+                r = await client.post(f"{c['base_url']}/images/edits", headers=_headers(c), files=files, data=data)
+            else:
+                payload = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": "1024x1024" if size == "auto" else size, "quality": quality}
+                if bg and bg != "auto":
+                    payload["background"] = bg
+                r = await client.post(f"{c['base_url']}/images/generations", headers=_headers(c), json=payload)
     ok = r.status_code < 400
     usage(owner, cap, ok, int((time.perf_counter() - t0) * 1000), task=task, tool=cap, provider=c["provider"], model=c["model"], error="" if ok else f"HTTP {r.status_code}")
     if not ok:

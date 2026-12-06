@@ -3,6 +3,7 @@ import time
 from typing import Any
 import httpx
 from .db import pool
+from .system_telemetry import track_llm_call
 
 
 def _prov_headers(provider: str, api_key: str) -> dict[str, str]:
@@ -74,35 +75,36 @@ async def run_task(task_key: str, system_prompt: str, user_prompt: str) -> dict[
     text = ""
     ok = False
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            if provider == "gemini":
-                body = {
-                    "systemInstruction": {"parts": [{"text": system_prompt}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                }
-                r = await client.post(f"{base}/models/{model}:generateContent", headers=headers, json=body)
-                r.raise_for_status()
-                j = r.json()
-                parts = (((j.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
-                text = "".join(p.get("text", "") for p in parts)
-                meta = j.get("usageMetadata") or {}
-                tin, tout = int(meta.get("promptTokenCount", 0)), int(meta.get("candidatesTokenCount", 0))
-            elif provider == "claude":
-                body = {"model": model, "max_tokens": 2000, "system": system_prompt, "messages": [{"role": "user", "content": user_prompt}]}
-                r = await client.post(f"{base}/messages", headers=headers, json=body)
-                r.raise_for_status()
-                j = r.json()
-                text = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
-                meta = j.get("usage") or {}
-                tin, tout = int(meta.get("input_tokens", 0)), int(meta.get("output_tokens", 0))
-            else:
-                body = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]}
-                r = await client.post(f"{base}/chat/completions", headers=headers, json=body)
-                r.raise_for_status()
-                j = r.json()
-                text = (((j.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
-                meta = j.get("usage") or {}
-                tin, tout = int(meta.get("prompt_tokens", 0)), int(meta.get("completion_tokens", 0))
+        with track_llm_call(provider, model, task_key):
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                if provider == "gemini":
+                    body = {
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                    }
+                    r = await client.post(f"{base}/models/{model}:generateContent", headers=headers, json=body)
+                    r.raise_for_status()
+                    j = r.json()
+                    parts = (((j.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
+                    text = "".join(p.get("text", "") for p in parts)
+                    meta = j.get("usageMetadata") or {}
+                    tin, tout = int(meta.get("promptTokenCount", 0)), int(meta.get("candidatesTokenCount", 0))
+                elif provider == "claude":
+                    body = {"model": model, "max_tokens": 2000, "system": system_prompt, "messages": [{"role": "user", "content": user_prompt}]}
+                    r = await client.post(f"{base}/messages", headers=headers, json=body)
+                    r.raise_for_status()
+                    j = r.json()
+                    text = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
+                    meta = j.get("usage") or {}
+                    tin, tout = int(meta.get("input_tokens", 0)), int(meta.get("output_tokens", 0))
+                else:
+                    body = {"model": model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]}
+                    r = await client.post(f"{base}/chat/completions", headers=headers, json=body)
+                    r.raise_for_status()
+                    j = r.json()
+                    text = (((j.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
+                    meta = j.get("usage") or {}
+                    tin, tout = int(meta.get("prompt_tokens", 0)), int(meta.get("completion_tokens", 0))
         ok = bool(text.strip())
     except Exception as exc:
         err = str(exc)[:220]
