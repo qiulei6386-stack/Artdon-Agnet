@@ -144,8 +144,9 @@ Object.assign(A,{
     const fd=new FormData();fd.append('file',f);fd.append('model_code',$('#rd-model').value.trim()||'TL-20');
     try{await api('/docs/upload',{method:'POST',body:fd});await refreshData();rr();toast('模型已上传并加入队列');}catch(e){toast(e.message);}},
   async realDocOk(id){try{await api(`/docs/${id}/approve`,{method:'POST'});await refreshData();rr();toast('资料已审批并生成 Data Sheet PDF');}catch(e){toast(e.message);}},
-  async realSaveKey(p){const k=$(`#rk-${p}`).value.trim();if(!k)return toast('请先输入密钥');
-    try{await api(`/llm/providers/${p}`,{method:'PUT',json:{api_key:k}});await refreshData();rr();toast('密钥已保存至服务器');}catch(e){toast(e.message);}},
+  async realSaveKey(p){const k=$(`#rk-${p}`)?$(`#rk-${p}`).value.trim():'',m=$(`#rm-${p}`)?$(`#rm-${p}`).value.trim():'';if(!k&&!m)return toast('请先输入默认模型或新密钥');
+    const json={};if(k)json.api_key=k;if(m)json.default_model=m;
+    try{await api(`/llm/providers/${p}`,{method:'PUT',json});await refreshData();rr();toast('模型与密钥设置已保存至服务器');}catch(e){toast(e.message);}},
   async realTestKey(p){try{const r=await api(`/llm/providers/${p}/test`,{method:'POST'});await refreshData();rr();toast(`连接成功（${r.count} 个模型）`);}catch(e){toast(e.message);}},
   async realTaskMode(v){const [k,m,p]=v.split(':');try{await api(`/llm/tasks/${k}`,{method:'PUT',json:{mode:m,provider:p}});await refreshData();rr();toast('任务路由已更新');}catch(e){toast(e.message);}},
   realPdf(v){const [k,id]=v.split(':');openPdf(k,id);}
