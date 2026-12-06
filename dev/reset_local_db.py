@@ -4,7 +4,7 @@
   python3 dev/reset_local_db.py      # 需先停掉本地服务；DATABASE_URL 默认 127.0.0.1:55432
 Creates the schema with the normal startup code, then adds what production already has: the 4 original UTC-hour
 plans (seeded by startup), one old customer and two old-style runs without the new fields, plus a second local user
-`sales2` / `local-sales2` for checking that read state is per user.
+`sales2` / `local-sales2` (外贸业务) for checking that read state is per user, and `viewer2` / `local-viewer2` (只读访客).
 """
 import json
 import os
@@ -39,7 +39,8 @@ with pool.connection() as conn:
         cur.execute("""INSERT INTO lead_discovery_runs (campaign_id, country, city, keywords, status, error, started_at, finished_at)
                        VALUES (1,'Vietnam','Ho Chi Minh City','commercial lighting distributor track spotlight','failed','Gemini 联网搜客调用失败：HTTP 429',
                                '2026-12-04 01:00:05+00','2026-12-04 01:00:09+00')""")
-        cur.execute("INSERT INTO users (username, password_hash, role) VALUES ('sales2', %s, 'admin') ON CONFLICT (username) DO NOTHING", (hash_password("local-sales2"),))
+        cur.execute("INSERT INTO users (username, password_hash, role) VALUES ('sales2', %s, 'sales') ON CONFLICT (username) DO NOTHING", (hash_password("local-sales2"),))
+        cur.execute("INSERT INTO users (username, password_hash, role) VALUES ('viewer2', %s, 'viewer') ON CONFLICT (username) DO NOTHING", (hash_password("local-viewer2"),))
     conn.commit()
 pool.close()
 print("local database reset:", URL.rpartition("@")[2])

@@ -62,7 +62,7 @@ function toHash(){if(!ADM.open){if(location.hash.startsWith('#adm'))history.repl
 function fromHash(){const m=location.hash.match(/^#adm\/(\w+)(?:\/(\w+))?/);if(!m)return false;ADM.view=NAV.some(n=>n[0]===m[1])?m[1]:'overview';if(m[2])ADM.sel[ADM.view]=isNaN(+m[2])?m[2]:+m[2];return true;}
 let root=null;
 function shell(){if(root)return root;root=document.createElement('div');root.id='adm';root.hidden=true;
-  root.innerHTML=`<aside class="adm-nav"><div class="adm-brand"><b>系统后台</b><span class="tag tg-f">实时系统</span></div><nav></nav><span class="sp"></span><div class="adm-user"></div></aside>
+  root.innerHTML=`<div class="adm-scrim" data-act="admNavToggle"></div><aside class="adm-nav"><div class="adm-brand"><b>系统后台</b><span class="tag tg-f">实时系统</span></div><nav></nav><span class="sp"></span><div class="adm-user"></div></aside>
     <section class="adm-main"><header class="adm-head"><button class="ghost adm-burger" data-act="admNavToggle" aria-label="导航">☰</button><h3></h3><span class="sp"></span><span class="adm-err bad"></span><button class="ghost" data-act="admRefresh" title="刷新数据">↻ 刷新</button><button class="ghost" data-act="admClose" aria-label="关闭">✕</button></header><div class="adm-body"></div></section>`;
   document.body.append(root);
   root.addEventListener('input',e=>{const k=e.target.dataset.admQ;if(k){ADM.q[k]=e.target.value;ADM.render();}});
@@ -87,13 +87,14 @@ ADM.openAt=async(view,id)=>{if(!B.tok){if(ADM.showAuth)ADM.showAuth();return;}
 [AG,window.RC,window.GA,window.PPT].forEach(M=>{if(!M||!M.openAt)return;const o=M.openAt;M.openAt=(...a)=>{if(ADM.open){ADM.open=false;ADM.render();}return o(...a);};});
 Object.assign(A,{
   async realOpen(){if(!B.tok){if(ADM.showAuth)ADM.showAuth();return;}ADM.openAt(ADM.view);refreshData().then(()=>ADM.render());},
-  admGo(v){const [view,id]=String(v).split(':');ADM.q[view]='';if(view==='quotes'&&id==='orders'){ADM.tab.quotes='orders';ADM.openAt('quotes');return;}ADM.openAt(view,id==null?undefined:(isNaN(+id)?id:+id));},
+  admGo(v){shell().classList.remove('navopen');const [view,id]=String(v).split(':');ADM.q[view]='';if(view==='quotes'&&id==='orders'){ADM.tab.quotes='orders';ADM.openAt('quotes');return;}ADM.openAt(view,id==null?undefined:(isNaN(+id)?id:+id));},
   admClose(){ADM.open=false;ADM.render();},
   admNavToggle(){shell().classList.toggle('navopen');},
   async admRefresh(){await refreshData();await ADM.reload();ADM.render();toast('已刷新');},
   admFilter(v){const [view,k]=v.split(':');ADM.f[view]=k||'';ADM.render();},
   admTab(v){const [view,k]=v.split(':');ADM.tab[view]=k;ADM.sel[view]=null;ADM.render();},
-  admSel(v){const [view,id]=v.split(':');ADM.sel[view]=ADM.sel[view]==id?null:(isNaN(+id)?id:+id);ADM.render();},
+  admSel(v){const [view,id]=v.split(':');ADM.sel[view]=ADM.sel[view]==id?null:(isNaN(+id)?id:+id);ADM.render();
+    if(ADM.sel[view]&&innerWidth<=980){const d=shell().querySelector('.adm-drawer');if(d)d.scrollIntoView({block:'start',behavior:'smooth'});}}, /* 窄屏：详情在列表上方，选中后滚到详情 */
   admCanvas(v){const [id,node]=String(v).split(':');ADM.open=false;ADM.render();if(S.scene!=='lead'){S.scene='lead';build();}const sc=S.scenes.lead,i=sc.flows.findIndex(f=>f.realLead&&f.realLead.id===+id);if(i<0)return toast('这位客户不在画布当前列表里');sc.fi=i;S.sel=node||'crm';}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ADM.open&&!S.modal&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){ADM.open=false;ADM.render();}});

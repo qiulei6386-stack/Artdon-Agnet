@@ -11,6 +11,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from local_login import login  # noqa: E402
+
 BASE = os.environ.get("BASE", "http://127.0.0.1:8100") + "/api/v1"
 DB = os.environ.get("DATABASE_URL", "postgresql://soulighting:soulighting@127.0.0.1:55432/soulighting")
 TOKEN = ""
@@ -48,7 +51,7 @@ def cfg(sample: str, country="Vietnam", city="Ho Chi Minh City", tz="Asia/Ho_Chi
 
 def main() -> None:
     global TOKEN
-    TOKEN = call("POST", "/auth/login", {"username": os.environ.get("ADMIN_USER", "admin"), "password": os.environ.get("ADMIN_PASSWORD", "local-admin")})["token"]
+    TOKEN = login(BASE, os.environ.get("ADMIN_USER", "admin"), os.environ.get("ADMIN_PASSWORD", "local-admin"))
 
     print("\n① 建计划：越南·胡志明市·商业照明经销商，每周一当地 09:30；临时改词立即搜索不覆盖原计划")
     plan = call("POST", "/discovery/campaigns", {"name": "越南·胡志明市·商业照明经销商", "enabled": True, "config": cfg("three_channels"),

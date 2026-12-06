@@ -21,6 +21,7 @@ from .routes_account import router as account_router
 from .routes_users import router as users_router
 from .routes_workflows import router as workflows_router
 from .scheduler import scheduler_loop, stop_scheduler
+from .viewer_guard import guard as viewer_guard
 
 
 @asynccontextmanager
@@ -36,6 +37,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Soulighting AI Workflow Center API", version="1.0.0", lifespan=lifespan)
+app.middleware("http")(viewer_guard)  # 只读访客：统一拦截写操作
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)

@@ -11,6 +11,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from local_login import login  # noqa: E402
+
 BASE = os.environ.get("BASE", "http://127.0.0.1:8100") + "/api/v1"
 results: list[tuple[str, bool, str]] = []
 TOK: dict[str, str] = {}
@@ -57,8 +60,8 @@ def tasks_of(lead: int) -> list:
 
 
 def main() -> None:
-    TOK["admin"] = call("POST", "/auth/login", {"username": "admin", "password": "local-admin"})["token"]
-    TOK["sales2"] = call("POST", "/auth/login", {"username": "sales2", "password": "local-sales2"})["token"]
+    TOK["admin"] = login(BASE, "admin", "local-admin")
+    TOK["sales2"] = login(BASE, "sales2", "local-sales2")
     call("PUT", "/research/settings", {"threshold": 85, "dev_slow_directory": True})
 
     print("\n一、84 / 85 / 重复 85：自动任务数 0 / 1 / 1")

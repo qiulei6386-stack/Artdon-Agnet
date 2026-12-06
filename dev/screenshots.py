@@ -7,12 +7,15 @@ Logs in with the local admin account, stores the token in localStorage, then ope
 import asyncio, base64, json, os, subprocess, sys, tempfile, time, urllib.request
 import websockets
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from local_login import login  # noqa: E402
+
 BASE = os.environ.get("BASE", "http://127.0.0.1:8100")
 CHROME = os.environ.get("CHROME", "/usr/bin/chromium")
 
 
 async def main(out: str, shots: list[str]) -> None:
-    tok = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/api/v1/auth/login", data=json.dumps({"username": os.environ.get("SHOT_USER", "admin"), "password": os.environ.get("SHOT_PASSWORD", "local-admin")}).encode(), headers={"content-type": "application/json"})).read())["token"]
+    tok = login(BASE + "/api/v1", os.environ.get("SHOT_USER", "admin"), os.environ.get("SHOT_PASSWORD", "local-admin"))
     prof = tempfile.mkdtemp()
     proc = subprocess.Popen([CHROME, "--headless=new", "--remote-debugging-port=9333", f"--user-data-dir={prof}", "--window-size=1440,900", "--hide-scrollbars", "--no-sandbox", "about:blank"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
