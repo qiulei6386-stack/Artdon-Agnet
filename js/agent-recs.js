@@ -1,7 +1,7 @@
 /* Soulighting AI Workflow Center · js/agent-recs.js — 每个 Agent 的真实模型短标 + 空闲/可派活时的智能推荐引擎 */
 'use strict';
 (function(){
-const TASK_MAP={src:'discover',enr:'enr',out:'letter',rep:'reply',cmd:'cmd',gpt:'gpt'};
+const TASK_MAP={src:'discover',enr:'enr',out:'letter',rep:'reply',cmd:'cmd',gpt:'gpt',ppt:'ppt'};
 const STATIC_TAG={
   crm:['人工·CRM','人工审核 + 广州 CRM 自动去重写入','m'],
   match:['产品规则','Artdon 产品库规则匹配（不调用 LLM）','r'],
@@ -56,7 +56,7 @@ function modelInfo(id,d){
       return {label:lbl,full:`${t.provider}/${raw}（${t.mode==='real'?'真实调用':'演示模式'}）`,cls:'ai'};
     }
   }
-  const def=(id==='src'||id==='enr'||id==='rep')?['Gemini 3.8','Google Gemini (gemini-3.8-flash)']:['GPT-4o-mini','OpenAI (gpt-4o-mini)'];
+  const def=(id==='src'||id==='enr'||id==='rep'||id==='ppt')?['Gemini 3.8','Google Gemini (gemini-3.8-flash)']:['GPT-4o-mini','OpenAI (gpt-4o-mini)'];
   return {label:def[0],full:def[1],cls:'ai'};
 }
 
@@ -132,6 +132,14 @@ function buildRecs(sc,f,id){
       {t:`为「${cname}」写一段 WhatsApp 破冰 + 产品卖点`,d:'结合官网与客户所在国工程偏好起草 100 词内英文短讯',a:'recGptPreset',v:'0',p:1},
       {t:'灯具图片去背 + 规格书参数核对',d:'上传灯具图或规格书后，核对官网型号并输出英文卖点页',a:'recGptPreset',v:'1',p:0},
       {t:'生成本周东南亚客户推进简报',d:'汇总待背调、已入库（SUKIE）与待发信进展',a:'recGptPreset',v:'2',p:0}
+    ]};
+  }
+  if(id==='ppt'){
+    const cname=rl?rl.name:'目标客户';
+    return {title:'PPT 方案 Agent · 一键生成模板',hint:'支持文字 + 图片 + Word/PDF/Excel + 4 套预设风格或自传公司 .pptx 母版',items:[
+      {t:`为「${cname}」生成定制照明提案 PPT`,d:'自动带入当前客户背调报告、官网案例图与推荐 Artdon 产品',a:'pptPreset',v:'lead',p:1},
+      {t:'把文字 / Word / 图片快速转为 16:9 演示 PPT',d:'填入主题说明并上传文档或实拍图，自动拆页并排版可编辑 .pptx',a:'pptPreset',v:'custom',p:0},
+      {t:'上传公司标准 .pptx 母版模板',d:'先传好公司自己的 PPT 母版，后续一键套用公司 Logo 与配色',a:'pptPickTpl',v:'',p:0}
     ]};
   }
   if(id==='rep'||id==='match'||id==='cfg'||id==='cost'||id==='quo'||id==='appr'||id==='conf'||id==='ord'){

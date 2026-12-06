@@ -16,6 +16,7 @@ AGENT_CATALOG = [
     {"id": "out", "name": "营销触达", "group": "获客与背调", "base": "lead", "desc": "匹配官网 78 款灯具生成图文开发信"},
     {"id": "rep", "name": "回复解析", "group": "沟通与匹配", "base": "lead", "desc": "解析客户询盘与需求并起草追问/回复"},
     {"id": "gpt", "name": "GPT 通用 Agent", "group": "通用智能", "base": "lead", "desc": "去背/官网核对/英文方案/文档处理中心"},
+    {"id": "ppt", "name": "PPT 方案 Agent", "group": "通用智能", "base": "lead", "desc": "文字/Word/PDF/Excel/图片/客户背调一键生成可编辑 .pptx"},
     {"id": "match", "name": "产品匹配", "group": "沟通与匹配", "base": "lead", "desc": "按功率/芯片/安装方式推荐 Artdon 产品"},
     {"id": "cmd", "name": "一句话指令解析", "group": "报价与订单", "base": "quote", "desc": "自然语言拆解报价需求"},
     {"id": "cfg", "name": "配置校验", "group": "报价与订单", "base": "lead", "desc": "校验功率/芯片/电源/配件规则组合"},
@@ -37,12 +38,13 @@ AGENT_CATALOG = [
 VALID_AGENT_IDS = {a["id"] for a in AGENT_CATALOG}
 
 WORKFLOW_TEMPLATES = [
-    {"key": "lead", "title": "① 获客到订单（完整标准流）", "builtin": True, "agents": ["src", "enr", "crm", "out", "rep", "match", "cfg", "cost", "quo", "appr", "conf", "ord", "gpt"], "desc": "从海外拓客、背调、广州 CRM 入库到报价订单全链路"},
+    {"key": "lead", "title": "① 获客到订单（完整标准流）", "builtin": True, "agents": ["src", "enr", "crm", "out", "rep", "match", "cfg", "cost", "quo", "appr", "conf", "ord", "gpt", "ppt"], "desc": "从海外拓客、背调、广州 CRM 入库到报价订单全链路"},
     {"key": "quote", "title": "② 一句话快速报价", "builtin": True, "agents": ["cmd", "cfg", "cost", "quo", "appr", "conf", "ord"], "desc": "自然语言直达配置校验、成本核算与报价单"},
     {"key": "doc", "title": "③ 灯具技术资料生成", "builtin": True, "agents": ["up", "mdl", "mat", "rnd", "cad", "dim", "ds", "dappr", "lib"], "desc": "3D 模型 → 渲染 + CAD → Data Sheet 自动生成"},
     {"key": "tpl_fast_sea", "title": "④ 极速东南亚拓客流", "builtin": False, "agents": ["src", "enr", "crm", "out", "gpt"], "agents_edges": [["src", "enr"], ["enr", "crm"], ["crm", "out"], ["out", "gpt"]], "desc": "专为外贸拓客定制：搜客 → 背调 PDF → 入库广州 SUKIE → 开发信 → GPT"},
     {"key": "tpl_key_acct", "title": "⑤ 大客户项目攻坚流", "builtin": False, "agents": ["enr", "crm", "gpt", "match", "quo", "appr"], "agents_edges": [["enr", "crm"], ["crm", "gpt"], ["gpt", "match"], ["match", "quo"], ["quo", "appr"]], "desc": "聚焦已获取大客户：深度背调 → 方案加工 → 选型报价 → 审批"},
     {"key": "tpl_inquiry", "title": "⑥ 询盘快响与选型报价流", "builtin": False, "agents": ["rep", "gpt", "match", "cfg", "cost", "quo"], "agents_edges": [["rep", "gpt"], ["gpt", "match"], ["match", "cfg"], ["cfg", "cost"], ["cost", "quo"]], "desc": "收到客户回复/询盘后快速匹配灯具配置并核算报价"},
+    {"key": "tpl_ppt_pitch", "title": "⑦ 客户方案 PPT 速成流", "builtin": False, "agents": ["enr", "match", "quo", "ppt"], "agents_edges": [["enr", "match"], ["match", "quo"], ["quo", "ppt"]], "desc": "客户背调 → 产品匹配 → 阶梯报价 → 一键生成定制照明方案 PPT"},
 ]
 
 
