@@ -128,6 +128,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  R('r6','易飞 ERP · 订单',1644,530,['ord'],'客户确认后建单。')
  ],init(sc){
   sc.agg.gpt={status:'idle',label:'登录后可用',progress:0,attempt:1,err:''};
+  sc.agg.ppt={status:'idle',label:'登录后可用',progress:0,attempt:1,err:''};
   sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
   mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   sc.fi=0;

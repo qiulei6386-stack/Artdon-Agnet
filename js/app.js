@@ -97,10 +97,11 @@ let _ls='zh',_th='dark';try{_ls=localStorage.getItem('sl_lang')||'zh';_th=localS
 setTheme(_th);S.lang='zh';if(_ls==='en')setLang('en');
 let last=performance.now();S.anim=0;
 function frame(now){
+  requestAnimationFrame(frame);
   const dt=Math.min(.1,(now-last)/1000);last=now;
   S.anim=(S.anim||0)+dt;
   if(S.running)tick(dt*S.speed);
-  render();requestAnimationFrame(frame);
+  try{render();}catch(err){if(!S._errShown){S._errShown=1;console.error(err);}}
 }
 requestAnimationFrame(frame);
 /* 自测钩子：按模拟时钟快进（不影响演示） */

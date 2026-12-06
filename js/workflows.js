@@ -49,6 +49,8 @@ function syncCustomScene(wf){
     mkFlow(sc,'custom',rl?rl.name:'自定义工作流',{c:{name:rl?rl.name:'自定义任务',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   }};
   const sc=mkScene(wf.wf_key);sc.flows=[];sc.agg={};sc.fi=0;DEFS[wf.wf_key].init(sc);
+  const baseAgg=(S.scenes.lead&&S.scenes.lead.agg)||{};
+  nodes.forEach(n=>{if(n.agg)sc.agg[n.id]=baseAgg[n.id]||{status:'idle',label:'就绪',progress:0,attempt:1,err:''};});
   applyLayoutMap(sc,wf.layout_json);
   S.scenes[wf.wf_key]=sc;
 }

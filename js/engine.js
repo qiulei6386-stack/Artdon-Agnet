@@ -6,7 +6,7 @@ const ST={idle:['idle','空闲'],queued:['idle','排队中'],running:['run','干
 const TYPE={ai:['AI','AI 任务（调用模型）'],rule:['规则','规则校验 / 检索（不调用 AI）'],calc:['计算','规则计算 / 模板合成（不调用 AI）'],api:['API','系统接口查询或写入'],human:['人工','人工确认 / 审批'],mix:['汇总','汇总任务（多来源，不属于某一位客户）']};
 const cur=()=>S.scenes[S.scene];
 const F=(sc=cur())=>sc.flows[sc.fi];
-function C(sc,f,id){const d=sc.defs[id];return {sc,f,id,d,n:d.agg?sc.agg[id]:f.nodes[id],D:f?f.data:null,lay:sc.lay[id]};}
+function C(sc,f,id){const d=sc.defs[id];let n=d.agg?(sc.agg[id]||(sc.agg[id]={status:'idle',label:'待命',progress:0,attempt:1,err:''})):(f&&f.nodes&&f.nodes[id]);if(!n)n={status:'idle',label:'',progress:0,attempt:1,err:''};return {sc,f,id,d,n,D:f?f.data:null,lay:sc.lay[id]};}
 const cx=id=>C(cur(),F(),id);
 const pv=(sc,id,k)=>{const x=sc.lay[id].params.find(a=>a.k===k);return x?x.v:'';};
 function L(c,type,text,t){S.log.push({t:t==null?S.clock:t,sc:c.sc.id,f:c.d&&c.d.agg?'':(c.f?c.f.id:''),fl:c.d&&c.d.agg?'汇总':(c.f?c.f.label:''),id:c.id,type,text});}
