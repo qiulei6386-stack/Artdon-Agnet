@@ -18,7 +18,8 @@ function build(){
   if(!sc.fitted){sc.fitted=true;fit();}
   fxEnter(sc);
 }
-function pads(){return {l:64,r:24,t:64,b:(dock.hidden?0:dock.offsetHeight)+38};}
+/* 排布面板打开时左侧给它让出位置 */
+function pads(){return {l:64+(window.LY&&LY.open?316:0),r:24,t:64,b:(dock.hidden?0:dock.offsetHeight)+38};}
 function fit(){
   const sc=cur(),W=stage.clientWidth,H=stage.clientHeight;if(!W||!H)return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id of sc.order){const n=sc.lay[id];x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+n.w);y1=Math.max(y1,n.y+n.h);}

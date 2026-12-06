@@ -1,0 +1,33 @@
+/* 画布一键排布面板：从左侧工具栏弹出（5 种预设布局 · 我的布局 · 恢复默认），HUD 科幻风格 */
+#lyPanel{position:absolute;left:60px;top:12px;z-index:30;width:300px;padding:12px;border-radius:10px;
+  background:linear-gradient(165deg,rgba(14,26,46,.97),rgba(8,14,27,.98));border:1px solid rgba(56,189,248,.3);
+  box-shadow:0 18px 40px rgba(0,0,0,.5),0 0 24px rgba(56,189,248,.12);animation:lyIn .18s cubic-bezier(.2,.8,.3,1)}
+#lyPanel[hidden]{display:none}
+#lyPanel::before{content:"";position:absolute;left:-6px;top:128px;width:10px;height:10px;transform:rotate(45deg);background:#0e1a2e;border-left:1px solid rgba(56,189,248,.3);border-bottom:1px solid rgba(56,189,248,.3)}
+#lyPanel h6{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:2px 2px 8px;font-size:11.5px;font-weight:600;letter-spacing:.08em;color:#7dd3fc}
+#lyPanel h6 small{font-weight:400;letter-spacing:0;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ly-list{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.ly-it{display:flex;align-items:center;gap:10px;width:100%;padding:7px 9px;text-align:left;white-space:normal;border-radius:8px;border:1px solid rgba(148,163,184,.14);background:rgba(15,23,42,.55)}
+.ly-it:hover{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.1)}
+.ly-it.on{border-color:#38bdf8;background:rgba(56,189,248,.16);box-shadow:inset 0 0 14px rgba(56,189,248,.12)}
+.ly-it svg{flex:none;width:30px;height:30px;padding:3px;border-radius:6px;background:rgba(2,8,20,.6);border:1px solid rgba(56,189,248,.22);fill:none;stroke:#38bdf8;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+.ly-it svg rect{fill:rgba(56,189,248,.18)}
+.ly-it span{flex:1;min-width:0}
+.ly-it b{display:block;font-size:13px}
+.ly-it small{display:block;font-size:11px;color:var(--mut);line-height:1.35}
+.ly-it em{flex:none;font-style:normal;font:600 10px var(--mono);color:#38bdf8;padding:1px 6px;border-radius:3px;border:1px solid rgba(56,189,248,.45)}
+.ly-mine{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ly-mine button{flex:1 1 auto;min-width:96px;padding:6px 8px;font-size:12.5px;white-space:normal;line-height:1.3}
+.ly-mine button.pri{background:linear-gradient(180deg,#0ea5e9,#0284c7);border-color:#38bdf8;color:#fff}
+.ly-mine .ly-del{flex:none;min-width:0;color:#fca5a5;border-color:rgba(248,113,113,.35)}
+.ly-mine .note{font-size:12px}
+.ly-reset{width:100%;padding:6px;font-size:12.5px;color:var(--mut)}
+.ly-reset:hover{color:var(--fg)}
+.ly-tip{margin-top:8px;font-size:11px;color:var(--dim);line-height:1.5}
+html[data-theme=light] #lyPanel{background:#fff;border-color:rgba(37,99,235,.25);box-shadow:0 14px 34px rgba(15,23,42,.14)}
+html[data-theme=light] #lyPanel::before{background:#fff}
+html[data-theme=light] .ly-it{background:#f8fafc}
+html[data-theme=light] .ly-it.on{background:#eff6ff}
+html[data-theme=light] .ly-it svg{background:#fff}
+@keyframes lyIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#lyPanel{animation:none}}

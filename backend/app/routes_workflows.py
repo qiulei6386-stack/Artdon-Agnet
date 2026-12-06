@@ -1,4 +1,5 @@
 """Per-account saved Agent layouts, 23 preset Agent catalog, 6 preset workflow templates, and custom workflows."""
+import datetime
 import json
 import re
 from typing import Any
@@ -111,7 +112,7 @@ def get_catalog(user: dict = Depends(require_user)):
 def list_user_workflows(user: dict = Depends(require_user)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT wf_key, title, base_scene, is_builtin, agent_ids_json, edges_json, layout_json, updated_at FROM user_workflows WHERE user_id = %s ORDER BY id ASC", (user["uid"],))
+            cur.execute("SELECT wf_key, title, base_scene, is_builtin, agent_ids_json, edges_json, layout_json, views_json, updated_at FROM user_workflows WHERE user_id = %s ORDER BY id ASC", (user["uid"],))
             return cur.fetchall()
 
 
@@ -187,6 +188,43 @@ def save_layout(wf_key: str, req: LayoutReq, user: dict = Depends(require_user))
             )
         conn.commit()
     return {"ok": True, "wf_key": wf_key}
+
+
+class ViewReq(BaseModel):
+    name: str = "mine"
+    layout: dict[str, dict[str, float | int]] | None = None
+
+
+@router.put("/{wf_key}/views")
+def save_view(wf_key: str, req: ViewReq, user: dict = Depends(require_user)):
+    """保存 / 删除账号自己的命名布局（例如「我的布局」）；layout 为 null 表示删除。只影响自己的视图，不改工作流结构。"""
+    name = req.name.strip()
+    if not re.fullmatch(r"[a-z0-9_]{1,20}", name):
+        raise HTTPException(status_code=400, detail="布局名称无效")
+    builtin = wf_key in ("lead", "quote", "doc")
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            if req.layout is None:
+                cur.execute("UPDATE user_workflows SET views_json = views_json - %s, updated_at = NOW() WHERE user_id=%s AND wf_key=%s RETURNING views_json",
+                            (name, user["uid"], wf_key))
+            elif not builtin:
+                val = {"layout": _clean_layout(list(req.layout.keys()), req.layout), "saved_at": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat() + "Z"}
+                cur.execute("UPDATE user_workflows SET views_json = views_json || %s::jsonb, updated_at = NOW() WHERE user_id=%s AND wf_key=%s RETURNING views_json",
+                            (json.dumps({name: val}), user["uid"], wf_key))
+            else:
+                val = {"layout": _clean_layout(list(req.layout.keys()), req.layout), "saved_at": datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None).isoformat() + "Z"}
+                cur.execute(
+                    """INSERT INTO user_workflows (user_id, wf_key, title, base_scene, is_builtin, views_json)
+                       VALUES (%s,%s,%s,%s,%s,%s::jsonb)
+                       ON CONFLICT (user_id, wf_key) DO UPDATE SET views_json = user_workflows.views_json || EXCLUDED.views_json, updated_at = NOW()
+                       RETURNING views_json""",
+                    (user["uid"], wf_key, wf_key, wf_key if builtin else "custom", builtin, json.dumps({name: val})),
+                )
+            row = cur.fetchone()
+            if row is None and not builtin:
+                raise HTTPException(status_code=404, detail="工作流不存在")
+        conn.commit()
+    return {"ok": True, "wf_key": wf_key, "views": (row or {}).get("views_json") or {}}
 
 
 @router.delete("/{wf_key}")
