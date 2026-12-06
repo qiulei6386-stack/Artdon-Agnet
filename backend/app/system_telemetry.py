@@ -198,6 +198,23 @@ async def probe_gz_rtt(host: str = "", force: bool = False) -> dict[str, Any]:
     return res
 
 
+def _q_rows(conn: Any, cur: Any, sql: str) -> list[dict[str, Any]]:
+    try:
+        cur.execute(sql)
+        return cur.fetchall() or []
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return []
+
+
+def _q_count(conn: Any, cur: Any, sql: str) -> int:
+    rows = _q_rows(conn, cur, sql)
+    return int((rows[0] or {}).get("c") or 0) if rows else 0
+
+
 def _fetch_db_telemetry() -> dict[str, Any]:
     data: dict[str, Any] = {
         "db_ok": False,
@@ -216,62 +233,52 @@ def _fetch_db_telemetry() -> dict[str, Any]:
             cur.execute("SELECT 1")
             data["db_ok"] = cur.fetchone() is not None
 
-            cur.execute("SELECT id, country, city, keywords, status, created_at FROM lead_discovery_runs WHERE status IN ('queued','running') ORDER BY id DESC LIMIT 6")
             data["discovery"] = [
-                {"id": r["id"], "target": f"{r['country']} {r['city']}".strip() or r["keywords"], "keywords": r["keywords"], "status": r["status"], "ts": _iso(r["created_at"])}
-                for r in cur.fetchall()
+                {"id": r["id"], "target": f"{r['country']} {r['city']}".strip() or r["keywords"], "keywords": r["keywords"], "status": r["status"], "ts": _iso(r["started_at"])}
+                for r in _q_rows(conn, cur, "SELECT id, country, city, keywords, status, started_at FROM lead_discovery_runs WHERE status IN ('queued','running') ORDER BY id DESC LIMIT 6")
             ]
 
-            cur.execute(
-                """SELECT t.id, t.lead_id, COALESCE(l.name,'') AS lead_name, t.status, COALESCE(t.started_at, t.created_at) AS ts
-                   FROM research_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id
-                   WHERE t.status IN ('queued','running') ORDER BY t.id DESC LIMIT 6"""
-            )
             data["research"] = [
                 {"id": r["id"], "lead_id": r["lead_id"], "name": r["lead_name"] or f"Lead #{r['lead_id']}", "status": r["status"], "ts": _iso(r["ts"])}
-                for r in cur.fetchall()
+                for r in _q_rows(conn, cur, """SELECT t.id, t.lead_id, COALESCE(l.name,'') AS lead_name, t.status, COALESCE(t.started_at, t.created_at) AS ts
+                                              FROM research_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id
+                                              WHERE t.status IN ('queued','running') ORDER BY t.id DESC LIMIT 6""")
             ]
 
-            cur.execute("SELECT id, goal, status, tool_calls, COALESCE(started_at, created_at) AS ts FROM agent_tasks WHERE status IN ('queued','running') ORDER BY id DESC LIMIT 6")
             data["gpt_agent"] = [
                 {"id": r["id"], "goal": r["goal"][:60], "status": r["status"], "tool_calls": int(r["tool_calls"] or 0), "ts": _iso(r["ts"])}
-                for r in cur.fetchall()
+                for r in _q_rows(conn, cur, "SELECT id, goal, status, tool_calls, COALESCE(started_at, created_at) AS ts FROM agent_tasks WHERE status IN ('queued','running') ORDER BY id DESC LIMIT 6")
             ]
 
-            cur.execute("SELECT COUNT(*) AS c FROM crm_leads WHERE in_crm=TRUE AND gz_sync_status='pending' AND status<>'dropped'")
-            crm_p = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM gz_quotes WHERE gz_sync_status IN ('queued_draft','queued_submit')")
-            quote_p = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM outreach_touches WHERE status='queued_test' OR (status='scheduled' AND scheduled_utc <= NOW())")
-            mail_p = int((cur.fetchone() or {}).get("c") or 0)
-            data["queues"] = {"crm_pending": crm_p, "quote_pending": quote_p, "mail_pending": mail_p}
+            data["queues"] = {
+                "crm_pending": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM crm_leads WHERE in_crm=TRUE AND gz_sync_status='pending' AND status<>'dropped'"),
+                "quote_pending": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM gz_quotes WHERE gz_sync_status IN ('queued_draft','queued_submit')"),
+                "mail_pending": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM outreach_touches WHERE status='queued_test' OR (status='scheduled' AND scheduled_utc <= NOW())"),
+            }
 
-            cur.execute("SELECT provider, display_name, default_model, (api_key <> '') AS has_key, last_status FROM llm_providers ORDER BY provider")
-            data["providers"] = cur.fetchall()
+            data["providers"] = _q_rows(conn, cur, "SELECT provider, display_name, default_model, (api_key <> '') AS has_key, last_status FROM llm_providers ORDER BY provider")
 
-            cur.execute("SELECT task_key, provider, model, ok, latency_ms, error, created_at FROM llm_usage_logs ORDER BY id DESC LIMIT 6")
             rows_llm = [
                 {"source": "task", "task": r["task_key"], "provider": r["provider"], "model": r["model"], "ok": bool(r["ok"]),
                  "latency_ms": int(r["latency_ms"] or 0), "error": r["error"] or "", "created_at": _iso(r["created_at"])}
-                for r in cur.fetchall()
+                for r in _q_rows(conn, cur, "SELECT task_key, provider, model, ok, latency_ms, error, created_at FROM llm_usage_logs ORDER BY id DESC LIMIT 6")
             ]
-            cur.execute("SELECT cap, provider, model, ok, ms, error, created_at FROM agent_usage ORDER BY id DESC LIMIT 6")
             rows_ga = [
                 {"source": "ga", "task": f"ga:{r['cap']}", "provider": r["provider"], "model": r["model"], "ok": bool(r["ok"]),
                  "latency_ms": int(r["ms"] or 0), "error": r["error"] or "", "created_at": _iso(r["created_at"])}
-                for r in cur.fetchall()
+                for r in _q_rows(conn, cur, "SELECT cap, provider, model, ok, ms, error, created_at FROM agent_usage ORDER BY id DESC LIMIT 6")
             ]
-            combined = sorted(rows_llm + rows_ga, key=lambda x: x["created_at"], reverse=True)
-            data["recent_calls"] = combined[:8]
+            data["recent_calls"] = sorted(rows_llm + rows_ga, key=lambda x: x["created_at"], reverse=True)[:8]
 
-            cur.execute(
+            mb_rows = _q_rows(
+                conn, cur,
                 """SELECT COUNT(*) FILTER (WHERE enabled) AS active_count,
                           COALESCE(SUM(CASE WHEN enabled AND sent_today_date = CURRENT_DATE THEN sent_today ELSE 0 END), 0) AS sent_today,
                           COALESCE(SUM(CASE WHEN enabled THEN daily_limit ELSE 0 END), 0) AS daily_limit,
                           COUNT(*) FILTER (WHERE enabled AND last_error <> '') AS err_count
-                   FROM outreach_mailboxes"""
+                   FROM outreach_mailboxes""",
             )
-            mb = cur.fetchone() or {}
+            mb = mb_rows[0] if mb_rows else {}
             data["mailboxes"] = {
                 "active_count": int(mb.get("active_count") or 0),
                 "sent_today": int(mb.get("sent_today") or 0),
@@ -279,25 +286,17 @@ def _fetch_db_telemetry() -> dict[str, Any]:
                 "err_count": int(mb.get("err_count") or 0),
             }
 
-            try:
-                cur.execute("SELECT enabled, (phone_number_id <> '') AS configured FROM whatsapp_config WHERE id=1")
-                wa = cur.fetchone()
-                if wa:
-                    data["whatsapp"] = {"enabled": bool(wa.get("enabled")), "configured": bool(wa.get("configured"))}
-            except Exception:
-                pass
+            wa_rows = _q_rows(conn, cur, "SELECT enabled, (phone_number_id <> '') AS configured FROM whatsapp_config WHERE id=1")
+            if wa_rows:
+                data["whatsapp"] = {"enabled": bool(wa_rows[0].get("enabled")), "configured": bool(wa_rows[0].get("configured"))}
 
-            cur.execute("SELECT COUNT(*) AS c FROM quotes WHERE status='pending_approval'")
-            pq = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM doc_jobs WHERE ds_status='ready' AND approval_status='pending'")
-            pd = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM crm_leads WHERE in_crm=TRUE AND gz_sync_status='failed'")
-            fc = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM gz_quotes WHERE gz_sync_status='failed'")
-            fq = int((cur.fetchone() or {}).get("c") or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM outreach_touches WHERE status='failed' AND created_at > NOW() - INTERVAL '24 hours'")
-            fm = int((cur.fetchone() or {}).get("c") or 0)
-            data["alerts"] = {"pending_quotes": pq, "pending_docs": pd, "failed_crm_gz": fc, "failed_quote_gz": fq, "failed_mail_24h": fm}
+            data["alerts"] = {
+                "pending_quotes": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM quotes WHERE status='pending_approval'"),
+                "pending_docs": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM doc_jobs WHERE ds_status='ready' AND approval_status='pending'"),
+                "failed_crm_gz": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM crm_leads WHERE in_crm=TRUE AND gz_sync_status='failed'"),
+                "failed_quote_gz": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM gz_quotes WHERE gz_sync_status='failed'"),
+                "failed_mail_24h": _q_count(conn, cur, "SELECT COUNT(*) AS c FROM outreach_touches WHERE status='failed' AND created_at > NOW() - INTERVAL '24 hours'"),
+            }
     except Exception:
         pass
     return data
