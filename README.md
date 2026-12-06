@@ -49,9 +49,6 @@ Mở `http://127.0.0.1:8769/`, đăng nhập bằng tài khoản và mật khẩ
 | `js/app.js` | Sự kiện DOM, kéo / phóng to canvas, khởi động vòng lặp chính và `window.__sl`. |
 
 Không dùng công cụ build và không dùng `type="module"`, nên vẫn mở được bằng nhấp đúp. Các tệp script thường được nạp với `defer` theo đúng thứ tự trên; mỗi tệp không quá 350 dòng.
-| `index-v1-backup.html` | Bản mẫu cũ trước lần viết lại này, giữ để đối chiếu. |
-| `index-v2-backup.html` | Bản trước khi thêm phần cài đặt mô hình. |
-| `index-v3-backup.html` | Bản trước khi thêm song ngữ và giao diện Sáng. |
 | `README.md` | Tài liệu này. |
 
 ## Cách mở

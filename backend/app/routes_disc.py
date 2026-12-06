@@ -2,21 +2,18 @@
 
 Old endpoints keep their paths and fields (/discovery/campaigns, /discovery/run, /discovery/runs, /discovery/runs/{id}).
 """
-import asyncio
 import json
 from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_user
-from .db import pool
 from .disc_channels import METHODS, availability
 from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge, normalize, summary_lines
-from .disc_engine import compute_stats, create_run, event, execute, retry_failed
-from .disc_samples import SAMPLES, samples_enabled, transport_for
+from .disc_samples import SAMPLES, samples_enabled
 from .disc_schedule import WEEKDAYS_ZH, describe, next_run, validate_rule, when_payload
-from .disc_store import lead_history, plan_view, q, run_detail, save_plan, timeline, _run_brief
-from .disc_verify import Verifier, create_lead, find_by_domain
+from .disc_store import plan_view, q, save_plan
+from .routes_disc_runs import router as disc_runs_router
 
 router = APIRouter(prefix="/api/v1", tags=["lead-search-agent"])
 
@@ -36,34 +33,6 @@ class PlanPatch(BaseModel):
 class PresetReq(BaseModel):
     name: str
     config: dict[str, Any]
-
-
-class RunReq(BaseModel):
-    plan_id: int | None = None
-    campaign_id: int | None = None  # 旧字段
-    preset_id: int | None = None
-    config: dict[str, Any] | None = None
-    overrides: dict[str, Any] | None = None
-    client_token: str | None = None
-    # 旧版「立即找客户」的参数
-    country: str | None = None
-    city: str | None = None
-    keywords: str | None = None
-    max_results: int | None = None
-
-
-class HitAction(BaseModel):
-    action: str
-    lead_id: int | None = None
-
-
-class ImportReq(BaseModel):
-    kind: str = "linkedin"
-    country: str
-    city: str = ""
-    timezone: str = "UTC"
-    items: list[dict[str, str]]
-    client_token: str | None = None
 
 
 def _cfg(raw: dict[str, Any]) -> dict[str, Any]:
@@ -215,118 +184,4 @@ def archive_plan(plan_id: int, user: dict = Depends(require_user)):
     return {"ok": True}
 
 
-@router.post("/discovery/run")
-async def start_run(req: RunReq, user: dict = Depends(require_user)):
-    plan_id = req.plan_id or req.campaign_id
-    if plan_id:
-        base = _plan_row(plan_id)["config_json"]
-    elif req.preset_id:
-        p = q("SELECT * FROM discovery_presets WHERE id=%s", (req.preset_id,), one=True)
-        if not p:
-            raise HTTPException(status_code=404, detail="预设不存在")
-        base = p["config_json"]
-    elif req.config:
-        base = req.config
-    else:  # 旧版请求
-        base = {"market": {"country": req.country or "", "city": req.city or "", "timezone": "UTC"}, "customer_types": list(CUSTOMER_TYPES),
-                "product_terms": req.keywords or "", "channels": {"web": {"enabled": True}}, "target_new": req.max_results or 5}
-    cfg = _cfg(merge(base, req.overrides))
-    note = "临时修改配置，未改动原计划" if plan_id and req.overrides else ""
-    run_id, created = await create_run(cfg, "manual", plan_id, idem_key=f"manual:{req.client_token}" if req.client_token else None, note=note)
-    return {"run_id": run_id, "status": "running", "duplicate": not created}
-
-
-@router.get("/discovery/runs")
-def list_runs(user: dict = Depends(require_user)):
-    rows = q("SELECT r.*, c.name AS plan_name FROM lead_discovery_runs r LEFT JOIN lead_search_campaigns c ON c.id=r.campaign_id ORDER BY r.id DESC LIMIT 50")
-    return [{**{k: v for k, v in r.items() if k not in ("config_json", "details_json")}, **_run_brief(r), "id": r["id"]} for r in rows]
-
-
-@router.get("/discovery/runs/{run_id}")
-def get_run(run_id: int, user: dict = Depends(require_user)):
-    d = run_detail(run_id)
-    if not d:
-        raise HTTPException(status_code=404, detail="运行不存在")
-    return d
-
-
-@router.post("/discovery/runs/{run_id}/retry")
-async def retry(run_id: int, user: dict = Depends(require_user)):
-    ids = await retry_failed(run_id)
-    if not ids:
-        raise HTTPException(status_code=400, detail="没有需要重试的失败渠道（或该运行仍在进行）")
-    return {"retried_channel_runs": ids}
-
-
-@router.get("/discovery/timeline")
-def get_timeline(date_from: str = "", date_to: str = "", country: str = "", channel: str = "", plan_id: str = "", trigger: str = "", status: str = "",
-                 user: dict = Depends(require_user)):
-    def dt(s: str) -> datetime | None:
-        return datetime.fromisoformat(s) if s else None
-    return timeline({"from": dt(date_from), "to": dt(date_to), "country": country, "channel": channel, "plan_id": plan_id, "trigger": trigger, "status": status})
-
-
-@router.post("/discovery/hits/{hit_id}/action")
-async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_user)):
-    """Manual review of one source hit: confirm as new customer, merge into an existing one, mark irrelevant, or reopen."""
-    h = q("SELECT * FROM discovery_hits WHERE id=%s", (hit_id,), one=True)
-    if not h:
-        raise HTTPException(status_code=404, detail="来源记录不存在")
-    run = q("SELECT * FROM lead_discovery_runs WHERE id=%s", (h["run_id"],), one=True)
-    lead_id, outcome, reason = h["lead_id"], h["outcome"], h["outcome_reason"]
-    if req.action == "irrelevant":
-        outcome, reason = "irrelevant", "人工标记不相关"
-    elif req.action == "reopen":
-        outcome, reason = "pending_review", "人工重新打开待确认"
-    elif req.action == "link":
-        if not req.lead_id or not q("SELECT id FROM crm_leads WHERE id=%s", (req.lead_id,), one=True):
-            raise HTTPException(status_code=400, detail="请选择要合并到的客户")
-        lead_id, outcome, reason = req.lead_id, "existing", f"人工合并到客户 #{req.lead_id}"
-    elif req.action == "confirm_new":
-        sample = run["config_json"].get("sample")
-        v = await Verifier(run, transport_for(sample) if sample else None).check(h)
-        if v["verify_status"] != "verified":
-            raise HTTPException(status_code=400, detail=f"未核验的候选不能直接入库：{v['verify_reason']}")
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (v["verified_domain"],))
-                ex = find_by_domain(cur, v["verified_domain"])
-                lead_id = ex["id"] if ex else create_lead(cur, run, h, v)
-            conn.commit()
-        outcome, reason = ("existing", "官网与已有客户一致，已关联") if ex else ("new", "人工确认为新客户")
-    else:
-        raise HTTPException(status_code=400, detail="不支持的操作")
-    q("UPDATE discovery_hits SET lead_id=%s, outcome=%s, outcome_reason=%s, updated_at=NOW() WHERE id=%s RETURNING id", (lead_id, outcome, reason, hit_id), one=True)
-    st = compute_stats(h["run_id"])
-    q("UPDATE lead_discovery_runs SET stats_json=%s::jsonb, created_leads=%s WHERE id=%s RETURNING id", (json.dumps(st, ensure_ascii=False), st["new"], h["run_id"]), one=True)
-    await event(h["run_id"], "manual", f"人工操作：{h['title'] or h['url']} → {reason}", h["channel"], h["channel_run_id"], hit_id, lead_id)
-    return {"ok": True, "lead_id": lead_id, "outcome": outcome}
-
-
-@router.post("/discovery/imports")
-async def import_links(req: ImportReq, user: dict = Depends(require_user)):
-    """「导入」入口：销售手里的 LinkedIn 企业页链接，标为人工导入，走同样的核验与去重。"""
-    if req.kind != "linkedin":
-        raise HTTPException(status_code=400, detail="目前支持导入 LinkedIn 企业页链接；CSV 名单请用「批量导入名单」")
-    items = [i for i in req.items if "linkedin.com/company/" in (i.get("url") or "")]
-    if not items:
-        raise HTTPException(status_code=400, detail="没有有效的 linkedin.com/company/ 链接")
-    cfg = _cfg({"market": {"country": req.country, "city": req.city, "timezone": req.timezone}, "customer_types": list(CUSTOMER_TYPES),
-                "product_terms": "人工导入", "channels": {"linkedin": {"enabled": True, "modes": ["manual_import"]}}})
-    run_id, created = await create_run(cfg, "import", None, idem_key=f"import:{req.client_token}" if req.client_token else None, start=False)
-    if created:
-        cr = q("""INSERT INTO discovery_channel_runs (run_id, channel, method, provider, status, hit_count, started_at, finished_at, sent_queries)
-                  VALUES (%s,'linkedin','manual_import','manual','ok',%s,NOW(),NOW(),'[]'::jsonb) RETURNING id""", (run_id, len(items)), one=True)
-        for it in items:
-            url = it["url"].strip().split("?")[0]
-            q("""INSERT INTO discovery_hits (run_id, channel_run_id, channel, method, provider, source_kind, url, title, claimed_name, claimed_website)
-                 VALUES (%s,%s,'linkedin','manual_import','manual','linkedin_company',%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-              (run_id, cr["id"], url, it.get("name", ""), it.get("name", ""), it.get("website", "")), one=True)
-        await event(run_id, "channel_result", f"LinkedIn 人工导入 {len(items)} 条企业页链接", "linkedin", cr["id"])
-        asyncio.create_task(execute(run_id))
-    return {"run_id": run_id}
-
-
-@router.get("/leads/{lead_id}/discovery-history")
-def discovery_history(lead_id: int, user: dict = Depends(require_user)):
-    return lead_history(lead_id)
+router.include_router(disc_runs_router)
