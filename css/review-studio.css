@@ -24,7 +24,7 @@ html[data-theme=light] #bReview{background:#ecfdf5;border-color:#6ee7b7;color:#0
 .rv-tabs button.on{background:#183a37;color:#a7f3d0;font-weight:600}
 .rv-kbd{font:11px var(--mono);color:var(--dim);margin-left:auto}
 
-.rv-main{flex:1;min-height:0;display:grid;grid-template-columns:332px 1fr}
+.rv-main{flex:1;min-height:0;display:grid;grid-template-columns:332px minmax(0,1fr)}
 .rv-left{flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:rgba(12,17,28,.6)}
 .rv-ctrl{padding:9px 10px;display:flex;flex-direction:column;gap:7px;border-bottom:1px solid var(--line)}
 .rv-ctrl input{padding:5px 9px;font-size:12.5px;border-radius:8px;background:#0b101b}
@@ -34,8 +34,8 @@ html[data-theme=light] #bReview{background:#ecfdf5;border-color:#6ee7b7;color:#0
 
 .rv-list{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
 .rv-it{
-  display:grid;grid-template-columns:22px 1fr;gap:7px;align-items:start;
-  padding:8px 9px;border-radius:10px;cursor:pointer;
+  display:grid;grid-template-columns:22px minmax(0,1fr);gap:7px;align-items:start;
+  width:100%;min-width:0;padding:8px 9px;border-radius:10px;cursor:pointer;
   background:rgba(22,30,48,.65);border:1px solid var(--line);transition:border-color .15s,background .15s;
 }
 .rv-it:hover{border-color:rgba(56,189,248,.45)}
@@ -63,7 +63,7 @@ html[data-theme=light] #bReview{background:#ecfdf5;border-color:#6ee7b7;color:#0
 .rv-dh-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 
 .rv-dc{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
-.rv-sec{background:rgba(18,26,44,.78);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.rv-sec{min-width:0;background:rgba(18,26,44,.78);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
 .rv-sec-hd{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;font-weight:600;color:#dbeafe}
 .rv-sec-hd .sp{flex:1}
 
@@ -77,7 +77,7 @@ html[data-theme=light] #bReview{background:#ecfdf5;border-color:#6ee7b7;color:#0
 .rv-ph .wait{height:120px;display:grid;place-items:center;color:var(--dim);font-size:11.5px}
 .rv-ph span{padding:5px 8px;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.rv-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rv-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .rv-sum{font-size:13px;line-height:1.55;color:#dbeafe;margin-bottom:8px}
 .rv-kv{display:grid;grid-template-columns:92px 1fr;gap:5px 10px;font-size:12.5px}
 .rv-kv dt{color:var(--mut)} .rv-kv dd{margin:0;color:var(--fg);word-break:break-word}
