@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},runDet:{},runDetLoad:{},health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',me:null,mfa:null,workflows:[],wfCatalog:null,users:null,audits:null,gzUserSync:null,tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},runDet:{},runDetLoad:{},health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -33,12 +33,13 @@ async function refreshData(){
   if(!B.tok)return injectBtn();
   B.dhistLoading={};B.rsLoading={};B.runDetLoad={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
   try{
-    const me=await api('/auth/me');B.user=me.username;connectWS();
-    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog,B.settings]=await Promise.all([
-      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products'),api('/discovery/settings').catch(()=>null)
+    const me=await api('/auth/me');B.me=me;B.user=me.sub||me.username||'admin';connectWS();
+    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog,B.settings,B.workflows,B.wfCatalog]=await Promise.all([
+      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products'),api('/discovery/settings').catch(()=>null),api('/workflows').catch(()=>[]),api('/workflows/catalog').catch(()=>null)
     ]);
     B.rsStates=await api('/research/lead-states').catch(()=>({}));
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
+    if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();
   }catch(_){}
   injectBtn();
 }
@@ -47,6 +48,7 @@ function injectBtn(){
   c.textContent=B.tok?('已连接 · '+(B.user||'admin')):(h&&h.ok?'未登录':'后端未连接');c.className='conn'+(B.tok?' on':'');
 }
 function tabBtns(){
+  if(window.__slApi&&window.__slApi.customTabs)return window.__slApi.customTabs();
   return [['status','状态与登录'],['quote','报价与订单'],['crm','客户与待办'],['doc','技术资料'],['llm','服务端模型']].map(([k,l])=>
     `<button class="${B.tab===k?'on':''}" data-act="realTab" data-v="${k}">${l}</button>`).join('');
 }
@@ -54,8 +56,8 @@ function viewStatus(){
   const h=B.health||{};
   const hLine=`API: ${h.ok?'正常':'未连接'} · DB: ${h.db||'—'} · Redis: ${h.redis||'—'}`;
   const s=B.sync||{};
-  const loginBox=B.tok?`<div class="warnbox">已登录：<b>${esc(B.user||'admin')}</b> &nbsp;<button data-act="realLogout">退出</button></div>`
-    :`<div class="grid2"><label class="fl">管理员账号<input id="ra-u" value="admin"></label><label class="fl">密码<input id="ra-p" type="password" placeholder="/data/secrets/backend.env"></label></div><div style="margin-top:8px">${btn('登录真实后端','realLogin',null,1)}</div>`;
+  const loginBox=window.__slApi&&window.__slApi.renderAuthBox?window.__slApi.renderAuthBox()
+    :(B.tok?`<div class="warnbox">已登录：<b>${esc(B.user||'admin')}</b> &nbsp;<button data-act="realLogout">退出</button></div>`:`<div class="grid2"><label class="fl">账号<input id="ra-u" value="admin"></label><label class="fl">密码<input id="ra-p" type="password"></label></div><div style="margin-top:8px">${btn('登录工作台','realLogin',null,1)}</div>`);
   const evHtml=B.events.length?B.events.slice(0,8).map(e=>`<tr><td>${esc(e.scene)}</td><td>${esc(e.message)}</td></tr>`).join(''):'<tr><td colspan="2" class="mut">暂无实时推送事件</td></tr>';
   return `${loginBox}<h5>系统健康与广州同步状态</h5><div class="note">${esc(hLine)}<br>ERP 物料数：${s.total??'—'}（缺成本：${s.missing_cost??'—'}） · 汇率基准日：${esc(s.fx_as_of||'—')} · 官网产品库：${B.catalog.length} 款</div>
     <h5>实时 WebSocket 事件</h5><table class="t">${evHtml}</table>`;
@@ -122,9 +124,9 @@ Object.assign(A,{
   async realOpen(){await refreshData();renderReal();},
   realTab(v){B.tab=v;renderReal();},
   async realRefresh(){await refreshData();rr();toast('已刷新数据');},
-  async realLogin(){try{const res=await api('/auth/login',{method:'POST',json:{username:$('#ra-u').value.trim(),password:$('#ra-p').value}});
-    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();closeModal();toast('登录成功：可在右侧工作区切换客户或打开各 Agent');}catch(e){toast(e.message);}},
-  realLogout(){B.tok='';B.user='';B.tab='status';localStorage.removeItem('sl_jwt');injectBtn();renderReal();},
+  async realLogin(){if(window.__slApi&&window.__slApi.doLogin)return window.__slApi.doLogin();try{const res=await api('/auth/login',{method:'POST',json:{username:$('#ra-u').value.trim(),password:$('#ra-p').value}});
+    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();closeModal();toast('登录成功');}catch(e){toast(e.message);}},
+  realLogout(){B.tok='';B.user='';B.me=null;B.mfa=null;B.workflows=[];B.users=null;B.tab='status';localStorage.removeItem('sl_jwt');injectBtn();if(window.WF)WF.resetBar();renderReal();},
   async realCreateQuote(){try{const cmd=$('#ra-cmd').value.trim();const pr=await api('/quotes/parse',{method:'POST',json:{command:cmd}});const p=pr.parsed;
     if(!p.customer||!p.product||!p.power||!p.chip||!p.driver||!p.qty||!p.currency)return toast('指令缺少必要字段');
     await api('/quotes',{method:'POST',json:Object.assign({margin:0.28,source_command:cmd,parsed_by:pr.parsed_by},p)});await refreshData();rr();toast('已创建真实报价');}catch(e){toast(e.message);}},

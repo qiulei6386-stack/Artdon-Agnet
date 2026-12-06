@@ -1,12 +1,15 @@
-"""Authentication helpers: scrypt password hashing, HMAC JWT, and route guards."""
+"""Authentication helpers: scrypt password hashing, scoped HMAC JWT, live RBAC/2FA verification."""
 import base64
 import hashlib
 import hmac
 import json
 import os
 import time
+from typing import Callable
 from fastapi import Depends, Header, HTTPException, status
+from .auth_security import effective_perms, must_use_2fa
 from .config import settings
+from .db import pool
 
 
 def hash_password(password: str) -> str:
@@ -35,17 +38,25 @@ def _b64u_dec(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + pad)
 
 
-def create_jwt(username: str, role: str = "admin", ttl_seconds: int = 86400 * 7) -> str:
+def create_jwt(
+    username: str,
+    role: str = "admin",
+    *,
+    uid: int = 0,
+    ver: int = 1,
+    mfa: bool = False,
+    purpose: str = "access",
+    ttl_seconds: int = 86400 * 7,
+) -> str:
     header = _b64u_enc(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
-    payload = _b64u_enc(
-        json.dumps({"sub": username, "role": role, "exp": int(time.time()) + ttl_seconds}, separators=(",", ":")).encode("utf-8")
-    )
+    body = {"uid": uid, "sub": username, "role": role, "ver": ver, "mfa": mfa, "purpose": purpose, "exp": int(time.time()) + ttl_seconds}
+    payload = _b64u_enc(json.dumps(body, separators=(",", ":")).encode("utf-8"))
     signing_input = f"{header}.{payload}".encode("ascii")
     sig = hmac.new(settings.jwt_secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
     return f"{header}.{payload}.{_b64u_enc(sig)}"
 
 
-def decode_jwt(token: str) -> dict:
+def decode_jwt(token: str, expected_purpose: str = "access") -> dict:
     try:
         parts = token.split(".")
         if len(parts) != 3:
@@ -57,6 +68,8 @@ def decode_jwt(token: str) -> dict:
         payload = json.loads(_b64u_dec(parts[1]).decode("utf-8"))
         if int(payload.get("exp", 0)) < int(time.time()):
             raise ValueError("expired")
+        if payload.get("purpose", "access") != expected_purpose:
+            raise ValueError("invalid token scope")
         return payload
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {exc}")
@@ -65,7 +78,44 @@ def decode_jwt(token: str) -> dict:
 def require_user(authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-    return decode_jwt(authorization[7:].strip())
+    payload = decode_jwt(authorization[7:].strip(), expected_purpose="access")
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, username, display_name, email, role, status, permissions_json,
+                          require_2fa, totp_verified, token_version, source, gz_dept
+                   FROM users WHERE username = %s""",
+                (payload["sub"],),
+            )
+            row = cur.fetchone()
+    if not row or row["status"] != "active":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="账号不存在或未启用")
+    if int(payload.get("ver", 1)) != int(row["token_version"]):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="登录已失效，请重新登录")
+    if must_use_2fa(row) and not payload.get("mfa"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="需要完成 Google 身份验证")
+    perms = effective_perms(row)
+    return {
+        "uid": int(row["id"]),
+        "sub": row["username"],
+        "display_name": row["display_name"] or row["username"],
+        "email": row["email"],
+        "role": row["role"],
+        "perms": perms,
+        "require_2fa": must_use_2fa(row),
+        "totp_verified": bool(row["totp_verified"]),
+        "mfa": bool(payload.get("mfa")),
+        "source": row["source"],
+        "gz_dept": row["gz_dept"],
+    }
+
+
+def require_perm(perm: str) -> Callable[[dict], dict]:
+    def _dep(user: dict = Depends(require_user)) -> dict:
+        if not (user.get("perms") or {}).get(perm):
+            raise HTTPException(status_code=403, detail=f"权限不足：需要 {perm}")
+        return user
+    return _dep
 
 
 def require_sync_token(x_sync_token: str = Header(default="")) -> str:

@@ -49,8 +49,8 @@ const A={
   log(){S.logOpen=!S.logOpen;},
   nodeScale(v){const sc=cur(),id=S.sel,d=id&&sc.defs[id],l=id&&sc.lay[id];if(!d||d.kind==='res'||!l)return;
     const ns=+v===0?1:Math.max(.75,Math.min(1.85,Math.round(((l.s||1)+(+v))*100)/100));
-    l.s=ns;l.w=Math.round(d.w*ns);l.h=Math.round(d.h*ns);saveNodeScale(sc.id,id,ns);},
-  layout(){const sc=cur();for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id];l.x=d.x;l.y=d.y;if(d.kind!=='res'){l.s=1;l.w=d.w;l.h=d.h;saveNodeScale(sc.id,id,1);}}fit();toast('已恢复默认布局与大小');},
+    l.s=ns;l.w=Math.round(d.w*ns);l.h=Math.round(d.h*ns);saveNodeScale(sc.id,id,ns);if(window.WF)WF.saveLayout();},
+  layout(){const sc=cur();for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id];l.x=d.x;l.y=d.y;if(d.kind!=='res'){l.s=1;l.w=d.w;l.h=d.h;saveNodeScale(sc.id,id,1);}}fit();if(window.WF)WF.saveLayout(true);toast('已恢复默认布局与大小');},
   rsv(v){toast(`「${v}」是规划中的功能，本原型尚未实现`);},
   work(v){if(WORK[v]){S.inboxOpen=false;S.sel=v==='cfg'||v==='lead'?null:S.sel;WORK[v]();}},
   tab(v){const r=$('#reply');if(r&&!r.disabled)F().data.reply=r.value;S.tab=v;WORK.rep();},

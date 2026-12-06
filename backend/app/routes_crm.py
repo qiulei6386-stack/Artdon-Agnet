@@ -3,7 +3,7 @@ from datetime import datetime
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -139,7 +139,7 @@ async def enrich_lead(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/leads/{lead_id}/confirm-crm")
-async def confirm_crm(lead_id: int, user: dict = Depends(require_user)):
+async def confirm_crm(lead_id: int, user: dict = Depends(require_perm("can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -191,7 +191,7 @@ async def drop_lead(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/leads/bulk-confirm")
-async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_user)):
+async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_perm("can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if req.lead_ids:

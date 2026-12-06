@@ -181,3 +181,17 @@ html[data-theme=light] .rec-box{background:#f5f9ff;border-color:rgba(37,99,235,.
 .rec-it small{display:block;font-size:11px;color:var(--mut);margin-top:1px}
 html[data-theme=light] .rec-it{background:#fff}
 html[data-theme=light] .rec-it.pri{background:#eff6ff;border-color:rgba(37,99,235,.5);color:#0f172a}
+
+/* —— 2FA 扫码绑定、备用恢复码、自建工作流与预设 AGENT 选择器 —— */
+.mfa-box{border:1px solid rgba(56,189,248,.45);background:rgba(15,23,42,.55);border-radius:10px;padding:10px 12px;margin:8px 0}
+.qr-wrap{display:flex;gap:12px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.qr-box{flex:none;background:#fff;padding:6px;border-radius:8px;line-height:0}
+.sec-code{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);font:600 12.5px var(--mono);color:#bae6fd;word-break:break-all}
+.rec-codes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
+.rec-codes code{text-align:center;padding:3px 4px;border-radius:5px;background:#0f172a;color:#fcd34d;font:600 12px var(--mono)}
+.wf-grid{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.wf-grp{border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.wf-grp b{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
+.wf-chips{display:flex;flex-wrap:wrap;gap:5px}
+.wf-chip{padding:3px 9px;font-size:12px;border-radius:999px;border:1px solid var(--line);background:rgba(30,41,59,.45)}
+.wf-chip.on{border-color:#38bdf8;background:rgba(56,189,248,.18);color:#bae6fd}

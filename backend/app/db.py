@@ -80,11 +80,62 @@ def init_db() -> None:
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS scene_image_url TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS catalogue_pdf_url TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS specs_json JSONB NOT NULL DEFAULT '{}'::jsonb")
+            for ddl in (
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions_json JSONB NOT NULL DEFAULT '{}'::jsonb",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS require_2fa BOOLEAN NOT NULL DEFAULT FALSE",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified BOOLEAN NOT NULL DEFAULT FALSE",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_totp_step BIGINT NOT NULL DEFAULT 0",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery_hashes JSONB NOT NULL DEFAULT '[]'::jsonb",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS google_email TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'local'",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS gz_user_id INT",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS gz_dept TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ",
+            ):
+                cur.execute(ddl)
+            cur.execute(
+                """CREATE TABLE IF NOT EXISTS user_workflows (
+                       id SERIAL PRIMARY KEY,
+                       user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                       wf_key TEXT NOT NULL,
+                       title TEXT NOT NULL,
+                       base_scene TEXT NOT NULL DEFAULT 'lead',
+                       is_builtin BOOLEAN NOT NULL DEFAULT FALSE,
+                       agent_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                       edges_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                       layout_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                       UNIQUE(user_id, wf_key)
+                   )"""
+            )
+            cur.execute(
+                """CREATE TABLE IF NOT EXISTS auth_audit_logs (
+                       id SERIAL PRIMARY KEY,
+                       actor TEXT NOT NULL DEFAULT '',
+                       action TEXT NOT NULL,
+                       target TEXT NOT NULL DEFAULT '',
+                       ip TEXT NOT NULL DEFAULT '',
+                       ok BOOLEAN NOT NULL DEFAULT TRUE,
+                       detail TEXT NOT NULL DEFAULT '',
+                       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                   )"""
+            )
             pw_hash = hash_password(settings.admin_password)
             cur.execute(
-                """INSERT INTO users (username, password_hash, role)
-                   VALUES (%s, %s, 'admin')
-                   ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash""",
+                """INSERT INTO users (username, display_name, password_hash, role, status, require_2fa, source)
+                   VALUES (%s, '系统超管', %s, 'super_admin', 'active', TRUE, 'local')
+                   ON CONFLICT (username) DO UPDATE SET
+                       password_hash = EXCLUDED.password_hash,
+                       role = 'super_admin',
+                       status = 'active',
+                       require_2fa = TRUE""",
                 (settings.admin_user, pw_hash),
             )
             for prov, name, base, model in BASELINE_PROVIDERS:
