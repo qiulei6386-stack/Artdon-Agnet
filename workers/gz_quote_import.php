@@ -61,20 +61,24 @@ if ($mode === 'poll') {
 }
 
 function resolve_customer(PDO $db, array $in): ?array {
+    $cols = "c.id, c.public_id, c.code, c.name, c.name_en, c.country_code, c.address, c.owner_user_id";
     $uuid = trim((string) ($in['gz_customer_uuid'] ?? ''));
     if ($uuid !== '') {
-        $c = \erp_query($db, "SELECT id, public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE public_id=? AND deleted_at IS NULL AND status='active' LIMIT 1", [$uuid])->fetch(PDO::FETCH_ASSOC);
+        $c = \erp_query($db, "SELECT $cols FROM customers c WHERE c.public_id=? AND c.deleted_at IS NULL AND c.status='active' LIMIT 1", [$uuid])->fetch(PDO::FETCH_ASSOC);
         if ($c) return $c;
     }
-    $code = trim((string) ($in['gz_customer_code'] ?? ''));
-    if ($code !== '') {
-        $c = \erp_query($db, "SELECT id, public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE lower(code)=lower(?) AND deleted_at IS NULL AND status='active' LIMIT 1", [$code])->fetch(PDO::FETCH_ASSOC);
-        if ($c) return $c;
-    }
-    $name = trim((string) ($in['customer'] ?? ''));
-    if ($name !== '' && !in_array($name, ['待定客户', 'SMOKE_TEST'], true)) {
-        $c = \erp_query($db, "SELECT id, public_id, code, name, name_en, country_code, address, owner_user_id FROM customers WHERE deleted_at IS NULL AND status='active' AND (lower(name)=lower(?) OR lower(COALESCE(name_en,''))=lower(?)) LIMIT 1", [$name, $name])->fetch(PDO::FETCH_ASSOC);
-        if ($c) return $c;
+    $keys = array_values(array_unique(array_filter([
+        trim((string) ($in['gz_customer_code'] ?? '')),
+        in_array(trim((string) ($in['customer'] ?? '')), ['', '待定客户', 'SMOKE_TEST'], true) ? '' : trim((string) $in['customer']),
+    ])));
+    foreach ($keys as $k) {
+        foreach ([
+            ["SELECT $cols FROM customers c WHERE c.deleted_at IS NULL AND c.status='active' AND (lower(c.code)=lower(?) OR lower(c.name)=lower(?) OR lower(COALESCE(c.name_en,''))=lower(?)) LIMIT 1", [$k, $k, $k]],
+            ["SELECT $cols FROM customer_profiles p JOIN customers c ON c.id=p.customer_id WHERE c.deleted_at IS NULL AND c.status='active' AND (lower(JSON_UNQUOTE(JSON_EXTRACT(p.profile_json,'$.customerCode')))=lower(?) OR lower(JSON_UNQUOTE(JSON_EXTRACT(p.profile_json,'$.erpCode')))=lower(?)) LIMIT 1", [$k, $k]],
+            ["SELECT $cols FROM customer_legacy_links l JOIN customers c ON c.id=l.customer_id WHERE c.deleted_at IS NULL AND c.status='active' AND (lower(JSON_UNQUOTE(JSON_EXTRACT(l.snapshot_json,'$.customer.customer_code')))=lower(?) OR lower(COALESCE(l.source_code,''))=lower(?)) LIMIT 1", [$k, $k]],
+        ] as [$sql, $params]) {
+            try { $c = \erp_query($db, $sql, $params)->fetch(PDO::FETCH_ASSOC); if ($c) return $c; } catch (\PDOException $e) {}
+        }
     }
     return null;
 }
