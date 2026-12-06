@@ -8,8 +8,8 @@ from typing import Any
 from urllib.parse import urlparse
 import httpx
 from . import ga_files as F
-from .ga_image import alpha_of, check_cutout, remove_background, white_version
-from .ga_llm import CapError, image_part, mode_of, chat, q, web_search
+from .ga_image import alpha_of, check_ai_cutout, check_cutout, remove_background, rgba_to_white, white_version
+from .ga_llm import CapError, chat, config, image_part, image_request, mode_of, q, web_search
 from .ga_writer import facts_from, locked_values, missing_locked, write
 
 TOOLS: dict[str, dict[str, Any]] = {
@@ -17,6 +17,8 @@ TOOLS: dict[str, dict[str, Any]] = {
     "analyze_image": {"label": "分析图片", "args": ["file_id"]},
     "remove_background": {"label": "去背（透明 PNG）", "args": ["file_id"]},
     "white_background": {"label": "白底版", "args": ["file_id", "cutout_step"]},
+    "edit_image": {"label": "AI 改图 / 换背景", "args": ["file_id", "prompt"]},
+    "generate_image": {"label": "AI 生成图片", "args": ["prompt"]},
     "web_search": {"label": "联网检索", "args": ["query"]},
     "fetch_page": {"label": "读取网页", "args": ["url"]},
     "verify_specs": {"label": "核对型号与参数", "args": []},
@@ -82,6 +84,18 @@ async def t_analyze_image(c: Ctx, a: dict) -> dict:
 async def t_remove_background(c: Ctx, a: dict) -> dict:
     row = c.file(a["file_id"])
     raw = F.data(row)
+    if not a.get("local_only"):
+        try:
+            if mode_of("image_edit") == "real":
+                mdl = config("image_edit")["model"]
+                png = await image_request(c.owner, "edit", "Remove the background completely, keeping only the main foreground subject intact with sharp natural edges on a transparent background.",
+                                          image=raw, size="auto", bg="transparent", task=c.task["id"])
+                chk = check_ai_cutout(png)
+                if chk["ok"]:
+                    art = c.artifact(row["name"].rsplit(".", 1)[0] + "-transparent.png", png, "cutout", "image/png", parent=row["id"], meta={"check": chk, "engine": f"OpenAI {mdl}"})
+                    return {"file_id": art["id"], "check": chk, "note": f"AI 去背（{mdl}）：透明 {chk['transparent_pct']}%，尺寸 {chk['width']}×{chk['height']}", "files": [art["id"]]}
+        except Exception:
+            pass
     tol = float(a.get("tolerance", 16))
     png, _alpha, meta = remove_background(raw, tol_low=tol, tol_high=tol + 28)
     chk = check_cutout(raw, png)
@@ -95,9 +109,27 @@ async def t_white_background(c: Ctx, a: dict) -> dict:
     orig = c.file(a["file_id"])
     cut_id = (c.outputs.get(a.get("cutout_step", "cutout")) or {}).get("file_id") or a.get("cutout_file_id")
     cut = c.file(cut_id)
-    png, meta = white_version(F.data(orig), alpha_of(F.data(cut)), keep_shadow=bool(a.get("keep_shadow", True)))
+    if str((cut.get("meta_json") or {}).get("engine") or "").startswith("OpenAI"):
+        png, meta = rgba_to_white(F.data(cut))
+    else:
+        png, meta = white_version(F.data(orig), alpha_of(F.data(cut)), keep_shadow=bool(a.get("keep_shadow", True)))
     art = c.artifact(orig["name"].rsplit(".", 1)[0] + "-white.png", png, "white", "image/png", parent=cut["id"], meta=meta)
     return {"file_id": art["id"], "note": meta["note"] + "；引用上一张透明图，原图保留", "files": [art["id"]]}
+
+
+async def t_edit_image(c: Ctx, a: dict) -> dict:
+    row = c.file(a["file_id"])
+    mdl = config("image_edit")["model"]
+    png = await image_request(c.owner, "edit", a.get("prompt") or c.task["goal"], image=F.data(row), size="auto", bg="auto", task=c.task["id"])
+    art = c.artifact(row["name"].rsplit(".", 1)[0] + "-edited.png", png, "image_edit", "image/png", parent=row["id"], meta={"engine": f"OpenAI {mdl}"})
+    return {"file_id": art["id"], "note": f"AI 改图完成（{mdl}）", "files": [art["id"]]}
+
+
+async def t_generate_image(c: Ctx, a: dict) -> dict:
+    mdl = config("image_generate")["model"]
+    png = await image_request(c.owner, "generate", a.get("prompt") or c.task["goal"], size="1024x1024", bg="auto", task=c.task["id"])
+    art = c.artifact("generated-image.png", png, "image_gen", "image/png", meta={"engine": f"OpenAI {mdl}"})
+    return {"file_id": art["id"], "note": f"AI 生成图片完成（{mdl}）", "files": [art["id"]]}
 
 
 async def t_web_search(c: Ctx, a: dict) -> dict:
@@ -255,9 +287,14 @@ async def t_check(c: Ctx, a: dict) -> dict:
         item = {"step": k, "file_id": fid, "name": row["name"]}
         try:
             if row["mime"] == "image/png" and row["deliverable_key"] == "cutout":
-                orig = F.get(c.owner, row["parent_file_id"])
-                chk = check_cutout(F.data(orig), raw)
-                item.update(ok=chk["ok"], detail=f"透明 {chk['transparent_pct']}%，主体像素{'未改动' if chk['subject_pixels_unchanged'] else '被改动'}")
+                eng = str((row.get("meta_json") or {}).get("engine") or "")
+                if eng.startswith("OpenAI"):
+                    chk = check_ai_cutout(raw)
+                    item.update(ok=chk["ok"], detail=f"AI 去背透明 {chk['transparent_pct']}%（{eng}）")
+                else:
+                    orig = F.get(c.owner, row["parent_file_id"])
+                    chk = check_cutout(F.data(orig), raw)
+                    item.update(ok=chk["ok"], detail=f"透明 {chk['transparent_pct']}%，主体像素{'未改动' if chk['subject_pixels_unchanged'] else '被改动'}")
             elif row["mime"].startswith("image/"):
                 from PIL import Image
                 Image.open(io.BytesIO(raw)).verify()
@@ -283,5 +320,6 @@ async def t_check(c: Ctx, a: dict) -> dict:
 
 
 RUN = {"read_file": t_read_file, "analyze_image": t_analyze_image, "remove_background": t_remove_background, "white_background": t_white_background,
+       "edit_image": t_edit_image, "generate_image": t_generate_image,
        "web_search": t_web_search, "fetch_page": t_fetch_page, "verify_specs": t_verify_specs, "sheet_sum": t_sheet_sum, "write_text": t_write_text,
        "make_docx": t_make_docx, "check_deliverables": t_check}

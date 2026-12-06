@@ -46,7 +46,7 @@ def config(cap: str) -> dict[str, Any]:
     """Capability config joined with the provider row. model falls back to the provider's admin-set default model."""
     row = q("SELECT * FROM agent_capabilities WHERE cap=%s", (cap,), one=True) or {"cap": cap, "provider": "openai", "model": "", "enabled": True, "is_fallback": False}
     prov = q("SELECT provider, display_name, base_url, api_key, default_model FROM llm_providers WHERE provider=%s", (row["provider"],), one=True) or {}
-    model = row.get("model") or (prov.get("default_model") if cap in ("text", "vision", "stream", "tools", "web_search") else "")
+    model = row.get("model") or (prov.get("default_model") if cap in ("text", "vision", "stream", "tools", "web_search") else ("gpt-image-2.6-sunburst" if cap in ("image_edit", "image_generate") and row["provider"] == "openai" else ""))
     return {**row, "model": model, "base_url": (prov.get("base_url") or "").rstrip("/"), "api_key": prov.get("api_key") or "",
             "provider_name": prov.get("display_name") or row["provider"]}
 
@@ -94,17 +94,49 @@ def image_part(data: bytes, mime: str) -> dict[str, Any]:
     return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}}
 
 
+async def _chat_via_responses(c: dict[str, Any], messages: list[dict[str, Any]], tools: list[dict], timeout: float) -> dict[str, Any]:
+    inp = []
+    for m in messages:
+        ct = m.get("content")
+        if isinstance(ct, list):
+            parts = [{"type": "input_text", "text": p.get("text", "")} if p.get("type") == "text"
+                     else {"type": "input_image", "image_url": (p.get("image_url") or {}).get("url", "")} for p in ct]
+            inp.append({"role": m["role"], "content": parts})
+        else:
+            inp.append({"role": m["role"], "content": ct or ""})
+    rtools = [{"type": "function", "name": t["function"]["name"], "description": t["function"].get("description", ""),
+               "parameters": t["function"].get("parameters", {"type": "object", "properties": {}})} for t in tools]
+    t0 = time.perf_counter()
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(f"{c['base_url']}/responses", headers=_headers(c),
+                              json={"model": c["model"], "input": inp, "tools": rtools, "tool_choice": "auto"})
+    if r.status_code >= 400:
+        raise _classify(r)
+    j = r.json()
+    text, tcalls = "", []
+    for item in j.get("output") or []:
+        if item.get("type") == "message":
+            text += "".join(p.get("text") or "" for p in (item.get("content") or []) if p.get("type") == "output_text")
+        elif item.get("type") == "function_call":
+            tcalls.append({"id": item.get("call_id") or item.get("id") or "", "type": "function",
+                           "function": {"name": item.get("name") or "", "arguments": item.get("arguments") or "{}"}})
+    u = j.get("usage") or {}
+    return {"text": text, "tool_calls": tcalls, "tin": int(u.get("input_tokens", 0)), "tout": int(u.get("output_tokens", 0)), "ms": int((time.perf_counter() - t0) * 1000)}
+
+
 async def chat(owner: str, messages: list[dict[str, Any]], *, cap: str = "text", tools: list[dict] | None = None, conv: int | None = None,
                task: int | None = None, timeout: float = 90.0) -> dict[str, Any]:
-    """One Chat Completions call (history, image parts, optional function tools). Returns text, tool_calls and usage."""
+    """One Chat Completions or Responses call (history, image parts, optional function tools)."""
     c = config(cap)
-    body: dict[str, Any] = {"model": c["model"], "messages": messages}
-    if tools:
-        body["tools"], body["tool_choice"] = tools, "auto"
-        if str(c["model"]).lower().startswith("gpt-6"):
-            body["reasoning_effort"] = "none"
     t0 = time.perf_counter()
     try:
+        if tools and c["provider"] == "openai" and str(c["model"]).lower().startswith("gpt-6"):
+            rres = await _chat_via_responses(c, messages, tools, timeout)
+            usage(owner, cap, True, rres["ms"], conv=conv, task=task, provider=c["provider"], model=c["model"], tin=rres["tin"], tout=rres["tout"])
+            return {"text": rres["text"], "tool_calls": rres["tool_calls"], "model": c["model"], "provider": c["provider_name"], "fallback": c["is_fallback"]}
+        body: dict[str, Any] = {"model": c["model"], "messages": messages}
+        if tools:
+            body["tools"], body["tool_choice"] = tools, "auto"
         async with httpx.AsyncClient(timeout=timeout) as client:
             r = await client.post(f"{c['base_url']}/chat/completions", headers=_headers(c), json=body)
         if r.status_code >= 400:
@@ -191,21 +223,39 @@ async def web_search(owner: str, query: str, *, task: int | None = None, conv: i
         raise CapError("failed", f"联网检索连接失败：{str(exc)[:120]}")
 
 
-async def image_request(owner: str, kind: str, prompt: str, image: bytes | None = None, mask: bytes | None = None, *, task: int | None = None) -> bytes:
-    """Images API edit / generate with a transparent PNG; returns the decoded image bytes."""
+def _prep_image_edit(raw: bytes) -> tuple[bytes, str]:
+    import io
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
+    w, h = im.size
+    size = "1024x1536" if h > w * 1.15 else "1536x1024" if w > h * 1.15 else "1024x1024"
+    im.thumbnail((1536, 1536))
+    buf = io.BytesIO()
+    im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB").save(buf, "PNG", optimize=True)
+    return buf.getvalue(), size
+
+
+async def image_request(owner: str, kind: str, prompt: str, image: bytes | None = None, mask: bytes | None = None, *,
+                        size: str = "auto", bg: str = "transparent", task: int | None = None) -> bytes:
+    """Images API edit / generate; returns decoded PNG bytes."""
     cap = "image_edit" if kind == "edit" else "image_generate"
     c = config(cap)
     t0 = time.perf_counter()
     async with httpx.AsyncClient(timeout=180.0) as client:
         if kind == "edit":
-            files = {"image": ("input.png", image or b"", "image/png")}
+            img_png, auto_sz = _prep_image_edit(image or b"")
+            files = {"image": ("input.png", img_png, "image/png")}
             if mask:
                 files["mask"] = ("mask.png", mask, "image/png")
-            r = await client.post(f"{c['base_url']}/images/edits", headers=_headers(c), files=files,
-                                  data={"model": c["model"], "prompt": prompt, "background": "transparent", "output_format": "png"})
+            data = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": auto_sz if size == "auto" else size}
+            if bg and bg != "auto":
+                data["background"] = bg
+            r = await client.post(f"{c['base_url']}/images/edits", headers=_headers(c), files=files, data=data)
         else:
-            r = await client.post(f"{c['base_url']}/images/generations", headers=_headers(c),
-                                  json={"model": c["model"], "prompt": prompt, "background": "transparent", "output_format": "png"})
+            payload = {"model": c["model"], "prompt": prompt, "output_format": "png", "size": "1024x1024" if size == "auto" else size}
+            if bg and bg != "auto":
+                payload["background"] = bg
+            r = await client.post(f"{c['base_url']}/images/generations", headers=_headers(c), json=payload)
     ok = r.status_code < 400
     usage(owner, cap, ok, int((time.perf_counter() - t0) * 1000), task=task, tool=cap, provider=c["provider"], model=c["model"], error="" if ok else f"HTTP {r.status_code}")
     if not ok:

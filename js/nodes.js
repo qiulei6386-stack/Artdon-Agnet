@@ -91,7 +91,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  N('out','信','营销触达',960,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
   enter(c){c.n.phase='draft';c.D.letter='';c.D.letterAI=false;runNode(c);},
   task:c=>c.f&&c.f.realLead?`为 ${c.f.realLead.name} 匹配 artdonlighting.com 产品写信`:'等待确认入库',
-  inp:'已确认客户档案 + artdonlighting.com 真实产品库（78 款）',proc:'由 OpenAI GPT-6.0 匹配官网产品起草英文开发信；批准前不发送',fxAt:.5,
+  inp:'已确认客户档案 + artdonlighting.com 真实产品库（78 款）',proc:'由 OpenAI GPT-6.2 匹配官网产品起草英文开发信；批准前不发送',fxAt:.5,
   fx(c){},
   fin(c){setSt(c,'review','待审批');},
   tick(c,dt){},
