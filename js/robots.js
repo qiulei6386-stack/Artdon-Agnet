@@ -8,6 +8,16 @@ const RB_EYES='<g class="rb-eyes">'+
   '<path class="rb-e rb-e-s" d="M18.4 22.5h4.4M29.2 22.5h4.4"/></g>'+
   '<line class="rb-scan-bar" x1="16" y1="22.5" x2="36" y2="22.5"/>';
 
+/* 干活装置：双臂敲击全息控制台 + 键位闪烁 + 上升数据碎片 + 头顶全息投影窗（仅「干活中」显示） */
+const RB_ARMS='<g class="rb-arms"><path class="rb-arm rb-arm-l" d="M16.8 38.2L12.6 42.6L17.6 46.2"/><path class="rb-arm rb-arm-r" d="M35.2 38.2L39.4 42.6L34.4 46.2"/></g>';
+const RB_WORK='<g class="rb-work">'+
+  '<path class="rb-holo-beam" d="M20 12.5L9 2.5H43L32 12.5Z"/>'+
+  '<rect class="rb-holo-win" x="9" y="-6.5" width="34" height="9" rx="1.6"/>'+
+  '<path class="rb-holo-txt" d="M12 -3.6H24M12 -.6H30M27 -3.6H34"/>'+
+  '<path class="rb-con" d="M14.5 46.2H37.5L40 51.2H12Z"/>'+
+  '<g class="rb-keys"><rect x="16" y="47.6" width="3" height="1.6" rx=".4"/><rect x="20.6" y="47.6" width="3" height="1.6" rx=".4"/><rect x="25.2" y="47.6" width="3" height="1.6" rx=".4"/><rect x="29.8" y="47.6" width="3" height="1.6" rx=".4"/><rect x="34.2" y="47.6" width="2.6" height="1.6" rx=".4"/></g>'+
+  '<g class="rb-bits"><rect x="7" y="38" width="1.8" height="1.8"/><rect x="44" y="34" width="1.6" height="1.6"/><rect x="5" y="30" width="1.4" height="1.4"/><rect x="46" y="26" width="1.8" height="1.8"/></g></g>';
+
 function gptCoreSVG(sg,vg){
   return `<ellipse class="rb-gpt-ring" cx="26" cy="26" rx="19" ry="7.2" transform="rotate(-24 26 26)"/>`+
     `<ellipse class="rb-gpt-ring2" cx="26" cy="26" rx="19" ry="7.2" transform="rotate(34 26 26)"/>`+
@@ -21,7 +31,7 @@ function robotSVG(scene,id,slot){
   const {RB_ART,RB_ROLE,ROBOT}=window.RB_DATA;
   const r=ROBOT[id]||['gear',216],gk=(String(scene||'s')+'_'+String(id||'n')+(slot?'_'+slot:'')).replace(/[^a-zA-Z0-9_]/g,'_'),sg='rbs_'+gk,vg='rbv_'+gk;
   const isGpt=id==='gpt',shellFn=RB_ART[id]||RB_ART.cfg;
-  const body=isGpt?gptCoreSVG(sg,vg):shellFn(sg,vg)+RB_EYES;
+  const body=isGpt?gptCoreSVG(sg,vg):RB_ARMS+shellFn(sg,vg)+RB_EYES;
   return `<svg class="bot${isGpt?' bot-gpt':''}" viewBox="0 0 56 56" shape-rendering="geometricPrecision" style="--rb:hsl(${r[1]} 84% 64%);--rbl:hsl(${r[1]} 74% 44%)" aria-hidden="true">`+
     `<defs><linearGradient id="${sg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--rb-s1)"/><stop offset="100%" stop-color="var(--rb-s2)"/></linearGradient>`+
     `<linearGradient id="${vg}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="var(--rb-v1)"/><stop offset="100%" stop-color="var(--rb-v2)"/></linearGradient></defs>`+
@@ -29,7 +39,7 @@ function robotSVG(scene,id,slot){
     `<circle class="rb-orbit-1" cx="26" cy="26" r="23.5" stroke-dasharray="32 18 12 24"/>`+
     `<circle class="rb-orbit-2" cx="26" cy="26" r="20.5" stroke-dasharray="18 22 10 18"/>`+
     `<ellipse class="rb-thrust" cx="26" cy="48.5" rx="9.5" ry="2.2"/>`+
-    `<g class="rb-all">${body}</g>`+
+    RB_WORK+`<g class="rb-all">${body}</g>`+
     `<g class="rb-medallion"><circle class="rb-med-bg" cx="44" cy="44" r="7.2"/><g class="rb-tool">${RB_ROLE[r[0]]||RB_ROLE.gear}</g></g>`+
     `<g class="rb-flag rb-flag-rev"><polygon points="45,4 50.5,9.5 45,15 39.5,9.5"/><path d="M45 6.8v3.1M45 11.4v.5"/></g>`+
     `<g class="rb-flag rb-flag-fail"><circle cx="45" cy="9.5" r="5.2"/><path d="M45 6.8v3.1M45 11.4v.5"/></g>`+

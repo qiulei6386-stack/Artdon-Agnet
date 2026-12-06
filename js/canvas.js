@@ -7,7 +7,7 @@ const USE_ZOOM=typeof CSS!=='undefined'&&CSS.supports&&CSS.supports('zoom','1.5'
 let els={n:{},e:[]};
 function build(){
   const sc=cur();nodesEl.innerHTML='';edgeG.innerHTML='';els={n:{},e:[]};
-  for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
+  for(const e of sc.edges){const g=document.createElementNS(NS,'path'),b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');g.setAttribute('class','e-glow');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(g,b,f);els.e.push({e,g,b,f});}
   for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
     else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span><button class="n-go" data-act="agentWorkOpen" data-v="${id}" title="手动派活 · 查看智能推荐">▶ 派活</button></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
@@ -114,14 +114,15 @@ function render(){
     let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.slice(0,4).map(x=>`<i class="s-${x.cls}"></i>`).join('')+(ot.length>4?`<small>+${ot.length-4}</small>`:'');const ott=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}
     setHTML(r.oth,o);
   }
-  const off=-(clk*38%18);
+  /* 能量流速：运行中最快、待审核脉冲、已完成缓慢回流；虚线周期均整除 72，偏移按 72 取模不会跳帧 */
+  const off={act:-(clk*64%72),pend:-(clk*22%72),done:-(clk*14%72)};
   for(const o of els.e){const a=sc.lay[o.e.a],b=sc.lay[o.e.b],d=edgePath(a,b);
-    if(o._d!==d){o._d=d;o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
+    if(o._d!==d){o._d=d;o.g.setAttribute('d',d);o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
     let c='res';
     if(!o.e.res){const A1=sc.defs[o.e.a].agg||f.nodes[o.e.a].status==='done',B1=vs[o.e.b],bs=B1.n.status;
       c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&(bs==='review'||bs==='wait')&&!B1.held)?'pend':(A1&&bs!=='idle')?'done':'idle';}
-    if(o._c!==c){o._c=c;o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
-    if(c==='act')o.f.setAttribute('stroke-dashoffset',off.toFixed(1));
+    if(o._c!==c){o._c=c;o.g.setAttribute('class','e-glow '+c);o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
+    if(off[c]!=null)o.f.setAttribute('stroke-dashoffset',off[c].toFixed(1));
     fxEdge(o,c);
   }
   renderTop(sc,f);renderSide(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();

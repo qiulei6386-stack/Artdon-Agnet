@@ -1,0 +1,151 @@
+/* Holo HUD 科幻主题：全息卡片（角标框 + 扫描光带 + 分段能量条）· 能量导管连线（外发光 + 流动光脉冲）· 机器人干活装置
+   放在所有样式之后加载；所有持续动画在 #stage.paused 时一起停住，系统「减少动态效果」时全部关闭 */
+
+/* —— 舞台：中心微光 + 极细扫描线（::before 位于节点之下，不挡点击） —— */
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse at 50% 45%,rgba(56,189,248,.07),transparent 62%),
+    repeating-linear-gradient(0deg,rgba(148,197,255,.018) 0 1px,transparent 1px 3px);
+}
+html[data-theme=light] #stage::before{background:radial-gradient(ellipse at 50% 45%,rgba(37,99,235,.05),transparent 62%)}
+
+/* ================= 全息卡片 ================= */
+.node:not(.res){
+  --hc:rgba(100,140,180,.55);
+  border-radius:7px;
+  background:
+    repeating-linear-gradient(0deg,rgba(125,211,252,.022) 0 1px,transparent 1px 4px),
+    linear-gradient(158deg,rgba(15,28,50,.97) 0%,rgba(7,12,24,.985) 70%);
+  border:1px solid rgba(56,189,248,.17);
+  box-shadow:0 12px 30px rgba(0,0,0,.5),inset 0 0 26px rgba(56,189,248,.045),inset 0 1px 0 rgba(186,230,253,.06);
+}
+/* 四角 HUD 定位角标（颜色随状态变化） */
+.node:not(.res)::before{
+  content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:7px;z-index:1;
+  background:
+    linear-gradient(var(--hc),var(--hc)) left top/13px 2px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) left top/2px 13px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) right top/13px 2px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) right top/2px 13px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) left bottom/13px 2px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) left bottom/2px 13px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) right bottom/13px 2px no-repeat,
+    linear-gradient(var(--hc),var(--hc)) right bottom/2px 13px no-repeat;
+  transition:opacity .25s ease;
+}
+/* 顶部发光刻线 + 运行中的全息扫描光带 */
+.node:not(.res)::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:7px;z-index:1;
+  background:linear-gradient(90deg,transparent 8%,var(--hc) 50%,transparent 92%) center top/100% 1px no-repeat;
+  opacity:.75;
+}
+.node.st-run::after{
+  background:
+    linear-gradient(90deg,transparent 4%,var(--hc) 50%,transparent 96%) center top/100% 1px no-repeat,
+    linear-gradient(180deg,transparent 0,rgba(56,189,248,.03) 30%,rgba(125,211,252,.16) 50%,rgba(56,189,248,.03) 70%,transparent 100%) 0 -60px/100% 54px no-repeat;
+  animation:holo-scan 2.8s cubic-bezier(.45,.05,.55,.95) infinite;opacity:1;
+}
+.node.st-idle{--hc:rgba(100,116,139,.42);background:repeating-linear-gradient(0deg,rgba(125,211,252,.012) 0 1px,transparent 1px 4px),linear-gradient(158deg,#0d1627 0%,#080d19 70%);border-color:rgba(100,116,139,.16)}
+.node.st-run{--hc:#38bdf8;border-color:rgba(56,189,248,.5);
+  background:repeating-linear-gradient(0deg,rgba(125,211,252,.035) 0 1px,transparent 1px 4px),linear-gradient(158deg,rgba(13,38,68,.97) 0%,rgba(7,15,30,.985) 72%);
+  box-shadow:0 12px 30px rgba(0,0,0,.52),0 0 calc(10px + 18px*var(--pulse,0)) rgba(56,189,248,calc(.16 + .22*var(--pulse,0))),inset 0 0 30px rgba(56,189,248,.09)}
+.node.st-wait{--hc:#a78bfa;border-color:rgba(167,139,250,.38)}
+.node.st-rev{--hc:#fbbf24;border-color:rgba(251,191,36,.5);
+  box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 calc(8px + 16px*var(--pulse,0)) rgba(251,191,36,calc(.14 + .24*var(--pulse,0))),inset 0 0 26px rgba(251,191,36,.06)}
+.node.st-done{--hc:#34d399;border-color:rgba(52,211,153,.32)}
+.node.st-fail{--hc:#f87171;border-color:rgba(248,113,113,.55);box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 18px rgba(248,113,113,.18),inset 0 0 26px rgba(248,113,113,.06)}
+.node.sel{--hc:#7dd3fc;border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.7),0 0 30px rgba(56,189,248,.26),0 14px 36px rgba(0,0,0,.55),inset 0 0 30px rgba(56,189,248,.08)}
+.node:not(.res):hover::before{opacity:1}
+.node.st-idle::before{opacity:.75}
+
+/* 机器人底座：全息投影舱（替换原来的灰色方块） */
+.node .ic{background:radial-gradient(ellipse at 50% 88%,rgba(56,189,248,.16),transparent 62%),linear-gradient(180deg,rgba(15,30,55,.6),rgba(8,15,30,.4));border:1px solid rgba(56,189,248,.16);border-radius:6px}
+.node.st-idle .ic{background:linear-gradient(180deg,rgba(30,41,59,.35),rgba(15,23,42,.25));border-color:rgba(100,116,139,.16)}
+.node.st-run .ic{background:radial-gradient(ellipse at 50% 92%,rgba(56,189,248,.34),transparent 64%),linear-gradient(180deg,rgba(14,40,72,.7),rgba(8,18,36,.5));border-color:rgba(56,189,248,.42);box-shadow:inset 0 0 10px rgba(56,189,248,.18)}
+.node.st-rev .ic{background:radial-gradient(ellipse at 50% 88%,rgba(251,191,36,.18),transparent 62%),rgba(30,24,10,.35);border-color:rgba(251,191,36,.3)}
+html[data-theme=light] .node .ic{background:linear-gradient(180deg,#f1f5fb,#e6edf7);border-color:rgba(37,99,235,.18)}
+
+/* 字体：编号 / 状态 / 百分比改等宽，读起来像仪表 */
+.node .no{color:#38bdf8;opacity:.7;letter-spacing:.04em}
+.node.st-idle .no{color:#64748b}
+.node .nm{letter-spacing:.02em;text-shadow:0 0 12px rgba(56,189,248,.18)}
+.node .ty,.node .nf .badge,.n-go{border-radius:3px}
+.node .nf .badge{font-family:var(--mono);font-size:11px;letter-spacing:.02em}
+.node .pc{font:600 11px var(--mono);color:#7dd3fc;text-shadow:0 0 8px rgba(56,189,248,.6)}
+
+/* 分段能量条 */
+.node .bar{height:3px;border-radius:0;background:repeating-linear-gradient(90deg,rgba(148,163,184,.14) 0 6px,transparent 6px 8px)}
+.node .bar i{border-radius:0;-webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+.node.st-run .bar i{background-color:#38bdf8;filter:drop-shadow(0 0 3px rgba(56,189,248,.9))}
+
+/* 资源端口胶囊：方角数据端口 */
+.node.res{border-radius:5px;border-color:rgba(56,189,248,.24);background:linear-gradient(180deg,rgba(12,24,42,.96),rgba(7,13,25,.98))}
+.node.res .nm{font-family:var(--mono);font-size:12px;letter-spacing:.02em}
+.node.res::before{border-radius:1px;animation:holo-blink 2.4s ease-in-out infinite}
+
+/* ================= 能量导管连线 ================= */
+.e-glow{fill:none;stroke-linecap:round;stroke-width:8;stroke:transparent;transition:stroke .45s ease}
+.e-glow.act{stroke:rgba(56,189,248,calc(.1 + .14*var(--pulse,0)));stroke-width:9}
+.e-glow.pend{stroke:rgba(251,191,36,calc(.06 + .12*var(--pulse,0)))}
+.e-glow.done{stroke:rgba(52,211,153,.07);stroke-width:6}
+.e-glow.fail{stroke:rgba(248,113,113,.1)}
+#edgeG .e-base{stroke-linecap:round}
+#edgeG .e-base.idle{stroke:rgba(71,105,145,.5);stroke-width:1.4;stroke-dasharray:2 5}
+#edgeG .e-base.act{stroke:#0ea5e9;stroke-width:1.8;filter:none}
+#edgeG .e-base.done{stroke:#10b981;stroke-width:1.5;opacity:.7}
+#edgeG .e-base.pend{stroke:#d97706;stroke-width:1.6}
+#edgeG .e-base.fail{stroke:#f87171;stroke-width:1.5;stroke-dasharray:6 4}
+#edgeG .e-flow{stroke-linecap:round;opacity:0;transition:opacity .4s ease}
+#edgeG .e-flow.act{opacity:1;stroke:#e0f2fe;stroke-width:2.2;stroke-dasharray:14 10;filter:drop-shadow(0 0 3px #38bdf8) drop-shadow(0 0 6px rgba(56,189,248,.6))}
+#edgeG .e-flow.pend{opacity:.9;stroke:#fde68a;stroke-width:2;stroke-dasharray:4 14;filter:drop-shadow(0 0 3px rgba(251,191,36,.9))}
+#edgeG .e-flow.done{opacity:.6;stroke:#6ee7b7;stroke-width:1.8;stroke-dasharray:2 16}
+#edgeG .e-dot{fill:#fff;filter:drop-shadow(0 0 2px #7dd3fc) drop-shadow(0 0 6px #38bdf8)}
+#edgeG .e-dot.pend{fill:#fff7d6;filter:drop-shadow(0 0 2px #fbbf24) drop-shadow(0 0 6px #f59e0b)}
+#edgeG .e-comet{fill:#fff;filter:drop-shadow(0 0 4px #7dd3fc) drop-shadow(0 0 10px #38bdf8)}
+#edgeG .e-trail{stroke:#bae6fd;stroke-width:3;filter:drop-shadow(0 0 6px #38bdf8)}
+
+/* ================= 机器人：干活装置 ================= */
+.rb-work,.rb-arms{display:none}
+.st-run .rb-work,.st-run .rb-arms{display:inline}
+.st-run .rb-medallion{opacity:0}
+.st-run .rb-thrust{display:none}
+.st-run .rb-orbit-1{opacity:.35}
+.st-run .rb-all{animation:rb-bob 1.6s ease-in-out infinite}
+.rb-arm{fill:none;stroke:var(--rb);stroke-width:1.9;transform-box:fill-box;transform-origin:50% 0}
+.rb-arm-l{animation:rb-type .34s ease-in-out infinite alternate}
+.rb-arm-r{animation:rb-type .34s ease-in-out .17s infinite alternate}
+.rb-con{fill:var(--rb);fill-opacity:.16;stroke:var(--rb);stroke-width:.8}
+.rb-keys rect{fill:var(--rb);opacity:.25;animation:rb-key .9s steps(1) infinite}
+.rb-keys rect:nth-child(2){animation-delay:.18s}.rb-keys rect:nth-child(3){animation-delay:.45s}
+.rb-keys rect:nth-child(4){animation-delay:.27s}.rb-keys rect:nth-child(5){animation-delay:.63s}
+.rb-bits rect{fill:var(--rb);opacity:0;transform-box:fill-box;animation:rb-bit 2s linear infinite}
+.rb-bits rect:nth-child(2){animation-delay:.5s}.rb-bits rect:nth-child(3){animation-delay:1s}.rb-bits rect:nth-child(4){animation-delay:1.5s}
+.rb-holo-beam{fill:var(--rb);fill-opacity:.12;animation:rb-flicker 2.2s linear infinite}
+.rb-holo-win{fill:rgba(6,14,30,.88);stroke:var(--rb);stroke-width:.7;animation:rb-flicker 2.2s linear infinite}
+html[data-theme=light] .rb-holo-win{fill:rgba(239,246,255,.95)}
+.rb-holo-txt{fill:none;stroke:var(--rb);stroke-width:1.1;stroke-linecap:round;stroke-dasharray:40;stroke-dashoffset:40;animation:rb-typeout 1.8s steps(12) infinite}
+#pop h3 .rb-work{display:none}
+
+/* ================= 浅色主题 ================= */
+html[data-theme=light] .node:not(.res){background:linear-gradient(158deg,#ffffff 0%,#f3f7fd 100%);border-color:rgba(37,99,235,.18);box-shadow:0 6px 20px rgba(15,23,42,.08),inset 0 1px 0 #fff}
+html[data-theme=light] .node.st-run{background:linear-gradient(158deg,#eef6ff,#ffffff);border-color:rgba(37,99,235,.5);box-shadow:0 6px 20px rgba(15,23,42,.08),0 0 calc(6px + 12px*var(--pulse,0)) rgba(37,99,235,.2)}
+html[data-theme=light] .node.st-idle{background:#f8fafc}
+html[data-theme=light] .node .nm{text-shadow:none}
+html[data-theme=light] .node .pc{color:#1d4ed8;text-shadow:none}
+html[data-theme=light] .node.res{background:#fff;border-color:rgba(37,99,235,.25)}
+html[data-theme=light] #edgeG .e-base.idle{stroke:#cbd5e1}
+html[data-theme=light] #edgeG .e-flow.act{stroke:#1d4ed8;filter:drop-shadow(0 0 3px rgba(37,99,235,.55))}
+html[data-theme=light] .e-glow.act{stroke:rgba(37,99,235,.12)}
+
+/* 暂停 / 拖拽中 / 减少动态 */
+#stage.paused .node::after,#stage.paused .node.res::before,.node.held::after{animation-play-state:paused}
+@keyframes holo-scan{0%{background-position:center top,0 -60px}100%{background-position:center top,0 calc(100% + 60px)}}
+@keyframes holo-blink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes rb-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.1px)}}
+@keyframes rb-type{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(1.2px) rotate(-4deg)}}
+@keyframes rb-key{0%{opacity:.25}12%{opacity:1}30%{opacity:.25}}
+@keyframes rb-bit{0%{opacity:0;transform:translateY(0)}20%{opacity:.95}100%{opacity:0;transform:translateY(-14px)}}
+@keyframes rb-flicker{0%,100%{opacity:.9}47%{opacity:.9}48%{opacity:.4}50%{opacity:.85}52%{opacity:.5}53%{opacity:.9}}
+@keyframes rb-typeout{0%{stroke-dashoffset:40}75%,100%{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.node::after,.node.res::before{animation:none!important}}
