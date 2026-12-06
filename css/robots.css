@@ -1,91 +1,115 @@
-/* 精密科幻 AI Core / Mecha 矢量头像样式：暗曜黑金属质感 + 微光面罩 + 发丝级旋转轨道 */
-.ic{position:relative;flex:none;width:44px;height:44px;margin:-4px 0 -4px -3px;display:grid;place-items:center}
-.rbw{flex:none;display:inline-flex;flex-direction:column;align-items:center;gap:2px;width:42px}
+/* 专属科幻 AI Agent 机器人样式：23 个独立轮廓 × 3 种核心视觉态（待命不干活 / 干活中 / 需要审核） */
+.ic{position:relative;flex:none;width:48px;height:48px;margin:-5px 0 -5px -4px;display:grid;place-items:center}
+.rbw{flex:none;display:inline-flex;flex-direction:column;align-items:center;gap:2px;width:44px}
 .bot{
   display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round;
-  --rb-s1:#27344d;--rb-s2:#131b2c;--rb-v1:#060a13;--rb-v2:#0e1a32;--rb-stroke:rgba(148,163,184,.42);--rb-med:#0f172a
+  --rb-s1:#2a3752;--rb-s2:#131b2d;--rb-v1:#060a14;--rb-v2:#0f1d36;--rb-stroke:rgba(148,163,184,.44);--rb-med:#0e1526
 }
 html[data-theme=light] .bot{
-  --rb-s1:#ffffff;--rb-s2:#e4ebf5;--rb-v1:#0f172a;--rb-v2:#1e293b;--rb-stroke:rgba(71,85,105,.38);--rb-med:#ffffff
+  --rb-s1:#ffffff;--rb-s2:#e3eaf5;--rb-v1:#0f172a;--rb-v2:#1e293b;--rb-stroke:rgba(71,85,105,.4);--rb-med:#ffffff
 }
 .rb-head,.rb-body{stroke:var(--rb-stroke);stroke-width:1.15}
-.rb-visor{stroke:rgba(148,163,184,.25);stroke-width:.85}
-.rb-glint{stroke:rgba(255,255,255,.22);stroke-width:1.1}
+.rb-crest,.rb-fin{stroke:var(--rb);stroke-width:1.25;opacity:.82}
+.rb-core-dot{fill:var(--rb)}
+.rb-core-ring{stroke:var(--rb);stroke-width:1.2;opacity:.75}
+.rb-visor{stroke:rgba(148,163,184,.28);stroke-width:.85}
+.rb-glint{stroke:rgba(255,255,255,.24);stroke-width:1.15}
 .rb-core-slit{fill:var(--rb);opacity:.38}
-.rb-orbit{stroke:var(--rb);stroke-width:.85;opacity:0;transform-box:fill-box;transform-origin:50% 50%;transition:opacity .3s ease}
 
-/* 光学瞳孔 */
+/* 全息轨道、雷达环、悬停喷射光（仅对应状态激活） */
+.rb-orbit-1,.rb-orbit-2,.rb-rev-ping,.rb-thrust{opacity:0;transform-box:fill-box;transform-origin:50% 50%;transition:opacity .25s ease}
+.rb-orbit-1{stroke:var(--rb);stroke-width:.95}
+.rb-orbit-2{stroke:rgba(186,230,253,.75);stroke-width:.75}
+.rb-rev-ping{stroke:#fbbf24;stroke-width:1.25}
+.rb-thrust{fill:var(--rb)}
+
+/* 面罩瞳孔与扫描线 */
 .rb-e{display:none}
 .rb-e-n{display:inline}
 .rb-e-n rect{fill:var(--rb)}
-.rb-e-h{stroke:var(--done);stroke-width:1.7}
-.rb-e-x{stroke:var(--fail);stroke-width:1.6}
-.rb-e-s{stroke:rgba(148,163,184,.5);stroke-width:1.5}
-.rb-scan-bar{stroke:var(--rb);stroke-width:1.1;opacity:0}
+.rb-e-h{stroke:var(--done);stroke-width:1.8}
+.rb-e-x{stroke:var(--fail);stroke-width:1.7}
+.rb-e-s{stroke:rgba(148,163,184,.55);stroke-width:1.5}
+.rb-scan-bar{stroke:#bae6fd;stroke-width:1.15;opacity:0}
 
-/* GPT 全息核心 */
-.rb-gpt-ring{stroke:var(--rb);stroke-width:1.2;opacity:.75;transform-box:fill-box;transform-origin:50% 50%}
-.rb-gpt-star{fill:var(--rb);stroke:#e0f2fe;stroke-width:.45}
+/* GPT 全息双环核心 */
+.rb-gpt-ring,.rb-gpt-ring2{stroke:var(--rb);stroke-width:1.2;opacity:.7;transform-box:fill-box;transform-origin:50% 50%}
+.rb-gpt-ring2{stroke:rgba(186,230,253,.55);stroke-width:.95}
+.rb-gpt-star{fill:var(--rb);stroke:#e0f2fe;stroke-width:.5}
 
-/* 右下角微章 */
+/* 右下角功能微章 */
 .rb-med-bg{fill:var(--rb-med);stroke:var(--rb-stroke);stroke-width:1}
-.rb-tool{stroke:var(--rb);stroke-width:1.2}
+.rb-tool{stroke:var(--rb);stroke-width:1.25}
 html[data-theme=light] .rb-tool{stroke:var(--rbl)}
 
-/* 右上角极简状态信标 */
+/* 右上角状态信标 */
 .rb-flag{display:none}
-.rb-flag circle{stroke:var(--rb-med);stroke-width:1.2}
-.rb-flag path{stroke:#fff;stroke-width:1.5}
-.rb-flag-z{fill:none;stroke:rgba(148,163,184,.45);stroke-width:1.1}
+.rb-flag-ok circle{fill:var(--done);stroke:var(--rb-med);stroke-width:1.2}
+.rb-flag-ok path{stroke:#fff;stroke-width:1.6}
+.rb-flag-fail circle{fill:var(--fail);stroke:var(--rb-med);stroke-width:1.2}
+.rb-flag-fail path{stroke:#fff;stroke-width:1.6}
+.rb-flag-rev polygon{fill:#f59e0b;stroke:var(--rb-med);stroke-width:1.2}
+.rb-flag-rev path{stroke:#0b101d;stroke-width:1.65}
+.rb-flag-z circle{stroke:rgba(148,163,184,.5);stroke-width:1.15;fill:var(--rb-med)}
+.rb-flag-z path{stroke:rgba(148,163,184,.72);stroke-width:1.25}
 
-.rb-all,.rb-eyes{transform-box:fill-box;transform-origin:50% 50%}
+.rb-all,.rb-eyes{transform-box:fill-box;transform-origin:50% 50%;transition:transform .25s ease,filter .25s ease,opacity .25s ease}
 
-/* 状态映射 */
-.st-idle .rb-all{opacity:.62}
+/* ===== 态 1：待命 / 不干活（灰暗低饱和、下沉落座、闭眼休眠、待机电源标） ===== */
+.st-idle .rb-all{opacity:.64;filter:saturate(.2) brightness(.86);transform:translateY(2px)}
 .st-idle .rb-e-n{display:none}
 .st-idle .rb-e-s,.st-idle .rb-flag-z{display:inline}
+.st-idle .rb-medallion{opacity:.68;filter:saturate(.35)}
 
-.st-run .rb-orbit{opacity:.65;animation:rb-orbit 9s linear infinite}
-.st-run .rb-all{animation:rb-bob 2.6s ease-in-out infinite}
-.st-run .rb-e-n{fill:#7dd3fc}
-.st-run .rb-eyes{animation:rb-scan-x 2.4s ease-in-out infinite}
-.st-run .rb-scan-bar{opacity:.55;animation:rb-scan-y 1.8s ease-in-out infinite}
-.st-run .rb-core-slit,.st-run .rb-gpt-star{opacity:1;animation:rb-glow 1.5s ease-in-out infinite}
-.st-run .rb-gpt-ring{opacity:1;animation:rb-orbit 6s linear infinite}
+/* ===== 态 2：干活中（高饱和、零重力浮起 + 逆向双轨道环 + 底部推力辉光 + 面罩光束扫描） ===== */
+.st-run .rb-all{animation:rb-levitate 2.2s ease-in-out infinite}
+.st-run .rb-orbit-1{opacity:.82;animation:rb-orbit 7.5s linear infinite}
+.st-run .rb-orbit-2{opacity:.65;animation:rb-orbit-rev 11s linear infinite}
+.st-run .rb-thrust{opacity:.48;animation:rb-thrust 1.1s ease-in-out infinite}
+.st-run .rb-eyes{animation:rb-scan-x 2.2s ease-in-out infinite}
+.st-run .rb-scan-bar{opacity:.8;animation:rb-scan-y 1.5s ease-in-out infinite}
+.st-run .rb-core-slit,.st-run .rb-gpt-star{opacity:1;animation:rb-glow 1.3s ease-in-out infinite}
+.st-run .rb-gpt-ring{opacity:1;animation:rb-orbit 5.5s linear infinite}
+.st-run .rb-gpt-ring2{opacity:.85;animation:rb-orbit-rev 8s linear infinite}
 
-.st-wait .rb-orbit{opacity:.3;stroke:var(--wait);animation:rb-orbit 16s linear infinite}
+/* ===== 态 3：需要审核（全机转向琥珀警戒金、外扩雷达波、专注侧倾、菱形闪标） ===== */
+.st-rev .bot{--rb:#fbbf24;--rbl:#d97706}
+.st-rev .rb-all{animation:rb-attend 2.6s ease-in-out infinite}
+.st-rev .rb-rev-ping{opacity:.65;animation:rb-ping 2.1s ease-out infinite}
+.st-rev .rb-core-slit,.st-rev .rb-core-dot{opacity:1}
+.st-rev .rb-flag-rev{display:inline;animation:rb-float-badge 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 50%}
+
+/* ===== 其他状态：等待 / 完成 / 异常 ===== */
+.st-wait .rb-orbit-1{opacity:.38;stroke:var(--wait);animation:rb-orbit 15s linear infinite}
 .st-wait .rb-eyes{animation:rb-look 3.4s ease-in-out infinite}
-.st-wait .rb-core-slit{fill:var(--wait);opacity:.72}
-
-.st-rev .rb-e-n rect{fill:var(--rev)}
-.st-rev .rb-core-slit{fill:var(--rev);opacity:.95}
-.st-rev .rb-flag-a{display:inline;animation:rb-pulse 1.5s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 50%}
-.st-rev .rb-flag-a circle{fill:var(--rev)}
+.st-wait .rb-core-slit{fill:var(--wait);opacity:.78}
 
 .st-done .rb-e-n{display:none}
 .st-done .rb-e-h,.st-done .rb-flag-ok{display:inline}
-.st-done .rb-flag-ok circle{fill:var(--done)}
 .st-done .rb-core-slit{fill:var(--done);opacity:.9}
 
 .st-fail .rb-e-n{display:none}
-.st-fail .rb-e-x,.st-fail .rb-flag-a{display:inline}
-.st-fail .rb-flag-a circle{fill:var(--fail)}
+.st-fail .rb-e-x,.st-fail .rb-flag-fail{display:inline}
 .st-fail .rb-core-slit{fill:var(--fail);opacity:.95}
 .st-fail .rb-all{animation:rb-shake .45s ease-in-out 2}
 
 #stage.paused .bot *,.held .bot *{animation-play-state:paused!important}
 .rbrow{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 2px}
-.rbrow .rbw{width:86px;height:auto}
-.rbrow .bot{width:46px;height:46px}
+.rbrow .rbw{width:90px;height:auto}
+.rbrow .bot{width:50px;height:50px}
 .rbrow small{color:var(--mut);font-size:12px;text-align:center}
-#pop h3 .rbw{width:38px;height:38px;margin:-4px 0 -4px -2px}
+#pop h3 .rbw{width:40px;height:40px;margin:-4px 0 -4px -2px}
 
 @keyframes rb-orbit{to{transform:rotate(360deg)}}
-@keyframes rb-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.3px)}}
-@keyframes rb-scan-x{0%,100%{transform:translateX(-1px)}50%{transform:translateX(1px)}}
-@keyframes rb-scan-y{0%,100%{transform:translateY(-3.5px);opacity:.2}50%{transform:translateY(3.5px);opacity:.75}}
-@keyframes rb-look{0%,20%,100%{transform:translateX(0)}38%,52%{transform:translateX(-1.5px)}72%,86%{transform:translateX(1.5px)}}
-@keyframes rb-glow{0%,100%{opacity:1}50%{opacity:.45}}
-@keyframes rb-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes rb-orbit-rev{to{transform:rotate(-360deg)}}
+@keyframes rb-levitate{0%,100%{transform:translateY(-.5px)}50%{transform:translateY(-3.2px)}}
+@keyframes rb-thrust{0%,100%{opacity:.22;transform:scaleX(.75)}50%{opacity:.62;transform:scaleX(1.1)}}
+@keyframes rb-attend{0%,100%{transform:rotate(-2.5deg) translateY(-1px)}50%{transform:rotate(2.5deg) translateY(-1.8px)}}
+@keyframes rb-ping{0%{transform:scale(.85);opacity:.72}100%{transform:scale(1.24);opacity:0}}
+@keyframes rb-float-badge{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.8px) scale(1.08)}}
+@keyframes rb-scan-x{0%,100%{transform:translateX(-1.3px)}50%{transform:translateX(1.3px)}}
+@keyframes rb-scan-y{0%,100%{transform:translateY(-3.8px);opacity:.2}50%{transform:translateY(3.8px);opacity:.9}}
+@keyframes rb-look{0%,20%,100%{transform:translateX(0)}38%,52%{transform:translateX(-1.6px)}72%,86%{transform:translateX(1.6px)}}
+@keyframes rb-glow{0%,100%{opacity:1}50%{opacity:.48}}
 @keyframes rb-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-1.8px)}75%{transform:translateX(1.8px)}}
 @media (prefers-reduced-motion:reduce){.bot *{animation:none!important}}
