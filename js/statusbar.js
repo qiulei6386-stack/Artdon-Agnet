@@ -225,7 +225,7 @@ function tick(){
   if(tok!==ST.lastTok){ST.lastTok=tok;if(!tok)ST.data=null;refresh(false);}
   else if(document.visibilityState==='visible'){refresh(false);}
 }
-window.SBAR={refresh,openPop:k=>{ST.pop=k;renderBar();renderPop();}};
+window.SBAR={refresh,getData:()=>ST.data,openPop:k=>{ST.pop=k;renderBar();renderPop();}};
 renderBar();
 const _sa=apiRef();
 if(_sa&&_sa.injectBtn){const _origInj=_sa.injectBtn;_sa.injectBtn=function(){const r=_origInj.apply(this,arguments);tick();return r;};}
