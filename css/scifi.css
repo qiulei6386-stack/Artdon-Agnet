@@ -1,89 +1,106 @@
-/* Sci-Fi HUD Command Theme · 更大的节点卡片、科幻全息环、能量脉冲与右侧统一客户+属性面板 */
+/* Obsidian Sci-Fi HUD Theme · 锐利无模糊缩放 · 克制暗曜黑卡片 · 洁净资源胶囊 · 右侧可拖拽工作台 */
 body{background:#090d16}
 #stage{
-  background-color:#0b101d;
+  background-color:#090e1a;
   background-image:
-    radial-gradient(rgba(56,189,248,.16) 1px,transparent 1px),
-    linear-gradient(to right,rgba(56,189,248,.038) 1px,transparent 1px),
-    linear-gradient(to bottom,rgba(56,189,248,.038) 1px,transparent 1px);
+    radial-gradient(rgba(56,189,248,.13) 1px,transparent 1px),
+    linear-gradient(to right,rgba(56,189,248,.028) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(56,189,248,.028) 1px,transparent 1px);
   background-size:28px 28px,112px 112px,112px 112px;
 }
 html[data-theme=light] #stage{
   background-color:#eef2f8;
   background-image:
-    radial-gradient(rgba(59,70,168,.16) 1px,transparent 1px),
-    linear-gradient(to right,rgba(59,70,168,.045) 1px,transparent 1px),
-    linear-gradient(to bottom,rgba(59,70,168,.045) 1px,transparent 1px);
+    radial-gradient(rgba(59,70,168,.14) 1px,transparent 1px),
+    linear-gradient(to right,rgba(59,70,168,.038) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(59,70,168,.038) 1px,transparent 1px);
 }
 
-/* —— 更大更有层次的科幻 AGENT 节点（268×130） —— */
+/* —— 暗曜黑精细卡片（无 backdrop-filter 保证缩放后字体与边框 100% 锐利） —— */
 .node{
-  width:268px;height:130px;padding:12px 14px 0;border-radius:13px;
-  background:linear-gradient(160deg,rgba(24,31,49,.94),rgba(14,19,32,.97));
-  border:1px solid rgba(99,125,185,.28);backdrop-filter:blur(8px);
-  box-shadow:0 10px 28px rgba(0,0,0,.44),inset 0 1px 0 rgba(148,163,184,.12);
+  width:268px;height:134px;padding:12px 14px 0;border-radius:14px;
+  background:linear-gradient(172deg,#161e31 0%,#0e1422 100%);
+  border:1px solid rgba(148,163,184,.16);
+  box-shadow:0 10px 28px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.07);
+  transition:border-color .22s ease,box-shadow .22s ease,background-color .22s ease;
 }
-.node::before,.node::after{
-  content:"";position:absolute;width:11px;height:11px;pointer-events:none;
-  border-color:rgba(96,165,250,.45);border-style:solid;transition:border-color .3s ease;
+.node:hover{
+  border-color:rgba(148,163,184,.34);
+  box-shadow:0 14px 34px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.1);
 }
-.node::before{left:-1px;top:-1px;border-width:2px 0 0 2px;border-radius:13px 0 0 0}
-.node::after{right:-1px;top:-1px;border-width:2px 2px 0 0;border-radius:0 13px 0 0}
-.node.sel{
-  border-color:#38bdf8;
-  box-shadow:0 0 0 1.5px rgba(56,189,248,.55),0 0 28px rgba(56,189,248,.22),0 12px 30px rgba(0,0,0,.5);
+.node .nh{gap:9px;align-items:center}
+.node .no{font:600 11px var(--mono);color:#64748b;margin-right:1px}
+.node .nm{font-size:15px;font-weight:600;color:#f1f5f9;letter-spacing:.01em;-webkit-font-smoothing:antialiased}
+.node .ty{
+  font-size:10.5px;padding:1px 7px;border-radius:6px;line-height:17px;
+  background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.2);
 }
-.node.sel::before,.node.sel::after{border-color:#38bdf8}
-.node .nh{gap:9px}
-.node .nm{font-size:16px;font-weight:600;letter-spacing:.01em}
-.node .tk{font-size:13px;color:#b8c7e0;margin-top:3px}
-.node .nf{padding-bottom:10px}
-.node .nf .badge{max-width:155px}
-.node .bar{height:3.5px;background:rgba(30,41,59,.85);border-radius:0 0 13px 13px}
+.node .tk{font-size:12.5px;color:#94a3b8;margin-top:3px;line-height:1.4;-webkit-font-smoothing:antialiased}
+.node .nf{padding-bottom:15px;gap:6px}
+.node .nf .badge{
+  max-width:158px;padding:2px 9px;font-size:11.5px;border-radius:999px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.28);
+}
+.node .oth i{width:6px;height:6px;opacity:.88}
+.node .oth small{font:500 10.5px var(--mono);color:#64748b}
 
-/* 全息核心图标外环（替代廉价纯扁平 icon） */
-.ic{position:relative;width:46px;height:42px;margin:-4px 0 -3px -4px}
-.node.st-run .ic::before,.node.st-wait .ic::before,.node.st-rev .ic::before{
-  content:"";position:absolute;inset:-4px;border-radius:50%;
-  border:1.5px dashed rgba(56,189,248,.55);pointer-events:none;
-  animation:hud-spin 11s linear infinite;
-}
-.node.st-wait .ic::before{border-color:rgba(167,139,250,.48);animation-duration:18s}
-.node.st-rev .ic::before{border-color:rgba(245,158,11,.55);animation-duration:14s;animation-direction:reverse}
+/* 内嵌胶囊进度条（不顶出圆角） */
+.node .bar{left:14px;right:14px;bottom:8px;height:2.5px;border-radius:99px;background:rgba(148,163,184,.12)}
+.node .bar i{border-radius:99px}
 
-/* 工作中：克制的赛博全息扫描光束 + 能量边框 */
+/* 单层清晰状态语义 + 克制微光 */
+.node.st-idle{background:linear-gradient(172deg,#131929 0%,#0c111d 100%);border-color:rgba(148,163,184,.13)}
+.node.st-idle .nm{color:#cbd5e1}
 .node.st-run{
-  border-color:rgba(56,189,248,calc(.42 + .42*var(--pulse,0)));
-  background:linear-gradient(155deg,rgba(18,34,58,.96),rgba(12,20,36,.98));
-  overflow:hidden;
+  border-color:rgba(56,189,248,.62);
+  background:linear-gradient(165deg,#12223c 0%,#0c1526 100%);
+  box-shadow:0 10px 28px rgba(0,0,0,.48),0 0 22px rgba(56,189,248,.16),inset 0 1px 0 rgba(125,211,252,.18);
 }
-.node.st-run::after{
-  left:0;right:0;top:0;width:auto;height:18px;border:0;border-radius:0;
-  background:linear-gradient(180deg,rgba(56,189,248,.22),transparent);
-  animation:hud-scan 2.4s cubic-bezier(.4,0,.2,1) infinite;
+.node.st-wait{border-color:rgba(167,139,250,.46);box-shadow:0 10px 26px rgba(0,0,0,.44),0 0 16px rgba(167,139,250,.1)}
+.node.st-rev{border-color:rgba(245,158,11,.56);box-shadow:0 10px 26px rgba(0,0,0,.44),0 0 20px rgba(245,158,11,.12)}
+.node.st-done{border-color:rgba(52,211,153,.38)}
+.node.st-fail{border-color:rgba(248,113,113,.62);box-shadow:0 10px 26px rgba(0,0,0,.44),0 0 18px rgba(248,113,113,.14)}
+.node.sel{
+  border-color:#38bdf8;outline:none;
+  box-shadow:0 0 0 1.5px rgba(56,189,248,.82),0 0 28px rgba(56,189,248,.22),0 14px 36px rgba(0,0,0,.55);
 }
-.node.st-done{border-color:rgba(52,211,153,.36)}
-.node.st-done::before,.node.st-done::after{border-color:rgba(52,211,153,.55)}
-.node.st-rev{border-color:rgba(245,158,11,.55)}
-.node.st-rev::before,.node.st-rev::after{border-color:rgba(245,158,11,.7)}
-.node.st-idle{background:rgba(17,22,35,.88)}
 
-html[data-theme=light] .node{
-  background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(246,248,253,.98));
-  border-color:rgba(99,115,155,.28);box-shadow:0 6px 20px rgba(20,30,60,.09);
+/* 洁净资源胶囊节点（广州真实 CRM / 易飞 ERP / 产品库 等） */
+.node.res{
+  width:auto!important;min-width:148px;height:36px;padding:0 14px;border-radius:999px;gap:8px;
+  background:linear-gradient(180deg,rgba(22,30,49,.95),rgba(14,20,34,.98));
+  border:1px solid rgba(148,163,184,.24);
+  box-shadow:0 6px 18px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07);
 }
-html[data-theme=light] .node.st-run{background:linear-gradient(155deg,#f0f7ff,#ffffff);border-color:rgba(37,99,235,.55)}
-html[data-theme=light] .node .tk{color:#3c465c}
+.node.res::before{
+  content:"";position:static;width:7px;height:7px;border:0;border-radius:50%;flex:none;
+  background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.75);
+}
+.node.res::after{content:none!important;display:none!important}
+.node.res .nm{font-size:12.5px;font-weight:500;color:#cbd5e1}
+.node.res.sel{border-color:#38bdf8;box-shadow:0 0 0 1.5px rgba(56,189,248,.75),0 6px 20px rgba(56,189,248,.18)}
+
+/* 浅色模式适配 */
+html[data-theme=light] .node{
+  background:linear-gradient(172deg,#ffffff 0%,#f5f8fd 100%);
+  border-color:rgba(100,116,139,.25);box-shadow:0 6px 20px rgba(15,23,42,.08),inset 0 1px 0 #fff;
+}
+html[data-theme=light] .node .nm{color:#0f172a}
+html[data-theme=light] .node .tk{color:#475569}
+html[data-theme=light] .node.st-run{background:linear-gradient(165deg,#f0f7ff,#ffffff);border-color:rgba(37,99,235,.55)}
+html[data-theme=light] .node.res{background:#ffffff;border-color:rgba(100,116,139,.28);box-shadow:0 4px 12px rgba(15,23,42,.07)}
+html[data-theme=light] .node.res .nm{color:#334155}
 
 /* 能量光导管连线 */
-.e-base{stroke:#334155;stroke-width:1.8}
-.e-base.act{stroke:#38bdf8;stroke-width:2.3;filter:drop-shadow(0 0 5px rgba(56,189,248,.45))}
-.e-base.done{stroke:#34d399;stroke-width:1.8;opacity:.7}
-.e-base.pend{stroke:#f59e0b;stroke-width:1.8}
-.e-flow{stroke:#7dd3fc;stroke-width:2.5;stroke-dasharray:8 14}
-.e-dot{fill:#bae6fd;filter:drop-shadow(0 0 5px rgba(56,189,248,.95))}
+.e-base{stroke:#334155;stroke-width:1.7}
+.e-base.act{stroke:#38bdf8;stroke-width:2.2;filter:drop-shadow(0 0 4px rgba(56,189,248,.42))}
+.e-base.done{stroke:#34d399;stroke-width:1.7;opacity:.68}
+.e-base.pend{stroke:#f59e0b;stroke-width:1.7}
+.e-base.res{stroke:#475569;stroke-dasharray:3 5;stroke-width:1.25;opacity:.72}
+.e-flow{stroke:#7dd3fc;stroke-width:2.4;stroke-dasharray:8 14}
+.e-dot{fill:#bae6fd;filter:drop-shadow(0 0 5px rgba(56,189,248,.92))}
 .e-comet{fill:#e0f2fe;filter:drop-shadow(0 0 8px #38bdf8)}
-.e-trail{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 6px rgba(56,189,248,.85))}
+.e-trail{stroke:#38bdf8;stroke-width:3;filter:drop-shadow(0 0 5px rgba(56,189,248,.8))}
 
 /* —— 右侧可拖拽分隔条 & 重开浮钮 —— */
 #popResize{flex:none;width:6px;cursor:col-resize;background:transparent;border-left:1px solid var(--line);position:relative;z-index:20;transition:background .15s}
@@ -123,7 +140,3 @@ html[data-theme=light] #pCustList{background:#f1f4fb}
 .rule-box{border:1px solid rgba(56,189,248,.32);background:rgba(56,189,248,.06);border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
 .rule-box input[type=number]{width:62px;padding:2px 6px;text-align:center}
 .rule-box input[type=checkbox]{width:auto}
-
-@keyframes hud-spin{to{transform:rotate(360deg)}}
-@keyframes hud-scan{0%{transform:translateY(-100%);opacity:0}18%{opacity:.95}82%{opacity:.95}100%{transform:translateY(650%);opacity:0}}
-@media(prefers-reduced-motion:reduce){.node.st-run::after,.node .ic::before{animation:none!important}}

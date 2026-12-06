@@ -3,6 +3,7 @@
 /* ================= 视图：画布 ================= */
 const stage=$('#stage'),world=$('#world'),nodesEl=$('#nodes'),edgeG=$('#edgeG'),pop=$('#pop'),dock=$('#dock');
 const NS='http://www.w3.org/2000/svg';
+const USE_ZOOM=typeof CSS!=='undefined'&&CSS.supports&&CSS.supports('zoom','1.5');
 let els={n:{},e:[]};
 function build(){
   const sc=cur();nodesEl.innerHTML='';edgeG.innerHTML='';els={n:{},e:[]};
@@ -71,8 +72,15 @@ function render(){
   live_tick();
   {const sc=cur(),k=S.sel+'|'+stage.clientWidth+'|'+stage.clientHeight;if(sc._fk!==k){const first=!sc._fk;sc._fk=k;if(!sc.touched&&!first)refit();stage.classList.toggle('narrow',stage.clientWidth<820);}}
   const sc=cur(),v=sc.view,f=F(),live=isLive(),clk=S.running?S.clock:(live?(S.anim||0):S.clock);
-  world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
-  stage.style.backgroundSize=`${24*v.k}px ${24*v.k}px`;stage.style.backgroundPosition=`${v.x}px ${v.y}px`;
+  if(USE_ZOOM){
+    world.style.transform=`translate(${Math.round(v.x)}px,${Math.round(v.y)}px)`;
+    nodesEl.style.zoom=v.k;
+    edgeG.setAttribute('transform',`scale(${v.k})`);
+  }else{
+    world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.k})`;
+  }
+  stage.style.backgroundSize=`${28*v.k}px ${28*v.k}px,${112*v.k}px ${112*v.k}px,${112*v.k}px ${112*v.k}px`;
+  stage.style.backgroundPosition=`${Math.round(v.x)}px ${Math.round(v.y)}px`;
   stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running&&!live);
   world.style.setProperty('--pulse',(0.5+0.5*Math.sin(clk*3.2)).toFixed(3));
   const vs={};
