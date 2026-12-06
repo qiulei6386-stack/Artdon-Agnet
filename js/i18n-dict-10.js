@@ -119,4 +119,47 @@
 当前工作流有未保存的改动|This workflow has unsaved changes
 确定放弃吗|discard them
 删除保存的|Delete the saved
-当前画布位置不受影响|current positions stay as they are`);
+当前画布位置不受影响|current positions stay as they are
+最近运行|Last run
+运行详情|Run details
+待背调|To research
+全部开始|Start all
+评分|Score
+分自动背调|and up: auto research
+已关闭|Off
+个启用|enabled
+还没有计划|No plans yet
+次运行|runs
+另有|plus
+条建议|more suggestions
+手动录入或|Manual entry or
+还没有背调任务|No research task yet
+最近背调|Last research
+官网实拍|website photos
+项目案例实拍|Project case photos
+图片取自客户官网|photos from the customer's website
+产品实拍|Product photos
+官网其余实拍图|Other website photos
+联系方式与公司概况|Contacts and company profile
+全网公开情报|Public web intel
+可以推荐的|Recommended
+暂无匹配|No match yet
+暂无|None
+先看背调报告|Read the research report first
+再决定是否入库|then decide whether to onboard
+入库后自动去重写入广州正式|After onboarding it is de-duplicated and written to the Guangzhou
+不会发信|no email is sent
+也不会建立外联任务|and no outreach task is created
+审阅后决定是否入库|Review, then decide whether to onboard
+一眼看客户|Customer at a glance
+案例与产品实拍|Case and product photos
+联系方式与待核实|Contacts and open checks
+项待核实|items to verify
+仍需人工核实|Still needs manual checks
+查看完整背调报告|View the full research report
+打开|Open
+待入库后同步|Syncs after onboarding
+已有|existing
+自动背调规则|Auto research rule
+批量导入|Bulk import
+智能派活推荐|Smart dispatch picks`);

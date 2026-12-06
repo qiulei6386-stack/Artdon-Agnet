@@ -37,7 +37,12 @@ function photoWall(l,items,keys,empty,cls){
 }
 const allPhotos=l=>{const rj=l.research_json||{};return [...(rj.project_cases||[]),...(rj.website_products||[])].filter(x=>x.image).map(x=>[x.image,x.name]).concat((rj.gallery||[]).map(g=>[g.file,'']));};
 
-/* ① 客户搜寻：右侧紧凑看板（最近运行时间、找到的客户芯片、≥85自动背调规则、搜索计划与更多） */
+/* 折叠分区（js/pfold.js）；没有加载时退回普通分区 */
+const fold=(k,title,sum,body,def)=>typeof PFOLD!=='undefined'?PFOLD.fold(k,title,sum,body,def):sec(title,typeof body==='function'?body():body);
+const pfv=()=>typeof PFOLD!=='undefined'?PFOLD.ver:0;
+const meta=parts=>`<div class="pmeta">${parts.filter(Boolean).join('<i>·</i>')}</div>`;
+
+/* ① 客户搜寻：顶部只放最近一次运行与下一步；规则、计划、运行记录、导入都收进可折叠分区 */
 function loadRunDet(id){
   if(!id||B.runDetLoad[id])return B.runDet[id];
   B.runDetLoad[id]=1;
@@ -48,33 +53,33 @@ function pSrc(){
   const runs=B.runs||[],run=runs[0],live=runs.filter(r=>['queued','running'].includes(r.status)),busy=B.busy.src;
   const cfg=B.settings||{auto_research_enabled:true,auto_research_min_score:85};
   const det=run?loadRunDet(run.id):null,comps=(det&&det.companies)||[];
-  const found=comps.filter(c=>c.lead_id&&(c.outcome==='new'||c.outcome==='existing'||c.legacy_status==='created')).slice(0,8);
-  const chips=found.length?`<div class="run-chips">${found.map(x=>`<button class="run-chip" data-act="discViewResearch" data-v="${x.lead_id}" title="${esc(x.domain||'')}"><b>${esc(x.name)}</b><span class="mut">${x.outcome==='existing'?'已有':'新增'}</span></button>`).join('')}</div>`:'';
+  const found=comps.filter(c=>c.lead_id&&(c.outcome==='new'||c.outcome==='existing'||c.legacy_status==='created'));
+  const chips=found.length?`<div class="run-chips">${found.slice(0,4).map(x=>`<button class="run-chip" data-act="discViewResearch" data-v="${x.lead_id}" title="${esc(x.domain||'')}"><b>${esc(x.name)}</b><span class="mut">${x.outcome==='existing'?'已有':'新增'}</span></button>`).join('')}${found.length>4?`<button class="run-chip" data-act="agOpen" data-v="run:${run.id}">+${found.length-4}</button>`:''}</div>`:'';
   const lastAt=run?(run.finished&&run.finished.local)||(run.started&&run.started.local)||fmtTime(run.finished_at||run.started_at):'—';
-  const sum=run?`任务 #${run.id}（${esc(run.country||'—')}）：候选 ${run.candidates??run.verified_sites??0} · 新增 ${run.new??run.created_leads??0} · 已有 ${run.existing??run.skipped_duplicates??0}`:'暂无运行记录';
+  const sum=run?meta([`#${run.id} ${esc(run.country||'—')}`,`候选 ${run.candidates??run.verified_sites??0}`,`新增 <b>${run.new??run.created_leads??0}</b>`,`已有 ${run.existing??run.skipped_duplicates??0}`]):'暂无运行记录';
   const top=live.length?hero('run',`正在搜索：运行 #${live.map(r=>r.id).join('、#')}`,`各渠道查询与官网核验会实时更新；命中 ≥${cfg.auto_research_min_score} 分将自动背调。`,live.map(r=>btn(`查看运行 #${r.id}`,'agOpen','run:'+r.id,1)).join(''),1)
     :busy?hero('run',esc(busy),'','',1)
-    :hero('idle','客户搜索 · 最近运行 '+lastAt,`${sum}${chips}${run&&run.error?'<br><span class="bad">'+esc(run.error)+'</span>':''}`,
-      btn('打开客户搜索 Agent','agOpen','plans',1)+btn('新建计划','agOpen','plans:new')+(run?btn(`运行 #${run.id} 详情`,'agOpen','run:'+run.id):''));
-
-  const need=B.leads.filter(l=>l.status!=='dropped'&&(!l.research_status||l.research_status==='pending'||l.research_status==='failed')).length;
-  const autoRule=sec('自动背调规则',`<div class="rule-box">
+    :hero('idle','最近运行 · '+lastAt,`${sum}${chips}${run&&run.error?'<span class="bad">'+esc(run.error)+'</span>':''}`,
+      btn('打开客户搜索 Agent','agOpen','plans',1)+btn('新建计划','agOpen','plans:new')+(run?btn('运行详情','agOpen','run:'+run.id):''));
+  /* 两个最常用的入口：未读背调报告、待背调客户 */
+  const need=B.leads.filter(l=>l.status!=='dropped'&&(!l.research_status||l.research_status==='pending'||l.research_status==='failed')).length,R=window.RC;
+  const quick=`<div class="pquick">${R?`<button data-act="rcOpen" data-v="list"${R.unread?' class="hot"':''}><span>未读背调</span><b>${R.unread}</b></button>`:''}<button data-act="discResearchAll"${need?'':' disabled'} title="${need?'为全部待背调客户立即开始背调':'没有待背调客户'}"><span>待背调</span><b>${need}</b>${need?'<em>全部开始</em>':''}</button></div>`;
+  const rule=fold('src-rule','自动背调规则',cfg.auto_research_enabled?`评分 ≥ ${cfg.auto_research_min_score} 分自动背调`:'已关闭',`<div class="rule-box">
     <label style="display:inline-flex;align-items:center;gap:5px"><input id="autoResEn" type="checkbox"${cfg.auto_research_enabled?' checked':''}> 评分 ≥</label>
     <input id="autoResMin" type="number" min="0" max="100" value="${cfg.auto_research_min_score}">
-    <span>分自动深度背调并生成 PDF</span><span class="sp"></span>${sm('保存规则','discSaveSettings',null,1)}</div>`
-    +(need?`<div class="frow"><span class="note" style="margin:0">当前还有 <b>${need}</b> 家待背调</span>${sm('全部立即背调','discResearchAll')}</div>`:''));
-
-  const R=window.RC,rc=R?sec('企业深度背调',`<div class="agl"><button data-act="rcOpen" data-v="list"><b>未读背调 ${R.unread}</b>${tag(R.unread?'m':'u',R.unread?'有新报告':'没有新报告')}<small>初筛 ≥ ${cfg.auto_research_min_score} 分自动背调；报告审阅后确认入库广州 CRM</small></button></div>`):'';
-  const plans=(B.campaigns||[]).filter(p=>!p.archived);
-  const pl=sec(`搜索计划 <small>${plans.length} 个</small>`,plans.length?'<div class="agl">'+plans.map(p=>`<button data-act="agOpen" data-v="plans:${p.id}"><b data-notr>${esc(p.name)}</b>${tag(p.enabled?'f':'u',p.enabled?'启用':'暂停')}
-    <small>${esc(p.rule_text||'')}${p.next_run?` · 下次 ${esc(p.next_run.local)} ${p.rule&&p.rule.timezone==='UTC'?'UTC':'当地'} / 北京 ${esc(p.next_run.bjt)}`:''}</small></button>`).join('')+'</div>':'<div class="note">还没有计划</div>');
-  const rl=sec('最近的运行 <small>点击查看时间线与结果</small>',runs.length?'<div class="agl">'+runs.slice(0,5).map(r=>`<button data-act="agOpen" data-v="run:${r.id}"><b>运行 #${r.id} · <span data-notr>${esc(r.plan_name||'临时搜索')}</span></b>${AG_st(r.status)}
-    <small>${esc(r.country||'')} · ${r.legacy?`新增 ${r.created_leads}（旧记录）`:`候选 ${r.candidates??0} · 新增 ${r.new??0} · 已有 ${r.existing??0}`}</small></button>`).join('')+'</div>':'<div class="note">还没有运行记录</div>');
-  const more=`<details class="fold"><summary>批量导入（CSV） / 官网产品库（${B.catalog.length} 款）</summary>
-    <div class="note">每行：公司名称,国家,官网,邮箱,电话,联系人</div>
+    <span>分自动深度背调并生成 PDF</span><span class="sp"></span>${sm('保存规则','discSaveSettings',null,1)}</div>`,false);
+  const plans=(B.campaigns||[]).filter(p=>!p.archived),on=plans.filter(p=>p.enabled),nx=on.map(p=>p.next_run&&p.next_run.bjt).filter(Boolean).sort()[0];
+  const pl=fold('src-plans','搜索计划',plans.length?`${plans.length} 个 · ${on.length} 个启用${nx?` · 下次 ${esc(nx.slice(5))} 北京`:''}`:'还没有计划',
+    ()=>plans.length?'<div class="agl">'+plans.map(p=>`<button data-act="agOpen" data-v="plans:${p.id}"><b data-notr>${esc(p.name)}</b>${tag(p.enabled?'f':'u',p.enabled?'启用':'暂停')}
+      <small>${esc(p.rule_text||'')}${p.next_run?` · 下次 北京 ${esc(p.next_run.bjt)}`:''}</small></button>`).join('')+'</div>'+`<div class="frow">${sm('＋ 新建计划','agOpen','plans:new')}</div>`:`<div class="frow">${sm('＋ 新建计划','agOpen','plans:new',1)}</div>`,false);
+  const r0=runs[0];
+  const rl=fold('src-runs','最近的运行',runs.length?`${runs.length} 次 · 最近 #${r0.id} ${esc(r0.country||'')}`:'还没有运行记录',
+    ()=>runs.length?'<div class="agl">'+runs.slice(0,5).map(r=>`<button data-act="agOpen" data-v="run:${r.id}"><b>运行 #${r.id} · <span data-notr>${esc(r.plan_name||'临时搜索')}</span></b>${AG_st(r.status)}
+      <small>${esc(r.country||'')} · ${r.legacy?`新增 ${r.created_leads}（旧记录）`:`候选 ${r.candidates??0} · 新增 ${r.new??0} · 已有 ${r.existing??0}`}</small></button>`).join('')+'</div>':'',false);
+  const more=fold('src-more','批量导入 / 官网产品库',`产品库 ${B.catalog.length} 款`,`<div class="note">每行：公司名称,国家,官网,邮箱,电话,联系人</div>
     <textarea id="ds-csv" rows="2" placeholder="Lumina Co.,Vietnam,lumina.vn,sales@lumina.vn,+84901234567,Minh"></textarea>
-    <div class="frow">${sm('导入并去重','discImportCsv')}${sm('重新同步产品库','discSyncCatalog')}</div></details>`;
-  return [['src-hero',top],['src-rule',autoRule],...(rc?[['src-rc',rc]]:[]),['src-plans',pl],['src-runs',rl],['src-more',more]];
+    <div class="frow">${sm('导入并去重','discImportCsv')}${sm('重新同步产品库','discSyncCatalog')}</div>`,false);
+  return [['src-hero',top+quick],['src-folds',rule+pl+rl+more]];
 }
 const AG_st=s=>window.AG?window.AG.st(s):esc(s);
 /* 客户详情里的「发现历史」：从哪次搜索、哪个渠道、哪条来源发现了它，点开回到那次运行 */
@@ -82,89 +87,99 @@ function discHistory(l){
   const h=B.dhist[l.id];
   if(!B.dhistLoading[l.id]){B.dhistLoading[l.id]=1;SAPI.api(`/leads/${l.id}/discovery-history`).then(x=>{B.dhist[l.id]=x;B.imgVer++;}).catch(()=>{});}
   if(!h)return '';
-  if(!h.sources.length&&!h.legacy_runs.length)return sec('发现历史','<div class="note">没有搜索记录（可能是手动录入或 CSV 导入）</div>');
-  return sec(`发现历史 <small>首次 ${h.first_seen?esc(h.first_seen.local):'—'} · 最近 ${h.last_seen?esc(h.last_seen.local):'—'} · ${h.runs.length} 次运行</small>`,
+  if(!h.sources.length&&!h.legacy_runs.length)return fold('hist','发现历史','手动录入或 CSV 导入','<div class="note">没有搜索记录（可能是手动录入或 CSV 导入）</div>',false);
+  return fold('hist','发现历史',`首次 ${h.first_seen?esc(h.first_seen.local):'—'} · ${h.runs.length} 次运行`,
     '<div class="agl">'+h.sources.map(s=>`<button data-act="agOpen" data-v="run:${s.run_id}:${s.id}"><b>运行 #${s.run_id} · ${esc(({web:'网页',linkedin:'LinkedIn',youtube:'YouTube'})[s.channel]||s.channel)}</b><small>${esc(s.at.local)} · ${esc(s.title||s.url)}</small></button>`).join('')
-    +h.legacy_runs.map(r=>`<button data-act="agOpen" data-v="run:${r.run_id}"><b>运行 #${r.run_id}</b><small>${esc(r.note)}</small></button>`).join('')+'</div>');
+    +h.legacy_runs.map(r=>`<button data-act="agOpen" data-v="run:${r.run_id}"><b>运行 #${r.run_id}</b><small>${esc(r.note)}</small></button>`).join('')+'</div>',false);
 }
-/* 深度背调摘要：初筛分与分项、最新任务、最新报告（阅读状态是当前账号自己的） */
+/* 深度背调摘要：初筛分与分项、最新任务、最新报告（阅读状态是当前账号自己的）。默认收起，只露一句摘要 */
+function rsData(l){if(!B.rsLoading[l.id]){B.rsLoading[l.id]=1;SAPI.api(`/research/leads/${l.id}`).then(x=>{B.rs[l.id]=x;B.imgVer++;}).catch(()=>{});}return B.rs[l.id];}
 function rsBox(l){
-  if(!B.rsLoading[l.id]){B.rsLoading[l.id]=1;SAPI.api(`/research/leads/${l.id}`).then(x=>{B.rs[l.id]=x;B.imgVer++;}).catch(()=>{});}
-  const d=B.rs[l.id];if(!d)return '';const s=d.screening,t=(d.tasks||[])[0],r=d.report,R=window.RC;
-  const items=s?s.breakdown_json.map(i=>`${esc(i.label)} ${i.points}/${i.max}${i.unknown?'（未知）':''}`).join(' · '):'';
-  return `<div class="rcbox"><div class="ag-h" style="margin:0"><b>企业深度背调</b>${s?`<span class="tag tg-${s.score>=d.threshold?'f':'u'}">初筛 ${s.score} / 100</span>`:'<span class="tag tg-u">尚未初筛</span>'}<small class="mut">阈值 ${d.threshold}</small></div>
-    ${items?`<div class="note" style="margin:3px 0">${items}</div>`:''}
-    ${t?`<div>最新任务 #${t.id}：${R?R.t2(R.TASK,t.status):esc(t.status)} ${esc(t.reason||'')}</div>`:'<div class="mut">还没有背调任务（≥阈值自动建立，低于阈值可手动发起）</div>'}
-    ${r?`<div>报告 v${r.version}：${R?R.t2(R.REC,r.recommendation):esc(r.recommendation)} ${r.read?'':tag('m','未读')} ${esc((r.conclusion||{}).reason||'')}</div>`:''}
-    <div class="frow">${r?sm('打开背调报告','rcReport',r.id,1):''}${sm(r?'重新背调':'手动发起背调','rcStart',`${l.id}:${r?'rerun':'manual'}`)}${sm('重新初筛','rcRescore',l.id)}${sm('客户时间线','rcLead',l.id)}</div></div>`;
+  const d=rsData(l);if(!d)return '';const s=d.screening,t=(d.tasks||[])[0],r=d.report,R=window.RC;
+  const sum=[s?`初筛 <b>${s.score}</b>/100`:'尚未初筛',`阈值 ${d.threshold}`,r?`报告 v${r.version}${r.read?'':' · 未读'}`:t?`任务 ${R?R.t2(R.TASK,t.status):esc(t.status)}`:'还没有背调任务'].join(' · ');
+  return fold('rs','企业深度背调',sum,()=>`${s?`<div class="rs-items">${s.breakdown_json.map(i=>`<span class="${i.unknown?'unk':''}">${esc(i.label)} <b>${i.points}/${i.max}</b>${i.unknown?' 未知':''}</span>`).join('')}</div>`:''}
+    ${t?`<div class="note">最新任务 #${t.id}：${R?R.t2(R.TASK,t.status):esc(t.status)} ${esc(t.reason||'')}</div>`:'<div class="note">还没有背调任务（≥阈值自动建立，低于阈值可手动发起）</div>'}
+    ${r?`<div class="note">报告 v${r.version}：${R?R.t2(R.REC,r.recommendation):esc(r.recommendation)} ${r.read?'':tag('m','未读')} ${esc((r.conclusion||{}).reason||'')}</div>`:''}
+    <div class="frow">${r?sm('打开背调报告','rcReport',r.id,1):''}${sm(r?'重新背调':'手动发起背调','rcStart',`${l.id}:${r?'rerun':'manual'}`)}${sm('重新初筛','rcRescore',l.id)}${sm('客户时间线','rcLead',l.id)}</div>`,false);
 }
 const backBar=()=>{const rb=window.RC&&window.RC.back;if(rb&&rb.reportId)return `<div class="agback">从背调报告过来<span class="sp"></span>${sm('← 返回报告','rcBack',null,1)}</div>`;const b=window.AG&&window.AG.back;return b?`<div class="agback">从运行 #${b.runId} 的结果过来<span class="sp"></span>${sm('← 返回这次运行','agBack',null,1)}</div>`:'';};
 
-/* ② 深度背调：只放这位客户的背调报告 */
+/* ② 深度背调：背调报告各部分分区折叠，默认只展开项目案例实拍 */
 function report(l){
   const rj=l.research_json||{},cp=rj.company_profile||{},cv=rj.contacts_verified||{},opp=rj.artdon_opportunity||{},ex=rj.external_intel||{};
-  const prods=rj.website_products||[],cases=rj.project_cases||[],matched=opp.matched_artdon_products||[];
+  const prods=rj.website_products||[],cases=rj.project_cases||[],matched=opp.matched_artdon_products||[],gal=rj.gallery||[],kf=ex.key_findings||[];
   const socials=(cv.socials||[]).map(s=>`${esc(s.platform)} ${ext(s.url,'链接')}`).join(' · ');
-  const rows=(a,f,empty,cols)=>a.length?a.map(f).join(''):`<tr><td colspan="${cols}" class="mut">${empty}</td></tr>`,gal=rj.gallery||[];
-  const old=!('gallery' in rj)?'<div class="warnbox">这份背调是旧版生成的，没有实拍图。点击上方「重新背调」即可补上案例与产品照片。</div>':'';
-  return old+sec(`项目案例实拍 <small>${cases.length} 项 · 图片取自客户官网</small>`,photoWall(l,cases,['sector','details'],'官网没有公开项目案例'))
-    +sec(`产品实拍 <small>${prods.length} 项 · 图片取自客户官网</small>`,photoWall(l,prods,['category','highlights'],'官网没有直接列出产品','fit'))
-    +(gal.length?sec(`官网其余实拍图 <small>${gal.length} 张</small>`,`<div class="phs small">${gal.map(g=>card(l.id,g.file,'',({project:'案例页',product:'产品页',home:'首页'})[g.kind]||'')).join('')}</div>`):'')
-    +sec('联系方式与公司概况',`<dl class="kvg"><dt>官网</dt><dd>${ext(cv.website||l.domain)}</dd><dt>邮箱</dt><dd>${val((cv.emails||[]).join(', ')||l.email)}</dd>
-      <dt>电话 / WhatsApp</dt><dd>${val((cv.phones||[]).concat(cv.whatsapp||[]).join(', ')||l.phone)}</dd><dt>客户类型</dt><dd>${val(cp.business_type)}</dd>
+  const old=!('gallery' in rj)?'<div class="warnbox">这份背调是旧版生成的，没有实拍图。点击「重新背调」即可补上案例与产品照片。</div>':'';
+  const has=v=>v?'✓':'✗',em=(cv.emails||[]).join(', ')||l.email,ph=(cv.phones||[]).concat(cv.whatsapp||[]).join(', ')||l.phone;
+  return old+fold('enr-cases','项目案例实拍',`${cases.length} 项 · 图片取自客户官网`,()=>photoWall(l,cases,['sector','details'],'官网没有公开项目案例'),true)
+    +fold('enr-prods','产品实拍',`${prods.length} 项`,()=>photoWall(l,prods,['category','highlights'],'官网没有直接列出产品','fit'),false)
+    +(gal.length?fold('enr-gal','官网其余实拍图',`${gal.length} 张`,()=>`<div class="phs small">${gal.map(g=>card(l.id,g.file,'',({project:'案例页',product:'产品页',home:'首页'})[g.kind]||'')).join('')}</div>`,false):'')
+    +fold('enr-contact','联系方式与公司概况',`官网 ${has(cv.website||l.domain)} · 邮箱 ${has(em)} · 电话 ${has(ph)}${cp.business_type?' · '+esc(cp.business_type):''}`,()=>`<dl class="kvg"><dt>官网</dt><dd>${ext(cv.website||l.domain)}</dd><dt>邮箱</dt><dd>${val(em)}</dd>
+      <dt>电话 / WhatsApp</dt><dd>${val(ph)}</dd><dt>客户类型</dt><dd>${val(cp.business_type)}</dd>
       <dt>地址 / 规模</dt><dd>${val([cp.headquarters_address,cp.scale_and_showrooms].filter(Boolean).join(' · '))}</dd><dt>品牌 / 决策人</dt><dd>${val([cp.brands_carried,cp.decision_makers].filter(Boolean).join(' · '))}</dd>
-      <dt>社媒</dt><dd>${socials||none}</dd></dl>`)
-    +sec('全网公开情报',`<ul style="margin:0 0 4px 18px;padding:0">${(ex.key_findings||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="mut">暂无额外公开情报</li>'}</ul>${(ex.web_sources||[]).length?`<div class="note">来源：${ex.web_sources.slice(0,6).map(s=>ext(s.url,s.title||s.url)).join(' · ')}</div>`:''}`)
-    +sec('可以推荐的 Artdon 产品',`<table class="t"><tr><th>产品</th><th>推荐理由</th><th></th></tr>${rows(matched,m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.reason||'')}</td><td>${m.url?ext(m.url,'打开'):''}</td></tr>`,'暂无匹配记录',3)}</table>`);
+      <dt>社媒</dt><dd>${socials||none}</dd></dl>`,false)
+    +fold('enr-intel','全网公开情报',kf.length?`${kf.length} 条`:'暂无',()=>`<ul style="margin:0 0 4px 18px;padding:0">${kf.map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="mut">暂无额外公开情报</li>'}</ul>${(ex.web_sources||[]).length?`<div class="note">来源：${ex.web_sources.slice(0,6).map(s=>ext(s.url,s.title||s.url)).join(' · ')}</div>`:''}`,false)
+    +fold('enr-match','可以推荐的 Artdon 产品',matched.length?`${matched.length} 款 · ${matched.slice(0,2).map(m=>esc(m.name)).join('、')}`:'暂无匹配',()=>`<table class="t"><tr><th>产品</th><th>推荐理由</th><th></th></tr>${matched.length?matched.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.reason||'')}</td><td>${m.url?ext(m.url,'打开'):''}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">暂无匹配记录</td></tr>'}</table>`,false);
 }
-function scoreBox(l){const rj=l.research_json||{},g=rj.fit_grade||'·';
-  return `<div class="score"><span class="gr g-${g}" data-notr>${esc(g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
+/* 匹配度：分数 + 一句话结论，默认 3 行，点一下看全文 */
+function scoreBox(l){const rj=l.research_json||{},g=rj.fit_grade||'·',full=typeof PFOLD!=='undefined'&&PFOLD.isOpen('sumfull',false);
+  return `<div class="score${full?' full':''}" data-act="pfToggle" data-v="sumfull" title="${full?'收起':'展开全文'}"><span class="gr g-${g}" data-notr>${esc(g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
 const rsDone=l=>!!((B.rsStates||{})[String(l.id)]||{}).report_id;
 function pEnr(l){
-  const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},cfg=B.settings||{auto_research_min_score:85};
-  const tele=`<div class="tgrid"><div class="tstat"><label>触发规则</label><b>≥${cfg.auto_research_min_score}分自动</b></div><div class="tstat"><label>最近背调</label><b>${esc(fmtTime(l.researched_at))}</b></div><div class="tstat"><label>官网实拍图</label><b>${allPhotos(l).length} 张 + PDF</b></div></div>`;
-  if(rsDone(l))return [['enr-back',backBar()],['enr-rs-'+l.id,rsBox(l)+tele],['enr-hist-'+l.id,discHistory(l)]];
+  const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},ns=(B.rsStates||{})[String(l.id)]||{};
+  const m=meta([l.researched_at?'最近背调 '+esc(fmtTime(l.researched_at)):'',allPhotos(l).length?`官网实拍 ${allPhotos(l).length} 张 + PDF`:'']);
+  if(rsDone(l)){const d=rsData(l),r=d&&d.report,R=window.RC;
+    const top=hero('done',`背调报告${r?' v'+r.version:''}已生成${r&&!r.read?' · 未读':''}`,(rj.fit_score?scoreBox(l):'')+(r?`<div>${R?R.t2(R.REC,r.recommendation):esc(r.recommendation)} ${esc((r.conclusion||{}).reason||'')}</div>`:'')+m,
+      btn('打开背调报告','rcReport',ns.report_id,1)+(l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm'))+btn('重新背调','rcStart',`${l.id}:rerun`));
+    return [['enr-back',backBar()],['enr-hero-'+l.id,top],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];}
   let top;
   if(st==='running'||B.busy[k])top=hero('run',`正在背调 ${esc(l.name)}`,'抓取官网产品页/案例页与实拍图 → Gemini 全网检索 → 生成 A4 PDF，完成后自动更新。','',1);
-  else if(st==='done')top=hero('done','背调已完成',`${scoreBox(l)}${opp.pitch_angle?'<b>切入建议：</b>'+esc(opp.pitch_angle):''}`,
+  else if(st==='done')top=hero('done','背调已完成',`${scoreBox(l)}${opp.pitch_angle?'<div><b>切入建议：</b>'+esc(opp.pitch_angle)+'</div>':''}${m}`,
     (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id));
   else if(st==='failed')top=hero('fail','背调失败','可能是官网无法访问或联网检索超时。',btn('重试背调','discResearch',l.id,1));
   else top=hero('rev','等待深度背调',`官网：${ext(l.domain)} · 背调后可审核入库。`,btn('开始深度背调','discResearch',l.id,1));
-  return [['enr-back',backBar()],['enr-rs-'+l.id,rsBox(l)],['enr-hero-'+l.id,top+tele],['enr-hist-'+l.id,discHistory(l)],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer],()=>report(l)):'']];
+  return [['enr-back',backBar()],['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer,pfv()],()=>report(l)):''],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];
 }
 
-/* ③ 负责人审阅入库：背调摘要 + 广州正式 CRM 同步状态（归属 SUKIE） */
+/* 审阅入库的细节：实拍图（默认展开，小图）、联系方式与待核实（默认收起）、报告与 PDF 链接 */
+function crmBody(l){
+  const rj=l.research_json||{},cv=rj.contacts_verified||{},unk=(rj.artdon_opportunity||{}).risks_and_unknowns||[];
+  const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]],miss=chk.filter(c=>!c[1]);
+  const ph=allPhotos(l);
+  const body=(ph.length?fold('crm-photos','一眼看客户',`案例与产品实拍 ${ph.length} 张`,()=>`<div class="phs tiny">${ph.slice(0,8).map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`,true):'')
+    +fold('crm-check','联系方式与待核实',chk.map(c=>`${c[0]} ${c[1]?'✓':'✗'}`).join(' · ')+(unk.length?` · ${unk.length} 项待核实`:''),()=>`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul>`
+      +(miss.length?`<ul class="chk" style="margin-top:3px">${miss.map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`:'')
+      +(unk.length?`<div class="note" style="margin-top:6px">仍需人工核实</div><ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`:''),false)
+    +`<div class="frow plinks">${sm('查看完整背调报告','sel','enr')}${sm('打开 A4 PDF','discOpenPdf',l.id)}</div>`;
+  return body;
+}
+/* ③ 负责人审阅入库：决定卡片在最上面（分数、结论、同步目标、按钮），实拍图、联系方式、背调摘要、发现历史折叠 */
 function pCrm(l){
   const gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`已有去重关联 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
-  const tele=`<div class="tgrid"><div class="tstat"><label>目标 CRM</label><b>广州 · ${esc(l.gz_owner_name||'SUKIE')}</b></div><div class="tstat"><label>同步状态</label><b>${esc(gzLbl)}</b></div><div class="tstat"><label>广州编号</label><b data-notr>${esc(l.gz_customer_code||'—')}</b></div></div>`;
-  const ns=(B.rsStates||{})[String(l.id)];
+  const m=meta([`广州 CRM · ${esc(l.gz_owner_name||'SUKIE')}`,esc(gzLbl),l.gz_customer_code?`<span data-notr>${esc(l.gz_customer_code)}</span>`:'']);
+  const ns=(B.rsStates||{})[String(l.id)],ask=B.ui.dropAsk===l.id;
+  const drop=ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id);
+  const tail=()=>[['crm-fold-'+l.id,rsBox(l)+discHistory(l)]];
   if(ns&&ns.report_id&&!l.in_crm&&l.status!=='dropped'){
-    const ask=B.ui.dropAsk===l.id;
-    const top=hero('rev','先看背调报告，再决定是否入库（同步广州 SUKIE）','入库确认后将自动去重写入广州正式 CRM（归属 SUKIE），不会发信、也不会建立外联任务。',
-      btn('打开背调报告','rcReport',ns.report_id,1)+btn('入库 CRM（按最新报告）','rcOne',`${l.id}:${ns.report_id}:onboard`)+(ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id)));
-    return [['crm-back',backBar()],['crm-rs-'+l.id,rsBox(l)],['crm-rv-'+l.id,top+tele],['crm-hist-'+l.id,discHistory(l)]];
+    const top=hero('rev','先看背调报告，再决定是否入库',(l.research_json&&l.research_json.fit_score?scoreBox(l):'')+'<div>入库后自动去重写入广州正式 CRM，不会发信、也不会建立外联任务。</div>'+m,
+      btn('打开背调报告','rcReport',ns.report_id,1)+btn('入库 CRM（按最新报告）','rcOne',`${l.id}:${ns.report_id}:onboard`)+drop);
+    return [['crm-back',backBar()],['crm-rv-'+l.id,top],['crm-body-'+l.id,l.research_json&&l.research_json.fit_score?crmBody(l):''],...tail()];
   }
-  const st=rsDone(l)?'done':(l.research_status||'pending'),rj=l.research_json||{},cv=rj.contacts_verified||{},unk=(rj.artdon_opportunity||{}).risks_and_unknowns||[],ask=B.ui.dropAsk===l.id;
+  const st=rsDone(l)?'done':(l.research_status||'pending');
   let top;
   if(B.busy['crm:'+l.id])top=hero('run',esc(B.busy['crm:'+l.id]),'','',1);
   else if(l.status==='dropped')top=hero('idle','已标记为不跟进','这位客户不会进入广州 CRM，也不会收到开发信。');
   else if(l.in_crm){
     const syncActs=btn('下一步：营销触达 →','sel','out',1)+(gzSt==='failed'||gzSt==='none'||gzSt==='pending'?btn('立即重推广州 CRM','realSyncGz',l.id):'');
     top=hero(gzSt==='failed'?'fail':'done',gzSt==='synced'?`已入库并同步至广州 CRM（${l.gz_customer_code}）`:gzSt==='linked_existing'?`已关联广州已有客户（${l.gz_customer_code}）`:'已入库 CRM',
-      gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`,syncActs);
+      (gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`),syncActs);
   }
   else if(st!=='done')top=hero('idle','需要先完成深度背调','看过背调报告后才能决定是否入库。',btn('去背调','sel','enr',1));
-  else top=hero('rev','请审阅后决定是否入库（同步广州 SUKIE）','确认后自动写入广州正式 CRM（已有客户自动去重关联）。',
-    btn('确认入库 + AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库（同步广州）','realLeadOk',l.id)+(ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id)));
-  if(st!=='done')return [['crm-back',backBar()],['crm-rs-'+l.id,rsBox(l)],['crm-hero-'+l.id,top+tele],['crm-hist-'+l.id,discHistory(l)]];
-  const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]];
-  const ph=allPhotos(l).slice(0,8);
-  const body=sec('审阅要点',scoreBox(l))
-    +(ph.length?sec(`一眼看客户 <small>案例与产品实拍</small>`,`<div class="phs small">${ph.map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`):'')
-    +sec('联系方式核验',`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul><ul class="chk" style="margin-top:3px">${chk.filter(c=>!c[1]).map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`)
-    +(unk.length?sec('仍需人工核实',`<ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`):'')
-    +`<div class="frow">${sm('查看完整背调报告','sel','enr')}${sm('打开 A4 PDF','discOpenPdf',l.id)}</div>`;
-  return [['crm-back',backBar()],['crm-rs-'+l.id,rsBox(l)],['crm-hero-'+l.id,top+tele],['crm-body-'+l.id,body],['crm-hist-'+l.id,discHistory(l)]];
+  else top=hero('rev','审阅后决定是否入库',scoreBox(l)+m,
+    btn('确认入库 + AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库（同步广州）','realLeadOk',l.id)+drop);
+  if(st!=='done')return [['crm-back',backBar()],['crm-hero-'+l.id,top],...tail()];
+  const body=crmBody(l);
+  return [['crm-back',backBar()],['crm-hero-'+l.id,top],['crm-body-'+l.id,body],...tail()];
 }
 
 /* ④ 营销触达：只放这位客户的开发信 */
