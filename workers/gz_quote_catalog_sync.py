@@ -17,7 +17,7 @@ PHP_HELPER = str(Path(__file__).with_name("gz_quote_export.php"))
 def post_chunk(token: str, payload: dict) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
-        f"{TOKYO_API}/sync/gz-quote-catalog",
+        f"{TOKYO_API}/erp/quote-catalog-sync",
         data=data,
         method="POST",
         headers={"Content-Type": "application/json", "X-Sync-Token": token, "User-Agent": "ArtdonGzQuoteSync/1.0"},
@@ -54,13 +54,13 @@ def main() -> int:
     })
     print("Synced meta:", res_meta)
 
-    for i in range(0, len(boms), 100):
-        res_b = post_chunk(SYNC_TOKEN, {"boms": boms[i:i + 100]})
-        print(f"Synced boms {i}-{i + len(boms[i:i + 100])}:", res_b)
+    for i in range(0, len(boms), 50):
+        res_b = post_chunk(SYNC_TOKEN, {"boms": boms[i:i + 50]})
+        print(f"Synced boms {i}-{i + len(boms[i:i + 50])}:", res_b)
 
-    for i in range(0, len(comps), 400):
-        res_c = post_chunk(SYNC_TOKEN, {"components": comps[i:i + 400]})
-        print(f"Synced components {i}-{i + len(comps[i:i + 400])}:", res_c)
+    for i in range(0, len(comps), 300):
+        res_c = post_chunk(SYNC_TOKEN, {"components": comps[i:i + 300]})
+        print(f"Synced components {i}-{i + len(comps[i:i + 300])}:", res_c)
     return 0
 
 
