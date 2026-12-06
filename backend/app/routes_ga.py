@@ -16,7 +16,7 @@ me = lambda u: str(u.get("sub"))
 
 
 def need_admin(u: dict) -> None:
-    if u.get("role") != "admin":
+    if u.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=403, detail="只有管理员可以修改能力配置")
 
 
