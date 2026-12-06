@@ -11,6 +11,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.modal)closeMod
   if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='cmd'){e.preventDefault();A.sendCmd();}});
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='custQ'){S.custQ=t.value;return;}
   if(t.dataset.p)onParam(t.dataset.p,t.value);
   else if(t.dataset.ed){const l=cur().lay[S.sel];if(!l)return;const k=t.dataset.ed;
     if(k==='name')l.name=t.value||cur().defs[S.sel].name;else if(k==='dur')l.dur=Math.max(1,Math.min(60,+t.value||1));else l.params[+k.slice(1)].v=t.value;}
@@ -49,6 +50,24 @@ stage.addEventListener('wheel',e=>{
 },{passive:false});
 /* 画布尺寸变化时，若用户没有手动平移/缩放过，则自动重新适应 */
 if(window.ResizeObserver)new ResizeObserver(()=>{const sc=S.scenes[S.scene];if(sc&&!sc.touched)fit();}).observe(stage);
+
+/* 右侧面板手动拖拽调宽（固定默认 470px，可自由拉宽/拉窄，双击重置） */
+function setPopWidth(px){
+  const w=Math.max(360,Math.min(820,Math.round(px)));
+  document.documentElement.style.setProperty('--pop-w',w+'px');
+  try{localStorage.setItem('sl_pop_w',String(w));}catch(_){}
+}
+{
+  try{const sw=+localStorage.getItem('sl_pop_w');if(sw>=360&&sw<=820)document.documentElement.style.setProperty('--pop-w',sw+'px');}catch(_){}
+  const rz=$('#popResize');let rdrag=null;
+  if(rz){
+    rz.addEventListener('pointerdown',e=>{rdrag={x:e.clientX,w:pop.offsetWidth||470};rz.classList.add('drag');document.body.classList.add('resizing');try{rz.setPointerCapture(e.pointerId);}catch(_){}});
+    rz.addEventListener('pointermove',e=>{if(!rdrag)return;setPopWidth(rdrag.w+(rdrag.x-e.clientX));});
+    const endR=()=>{if(!rdrag)return;rdrag=null;rz.classList.remove('drag');document.body.classList.remove('resizing');};
+    rz.addEventListener('pointerup',endR);rz.addEventListener('pointercancel',endR);
+    rz.addEventListener('dblclick',()=>{setPopWidth(470);toast('工作区已恢复默认宽度 470px');});
+  }
+}
 
 /* ================= 启动 ================= */
 document.querySelectorAll('#toolbar button').forEach(b=>b.setAttribute('aria-label',b.dataset.tip));

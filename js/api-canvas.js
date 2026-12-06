@@ -58,7 +58,7 @@ SAPI.syncCanvasFromReal=function(){
     if(!S.sel&&S.scene==='lead'){const fr=B.leads.length?frontier(sc,sc.flows[sc.fi]):null;S.sel=fr?fr.id:'src';}}
   if(S.scene==='lead'&&!els.n.src)build();
   /* 后端有任务在跑时每 3 秒刷新一次，跑完自动停 */
-  const active=!!run||B.leads.some(l=>l.research_status==='running');
+  const active=!!run||B.leads.some(l=>l.research_status==='running'||(l.in_crm&&l.gz_sync_status==='pending'));
   if(active&&!bgPoll)bgPoll=setInterval(()=>{if(!B.tok){clearInterval(bgPoll);bgPoll=null;return;}refreshData();},3000);
   else if(!active&&bgPoll){clearInterval(bgPoll);bgPoll=null;}
 };

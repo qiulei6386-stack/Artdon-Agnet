@@ -10,7 +10,8 @@ from .catalog_sync import sync_artdon_catalog
 from .crawler import normalize_domain
 from .db import pool
 from .events import emit_event
-from .lead_discovery import execute_discovery_run
+from .lead_discovery import execute_discovery_run, get_auto_research_config
+from .scheduler import sweep_auto_research
 
 router = APIRouter(prefix="/api/v1", tags=["lead-discovery"])
 
@@ -45,6 +46,11 @@ class DiscoveryRunReq(BaseModel):
 class CsvImportReq(BaseModel):
     csv_text: str
     source: str = "名单导入"
+
+
+class DiscoverySettingsReq(BaseModel):
+    auto_research_enabled: bool = True
+    auto_research_min_score: int = 85
 
 
 @router.get("/discovery/campaigns")
@@ -209,3 +215,26 @@ def list_catalog_products(user: dict = Depends(require_user)):
         with conn.cursor() as cur:
             cur.execute("SELECT slug, category, name, headline, summary, url, updated_at FROM product_catalog ORDER BY category, name")
             return cur.fetchall()
+
+
+@router.get("/discovery/settings")
+def get_discovery_settings(user: dict = Depends(require_user)):
+    enabled, min_score = get_auto_research_config()
+    return {"auto_research_enabled": enabled, "auto_research_min_score": min_score, "gz_crm_owner": "SUKIE"}
+
+
+@router.put("/discovery/settings")
+async def update_discovery_settings(req: DiscoverySettingsReq, user: dict = Depends(require_user)):
+    min_score = max(0, min(100, int(req.auto_research_min_score)))
+    st = "enabled" if req.auto_research_enabled else "disabled"
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO system_configs (sys_key, display_name, description, endpoint_url, status, updated_at)
+                   VALUES ('auto_research_min_score', '自动背调触发分数线', '初筛评分≥该分值自动触发深度背调', %s, %s, NOW())
+                   ON CONFLICT (sys_key) DO UPDATE SET endpoint_url = EXCLUDED.endpoint_url, status = EXCLUDED.status, updated_at = NOW()""",
+                (str(min_score), st),
+            )
+        conn.commit()
+    triggered = await sweep_auto_research() if req.auto_research_enabled else []
+    return {"auto_research_enabled": req.auto_research_enabled, "auto_research_min_score": min_score, "gz_crm_owner": "SUKIE", "triggered_ids": triggered}

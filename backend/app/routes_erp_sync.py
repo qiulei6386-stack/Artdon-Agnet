@@ -49,6 +49,14 @@ class ManualCostReq(BaseModel):
     unit_cost_usd: float
 
 
+class GzCrmAckReq(BaseModel):
+    status: str
+    gz_customer_code: str = ""
+    gz_customer_uuid: str = ""
+    gz_owner_name: str = "SUKIE"
+    error: str = ""
+
+
 @router.post("/sync/erp/materials")
 async def sync_materials(req: MaterialsSyncReq, _tok: str = Depends(require_sync_token)):
     with pool.connection() as conn:
@@ -178,3 +186,46 @@ def sync_status(user: dict = Depends(require_user)):
             cur.execute("SELECT MAX(as_of) AS fx_as_of, MAX(updated_at) AS last_fx_sync FROM erp_fx_rates")
             fx = cur.fetchone()
     return {**(mat or {}), **(fx or {})}
+
+
+@router.get("/erp/crm-outbox")
+def get_crm_outbox(_tok: str = Depends(require_sync_token)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, name, country, city, domain, email, phone, contact, ai_note,
+                          profile_json, research_json, gz_owner_name
+                   FROM crm_leads
+                   WHERE in_crm = TRUE AND gz_sync_status = 'pending' AND status <> 'dropped'
+                   ORDER BY id ASC LIMIT 20"""
+            )
+            return {"leads": cur.fetchall()}
+
+
+@router.post("/erp/crm-outbox/{lead_id}/ack")
+async def ack_crm_outbox(lead_id: int, req: GzCrmAckReq, _tok: str = Depends(require_sync_token)):
+    st = req.status if req.status in ("synced", "linked_existing", "failed") else "failed"
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE crm_leads
+                   SET gz_sync_status = %s, gz_customer_code = %s, gz_customer_uuid = %s,
+                       gz_owner_name = %s, gz_sync_error = %s, updated_at = NOW()
+                   WHERE id = %s RETURNING id, name, gz_sync_status, gz_customer_code, gz_owner_name""",
+                (st, req.gz_customer_code[:40], req.gz_customer_uuid[:60], req.gz_owner_name[:60], req.error[:220], lead_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Lead not found")
+        conn.commit()
+    if st == "synced":
+        msg = f"已写入广州真实 CRM：{row['name']} → {row['gz_customer_code']}（归属 {row['gz_owner_name']}）"
+        ev_type = "done"
+    elif st == "linked_existing":
+        msg = f"广州 CRM 已存在该客户（自动去重关联）：{row['name']} → {row['gz_customer_code']}"
+        ev_type = "done"
+    else:
+        msg = f"同步广州 CRM 失败（{row['name']}）：{req.error[:140]}"
+        ev_type = "fail"
+    await emit_event("lead", "lead", lead_id, ev_type, msg)
+    return row

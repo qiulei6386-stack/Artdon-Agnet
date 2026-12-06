@@ -70,6 +70,11 @@ def init_db() -> None:
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS research_json JSONB NOT NULL DEFAULT '{}'::jsonb")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS dossier_pdf_path TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS researched_at TIMESTAMPTZ")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_sync_status TEXT NOT NULL DEFAULT 'none'")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_customer_code TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_customer_uuid TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_owner_name TEXT NOT NULL DEFAULT 'SUKIE'")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_sync_error TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE outreach_touches ADD COLUMN IF NOT EXISTS html_body TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS scene_image_url TEXT NOT NULL DEFAULT ''")
@@ -104,6 +109,11 @@ def init_db() -> None:
                        VALUES (%s, %s, %s, %s) ON CONFLICT (sys_key) DO NOTHING""",
                     (key, name, desc, status),
                 )
+            cur.execute(
+                """INSERT INTO system_configs (sys_key, display_name, description, endpoint_url, status)
+                   VALUES ('auto_research_min_score', '自动背调触发分数线', '初筛评分≥该分值自动触发深度背调', '85', 'enabled')
+                   ON CONFLICT (sys_key) DO NOTHING"""
+            )
             for cur_code, rate in BASELINE_FX:
                 cur.execute(
                     """INSERT INTO erp_fx_rates (currency, rate_from_usd, source)

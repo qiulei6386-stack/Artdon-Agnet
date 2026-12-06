@@ -1,7 +1,7 @@
 /* Soulighting AI Workflow Center · js/nodes.js — 三个场景的节点与连线定义 */
 'use strict';
 /* ================= 节点定义 ================= */
-function N(id,ic,name,x,y,o){return Object.assign({id,ic,name,x,y,w:216,h:104,deps:[],dur:6,type:'ai',params:[]},o);}
+function N(id,ic,name,x,y,o){return Object.assign({id,ic,name,x,y,w:268,h:130,deps:[],dur:6,type:'ai',params:[]},o);}
 function R(id,name,x,y,links,desc,w){return {id,name,x,y,w:w||150,h:38,kind:'res',links,desc,deps:[],params:[]};}
 const B=(t,a,v,p)=>({t,a,v,p});
 /* 报价尾段：场景一与场景二共用同一套节点与规则 */
@@ -56,7 +56,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
   acts:()=>[B('登录系统后台','realOpen',null,1)],
   params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
- N('enr','析','深度背调',255,30,{deps:['src'],dur:8,ai:'enr',
+ N('enr','析','深度背调',320,30,{deps:['src'],dur:8,ai:'enr',
   task:c=>c.f&&c.f.realLead?`对 ${c.f.realLead.name} 做深度背调并生成 PDF`:`分析客户资料`,
   inp:c=>c.f&&c.f.realLead?`官网：${c.f.realLead.domain||'未知'} · 来源：${c.f.realLead.source}`:'公开网页与全网检索',
   proc:'多页面抓取官网产品/案例/联系方式 + Gemini 全网搜索 + 生成 A4 中文背调 PDF',
@@ -67,7 +67,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   acts:c=>{const rl=c.f&&c.f.realLead;if(!rl)return [B('去找客户','findOpen',null,1)];
     if(rl.research_status==='done')return [B('查看背调报告','discViewResearch',rl.id,1),B('打开 A4 PDF','discOpenPdf',rl.id),B('重新背调','discResearch',rl.id)];
     return [B('立即深度背调','discResearch',rl.id,1),B('去找客户','findOpen')];}}),
- N('crm','确','审阅入库',510,30,{deps:['enr'],dur:2,type:'human',
+ N('crm','确','审阅入库',640,30,{deps:['enr'],dur:2,type:'human',
   task:c=>c.f&&c.f.realLead?`审阅 ${c.f.realLead.name} 背调 PDF 并决定是否入库`:'等待真实线索',
   inp:'第 2 步深度背调 PDF（产品、案例、联系方式与匹配建议）',proc:'按域名 / 邮箱 / 电话自动去重；真人查看背调 PDF 无误后点击确认入库 CRM',
   fin(c){setSt(c,'review','待确认');},
@@ -82,7 +82,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
     }
     if(rl.in_crm)return [B('查看背调报告','discViewResearch',rl.id),B(rl.touch_count>0?'预览开发信':'AI 写开发信',rl.touch_count>0?'discPreview':'discDraft',rl.id,1)];
     return [B('去找客户','findOpen')];}}),
- N('out','信','营销触达',765,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
+ N('out','信','营销触达',960,30,{deps:['crm'],dur:7,ai:c=>c.n.phase==='draft'?'letter':'',durOf:c=>c.n.phase==='send'?3:+c.lay.dur,api:'邮件发送通道',
   enter(c){c.n.phase='draft';c.D.letter='';c.D.letterAI=false;runNode(c);},
   task:c=>c.f&&c.f.realLead?`为 ${c.f.realLead.name} 匹配 artdonlighting.com 产品写信`:'等待确认入库',
   inp:'已确认客户档案 + artdonlighting.com 真实产品库（78 款）',proc:'由 OpenAI gpt-4o-mini 匹配官网产品起草英文开发信；批准前不发送',fxAt:.5,
@@ -97,7 +97,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
     if(rl.status==='pending_confirm')return [B('一键入库 + AI 写信','discOnboardDraft',rl.id,1)];
     if(rl.touch_count>0)return [B('预览开发信','discPreview',rl.id,1),B('重新 AI 生成','discDraft',rl.id),B('批准排程','discApproveOut',rl.id)];
     return [B('AI 写开发信','discDraft',rl.id,1)];}}),
- N('rep','复','回复与需求解析',1020,30,{deps:['out'],dur:8,ai:c=>c.n.phase==='read'?'reply':'',durOf:c=>c.n.phase==='supp'?3:+c.lay.dur,
+ N('rep','复','回复与需求解析',1280,30,{deps:['out'],dur:8,ai:c=>c.n.phase==='read'?'reply':'',durOf:c=>c.n.phase==='supp'?3:+c.lay.dur,
   enter(c){c.n.phase='read';c.D.aiX=null;runNode(c);},
   task:c=>c.n.phase==='supp'?'合并客户补充的信息':`读取${CH[c.D.c.msg.ch]}回复并提取需求`,
   inp:c=>`${c.D.c.name} · ${[...new Set(c.D.thread.map(m=>CH[m.ch]))].join('、')||'各渠道'}（同一客户档案）`,proc:'AI 读取文字、图片与附件并提取需求；缺失信息生成追问，不自行猜测',
@@ -107,56 +107,56 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   why:c=>c.n.status==='review'?'询盘 / 报价类回复必须审批后才发送':'关键信息缺失时不自行猜测，等待客户补充',
   out:c=>`需求已确认：${cfgS(c.D.p)} · ${c.D.p.qty} 套 · ${c.D.p.currency}`,
   acts:c=>c.n.status==='review'?[B('审阅回复草稿','work','rep',1)]:c.n.status==='wait'?[B('模拟客户补充信息','custSupp',null,1),B('查看对话','work','rep')]:c.n.status==='done'?[B('查看对话与需求','work','rep')]:[]}),
- N('match','配','产品匹配',0,330,{deps:['rep'],dur:5,type:'rule',
+ N('match','配','产品匹配',0,360,{deps:['rep'],dur:5,type:'rule',
   task:c=>`在产品库中匹配 ${c.D.p.power}W ${c.D.p.product}`,inp:'已确认的需求',proc:'产品库检索 + 配置规则筛选',
   out:c=>`推荐 ${model(c.D.p)} 系列 · ${cfgS(c.D.p)}`,
   extra:c=>c.n.status==='done'?matchHTML(c.D):''}),
- ...tail({cfg:[255,245],cost:[255,415],quo:[510,330],appr:[765,330],conf:[1020,330],ord:[1275,330]},'match'),
- R('r1','CRM（自建）',543,-48,['crm'],'客户档案与潜在客户名单由自建 CRM 管理。演示中只展示关联关系，不连接真实 CRM。'),
- R('r2','邮件 / WhatsApp / 官网',906,-48,['out','rep'],'对外通道。演示中所有发送都是模拟；WhatsApp 的真实接入方式取决于账号类型，见左侧工具条「WhatsApp 接入说明」。',190),
- R('r3','产品库',33,478,['match'],'产品与配置规则由产品管理系统提供。演示中使用写在前端的示例产品库。'),
- R('r4','易飞 ERP · 成本',288,560,['cost'],'成本、库存、交期在真实运行时必须来自业务系统，不能由语言模型生成。演示中使用示例价格表。'),
- R('r5','报价系统',543,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
- R('r6','易飞 ERP · 订单',1308,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
+ ...tail({cfg:[320,275],cost:[320,455],quo:[640,360],appr:[960,360],conf:[1280,360],ord:[1600,360]},'match'),
+ R('r1','广州真实 CRM（SUKIE）',685,-56,['crm'],'审阅确认入库后，会自动去重并同步写入广州正式 CRM（novlight.com · 归属 SUKIE），生成正式客户编号。',190),
+ R('r2','邮件 / WhatsApp / 官网',1020,-56,['out','rep'],'对外通道。批准前不发送；WhatsApp 接入说明见左侧工具条。',190),
+ R('r3','产品库',44,530,['match'],'artdonlighting.com 真实产品库（78 款，含图片、规格与 Catalogue PDF）。'),
+ R('r4','易飞 ERP · 成本',364,618,['cost'],'成本、库存、交期来自广州易飞 ERP 同步缓存。'),
+ R('r5','报价系统',685,530,['quo'],'报价单、版本与审批记录管理。'),
+ R('r6','易飞 ERP · 订单',1644,530,['ord'],'客户确认后建单。')
  ],init(sc){
   sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
   mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   sc.fi=0;
  }},
 quote:{title:'一句话报价',flowLabel:'当前任务',nodes:[
- N('cmd','令','指令解析',0,120,{dur:2,type:'rule',gate:true,ai:'cmd',
+ N('cmd','令','指令解析',0,140,{dur:2,type:'rule',gate:true,ai:'cmd',
   task:'解析报价指令（前端规则，不调用 AI）',idleText:'等待下方输入指令',inp:c=>c.D.cmd?`“${c.D.cmd}”`:'尚未收到指令',proc:'用预设规则从一句话里识别客户、产品、配置、数量、币种',
   fin(c){const m=missing(c.D.p);setSt(c,'review',m.length?'待补充':'待确认');L(c,'rev',m.length?'指令已解析，缺少关键字段：'+m.join('、'):'指令已解析，等待确认解析结果');},
   revT:c=>{const m=missing(c.D.p);return m.length?'待补充：'+m.join('、'):'等待确认解析结果';},why:'解析结果需要确认后才会触发校验与成本查询',
   out:c=>`已确认：${c.D.p.customer} · ${c.D.p.qty} 套 · ${c.D.p.currency} · ${cfgS(c.D.p)}`,
   acts:c=>c.n.status==='review'?[B('在下方核对并确认','dockFocus',null,1)]:[]}),
- ...tail({cfg:[265,10],cost:[265,230],quo:[530,120],appr:[795,120],conf:[1060,120],ord:[1325,120]},'cmd'),
- R('r7','示例价格表',298,362,['cost'],'写在前端里的假设价格表：灯体、芯片、电源、配件、包装、工时与数量阶梯。所有金额均为演示数据。'),
- R('r8','易飞 ERP · 订单',1358,252,['ord'],'客户确认后才会建单。演示中只生成模拟订单号，不写入任何真实系统。')
+ ...tail({cfg:[320,20],cost:[320,260],quo:[640,140],appr:[960,140],conf:[1280,140],ord:[1600,140]},'cmd'),
+ R('r7','示例价格表',364,415,['cost'],'写在前端里的假设价格表：灯体、芯片、电源、配件、包装、工时与数量阶梯。所有金额均为演示数据。'),
+ R('r8','易飞 ERP · 订单',1644,300,['ord'],'客户确认后才会建单。演示中只生成模拟订单号，不写入任何真实系统。')
  ],init(sc){mkFlow(sc,'q','一句话报价任务',{p:null,cmd:'',submitted:false,margin:.28,manual:{},ver:1,auto:false});}},
 doc:{title:'技术资料生成',flowLabel:'当前型号',nodes:[
- N('up','传','示例模型上传',0,150,{dur:4,type:'api',api:'文件存储',task:'登记 TL-20 示例模型',inp:'TL-20_demo.step（示例文件名，未真实上传）',proc:'只登记文件信息；本阶段不做真实 STP / STEP / X_T 转换',out:'示例模型已登记'}),
- N('mdl','模','模型处理',255,150,{deps:['up'],dur:7,type:'calc',task:'整理零件层级与命名（模拟）',inp:'示例模型',proc:'拆出两份数据，分别给渲染分支与 CAD 分支',out:'输出两份：渲染用模型、CAD 几何体'}),
- N('mat','材','材质与灯光',510,20,{deps:['mdl'],dur:6,type:'rule',task:c=>`套用「${pv(c.sc,'mat','mat')}」材质与「${pv(c.sc,'mat','hdr')}」灯光`,inp:'渲染用模型',proc:'按预设套用材质与灯光方案',out:'材质灯光方案 1 套（示例）',params:[{k:'mat',label:'材质预设',v:'哑黑喷涂'},{k:'hdr',label:'灯光预设',v:'柔光棚'}]}),
- N('rnd','渲','3D 渲染',765,20,{deps:['mat'],type:'api',api:'渲染队列',durOf:c=>MACH[c.D.machine].dur,
+ N('up','传','示例模型上传',0,170,{dur:4,type:'api',api:'文件存储',task:'登记 TL-20 示例模型',inp:'TL-20_demo.step（示例文件名，未真实上传）',proc:'只登记文件信息；本阶段不做真实 STP / STEP / X_T 转换',out:'示例模型已登记'}),
+ N('mdl','模','模型处理',320,170,{deps:['up'],dur:7,type:'calc',task:'整理零件层级与命名（模拟）',inp:'示例模型',proc:'拆出两份数据，分别给渲染分支与 CAD 分支',out:'输出两份：渲染用模型、CAD 几何体'}),
+ N('mat','材','材质与灯光',640,20,{deps:['mdl'],dur:6,type:'rule',task:c=>`套用「${pv(c.sc,'mat','mat')}」材质与「${pv(c.sc,'mat','hdr')}」灯光`,inp:'渲染用模型',proc:'按预设套用材质与灯光方案',out:'材质灯光方案 1 套（示例）',params:[{k:'mat',label:'材质预设',v:'哑黑喷涂'},{k:'hdr',label:'灯光预设',v:'柔光棚'}]}),
+ N('rnd','渲','3D 渲染',960,20,{deps:['mat'],type:'api',api:'渲染队列',durOf:c=>MACH[c.D.machine].dur,
   enter(c){setSt(c,'queued','排队中');c.n.progress=0;c.n.timer=MACH[c.D.machine].queue;L(c,'info',`进入队列：${MACH[c.D.machine].name}`);},
   tick(c,dt){c.n.timer-=dt;if(c.n.timer<=0)runNode(c,'开始渲染');},
   task:c=>`渲染产品图 · ${MACH[c.D.machine].name}`,inp:'材质灯光方案',proc:'把渲染任务派给办公室渲染机并排队；本阶段不做真实 GPU 渲染',
   why:'等待渲染机空闲（模拟排队）',out:c=>`产品图 1 张（演示素材）· 执行机器：${MACH[c.D.machine].name}`,preview:['lamp'],
   extra:c=>'<span class="sec">渲染资源</span><div class="opt">'+MACH.map((m,i)=>`<button class="${c.D.machine===i?'on':''}" data-act="machine" data-v="${i}">${esc(m.name)}<small>${esc(m.note)}</small></button>`).join('')+'</div>'}),
- N('cad','投','CAD 几何投影',510,290,{deps:['mdl'],dur:6,type:'calc',task:'由 CAD 几何体生成三视图投影',inp:'CAD 几何体（不使用渲染图）',proc:'从几何体投影出视图；本阶段不做真实几何测量',out:'侧视 / 俯视投影（示例）'}),
- N('dim','尺','尺寸标注',765,290,{deps:['cad'],dur:5,type:'calc',task:'在投影视图上标注尺寸',inp:'CAD 投影视图',proc:'尺寸来自 CAD 几何，不从渲染图推测',out:'尺寸图 1 张（演示尺寸，来自 CAD 分支）',preview:['dims']}),
- N('ds','表','Data Sheet 合成',1020,150,{deps:['rnd','dim'],dur:6,type:'calc',task:c=>`合并产品图、尺寸图与参数（v${c.D.ver}）`,inp:'产品图 + 尺寸图 + 产品参数（两个分支都完成才开始）',proc:'按模板合成 Data Sheet',out:c=>`Data Sheet 草稿 v${c.D.ver}（演示素材）`,preview:['sheet']}),
- N('dappr','审','资料审批',1275,150,{deps:['ds'],dur:1.5,type:'human',task:'整理审批材料',inp:c=>`Data Sheet 草稿 v${c.D.ver}`,proc:'人工审批：通过后才入库',
+ N('cad','投','CAD 几何投影',640,320,{deps:['mdl'],dur:6,type:'calc',task:'由 CAD 几何体生成三视图投影',inp:'CAD 几何体（不使用渲染图）',proc:'从几何体投影出视图；本阶段不做真实几何测量',out:'侧视 / 俯视投影（示例）'}),
+ N('dim','尺','尺寸标注',960,320,{deps:['cad'],dur:5,type:'calc',task:'在投影视图上标注尺寸',inp:'CAD 投影视图',proc:'尺寸来自 CAD 几何，不从渲染图推测',out:'尺寸图 1 张（演示尺寸，来自 CAD 分支）',preview:['dims']}),
+ N('ds','表','Data Sheet 合成',1280,170,{deps:['rnd','dim'],dur:6,type:'calc',task:c=>`合并产品图、尺寸图与参数（v${c.D.ver}）`,inp:'产品图 + 尺寸图 + 产品参数（两个分支都完成才开始）',proc:'按模板合成 Data Sheet',out:c=>`Data Sheet 草稿 v${c.D.ver}（演示素材）`,preview:['sheet']}),
+ N('dappr','审','资料审批',1600,170,{deps:['ds'],dur:1.5,type:'human',task:'整理审批材料',inp:c=>`Data Sheet 草稿 v${c.D.ver}`,proc:'人工审批：通过后才入库',
   fin(c){setSt(c,'review','待审批');L(c,'rev',`Data Sheet v${c.D.ver} 等待人工审批`);},revT:c=>`Data Sheet v${c.D.ver} 等待人工审批`,why:'资料审批通过后才会进入产品资料库',
   out:c=>`资料审批通过（v${c.D.ver}）`,preview:['sheet'],
   acts:c=>c.n.status==='review'?[B('通过审批','docOk',null,1),B('退回：重排 Data Sheet','docBack','ds'),B('退回：重做渲染','docBack','mat'),B('退回：重做尺寸图','docBack','cad')]:[]}),
- N('lib','库','产品资料库',1275,345,{deps:['dappr'],dur:5,type:'api',api:'产品库 / 官网资料接口',task:'归档并同步到产品库与官网资料区（模拟）',inp:'已审批的资料',proc:'模拟同步；不写入任何真实系统',fxAt:.5,
+ N('lib','库','产品资料库',1600,375,{deps:['dappr'],dur:5,type:'api',api:'产品库 / 官网资料接口',task:'归档并同步到产品库与官网资料区（模拟）',inp:'已审批的资料',proc:'模拟同步；不写入任何真实系统',fxAt:.5,
   fx(c){effect(c,`lib:TL-20:v${c.D.ver}`,`同步 TL-20 资料包 v${c.D.ver}`,()=>{c.D.synced=c.D.ver;L(c,'info',`TL-20 资料包 v${c.D.ver} 已模拟同步到产品库与官网资料区`);});},
   out:c=>`已归档 TL-20 资料包 v${c.D.ver}，并模拟同步到产品库与官网资料区`,preview:['lamp','dims','sheet']}),
- R('r9','易飞 ERP',1053,288,['ds'],'Data Sheet 中的物料编码与参数在真实运行时来自 ERP 与产品库。演示中仅展示关联关系。'),
- R('r10','公司官网',1050,366,['lib'],'审批通过后，资料同步到官网的资料下载区（模拟）。不为每个资源单独做管理后台。'),
- R('r11','销售网站',1050,420,['lib'],'销售网站的产品页从资料库取用 Data Sheet（模拟）。')
+ R('r9','易飞 ERP',1324,335,['ds'],'Data Sheet 中的物料编码与参数在真实运行时来自 ERP 与产品库。'),
+ R('r10','公司官网',1324,405,['lib'],'审批通过后，资料同步到官网的资料下载区（模拟）。'),
+ R('r11','销售网站',1324,465,['lib'],'销售网站的产品页从资料库取用 Data Sheet（模拟）。')
  ],init(sc){
   mkFlow(sc,'tl20','等待上传真实 STEP 模型',{machine:0,ver:1});
  }}

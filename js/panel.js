@@ -1,6 +1,5 @@
-/* Soulighting AI Workflow Center · js/panel.js — 左侧客户列表与右侧节点工作区（每个节点各自一块内容，不共用弹窗） */
+/* Soulighting AI Workflow Center · js/panel.js — 右侧统一工作区（顶部客户切换与抽屉 + 各 AGENT 固定/可调宽属性面板） */
 'use strict';
-/* 某位客户当前停在哪一步：第一个尚未完成的节点 */
 function frontier(sc,f){
   let last=null;
   for(const id of sc.order){const d=sc.defs[id];if(d.kind==='res'||d.agg)continue;const w=vw(sc,f,id);last={id,w};if(w.n.status!=='done')return last;}
@@ -8,39 +7,79 @@ function frontier(sc,f){
 }
 const needsMe=(sc,f)=>sc.order.some(id=>{const n=f.nodes[id];return n&&(n.status==='review'||n.status==='failed');});
 const stepNo=(sc,id)=>sc.order.filter(x=>sc.defs[x].kind!=='res').indexOf(id)+1;
-/* 把若干带 key 的内容块写进容器：只有内容变了的那一块才会重写，输入框、iframe 不会因为别处刷新而被重置 */
 function setSecs(el,secs){
   const keys=secs.map(s=>s[0]).join('|');
   if(el._k!==keys){el._k=keys;el.innerHTML=secs.map(()=>'<div></div>').join('');el._c=[...el.children];}
   secs.forEach((s,i)=>setHTML(el._c[i],s[1]));
 }
+
 function renderSide(sc,f){
-  const sd=$('#side'),show=sc.id==='lead'||sc.flows.length>1;sd.hidden=!show;if(!show)return;
-  const q=($('#sdQ').value||'').trim().toLowerCase(),real=sc.flows.filter(x=>!(x.realLead&&x.realLead.id===0)&&x.id!=='loading');
-  const rows=real.map(x=>({x,i:sc.flows.indexOf(x),fr:frontier(sc,x),need:needsMe(sc,x)}));
-  const nTodo=rows.filter(r=>r.need).length;
-  setText($('#sdTitle'),sc.id==='lead'?'客户':sc.def.flowLabel.replace('当前',''));setText($('#sdCnt'),real.length?String(real.length):'');
-  setHTML($('#sdF'),[['all','全部 '+real.length],['todo','待我处理 '+nTodo]].map(([k,t])=>`<button class="${(S.sideF||'all')===k?'on':''}" data-act="sideF" data-v="${k}">${t}</button>`).join(''));
-  const list=rows.filter(r=>(S.sideF!=='todo'||r.need)&&(!q||(r.x.label+' '+((r.x.data.c&&r.x.data.c.country)||'')).toLowerCase().includes(q)));
-  let h;
-  if(!real.length)h=`<div class="sd-empty">${isLive()?'还没有客户。<br>点击上方「＋ 找客户」开始联网搜客。':'登录后显示真实客户。'}</div>`;
-  else if(!list.length)h='<div class="sd-empty">没有符合条件的客户</div>';
-  else h=list.map(r=>{const x=r.x,rl=x.realLead,rj=(rl&&rl.research_json)||{},g=rj.fit_grade||'',c=x.data.c;
-    return `<button class="sd-it${r.i===sc.fi?' on':''}${r.need?' need':''}" data-act="pick" data-v="${r.i}" title="${esc(x.label)}"><span class="g g-${g}" data-notr>${esc(g||'·')}</span><span class="nm" data-notr>${esc(rl?rl.name:x.label)}</span><small>${esc(c&&c.country&&c.country!=='—'?c.country:'')}</small><span class="st s-${r.fr.w.cls}">${esc(sc.lay[r.fr.id].name)} · ${esc(r.fr.w.txt)}</span></button>`;}).join('');
-  setHTML($('#sdList'),h);
+  const pc=$('#pCust'),pl=$('#pCustList'),real=sc.flows.filter(x=>!(x.realLead&&x.realLead.id===0)&&x.id!=='loading');
+  const show=sc.id==='lead'||real.length>1;
+  pc.hidden=!show;
+  if(!show){pl.hidden=true;return;}
+  const rl=f&&f.realLead&&f.realLead.id?f.realLead:null,rj=(rl&&rl.research_json)||{},fr=f?frontier(sc,f):null;
+  const g=rj.fit_grade||((rl&&rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||''),score=rj.fit_score||((rl&&rl.profile_json&&rl.profile_json.fit_score&&rl.profile_json.fit_score.v)||'');
+  const crmCode=rl&&rl.gz_customer_code?` · ${rl.gz_customer_code}`:'';
+  const sub=rl?`${rl.country||'—'}${score?' · '+score+'分':''}${crmCode} · ${fr?sc.lay[fr.id].name:''}`:'暂无真实客户';
+  setHTML(pc,`<button class="sm" data-act="pickRel" data-v="-1" title="上一家"${real.length<2?' disabled':''}>‹</button>`
+    +`<button class="cust-pill" data-act="custToggle" title="展开/收起全部客户名单">`
+    +`<span class="g g-${g}" data-notr>${esc(g||'·')}</span>`
+    +`<span class="meta-t"><b data-notr>${esc(rl?rl.name:'暂无客户')}</b><small>${esc(sub)}</small></span>`
+    +`<span class="dim">${S.custOpen?'▲':'▼'}</span></button>`
+    +`<button class="sm" data-act="pickRel" data-v="1" title="下一家"${real.length<2?' disabled':''}>›</button>`
+    +`<button class="sm" data-act="custToggle">${S.custOpen?'收起':`名单(${real.length})`}</button>`
+    +`<button class="pri sm" data-act="findOpen" title="打开找客户">＋找</button>`);
+
+  pl.hidden=!S.custOpen;
+  if(!S.custOpen)return;
+  if(!pl._init){
+    pl._init=true;
+    pl.innerHTML='<div class="cl-tools"><input id="custQ" type="search" placeholder="筛选：公司名 / 国家 / 编号"><button class="ghost sm" data-act="realRefresh" title="刷新">↻</button></div><div class="cl-tabs" id="custTabs"></div><div id="custRows" style="display:flex;flex-direction:column;gap:4px"></div>';
+  }
+  const rows=real.map(x=>({x,i:sc.flows.indexOf(x),fr:frontier(sc,x),need:needsMe(sc,x),crm:!!(x.realLead&&x.realLead.in_crm)}));
+  const fMode=S.custF||'all',q=(S.custQ||'').trim().toLowerCase();
+  const nTodo=rows.filter(r=>r.need).length,nCrm=rows.filter(r=>r.crm).length;
+  setHTML($('#custTabs'),[['all',`全部 ${real.length}`],['todo',`待处理 ${nTodo}`],['crm',`已入库 ${nCrm}`]].map(([k,t])=>`<button class="${fMode===k?'on':''}" data-act="custF" data-v="${k}">${t}</button>`).join(''));
+  const filtered=rows.filter(r=>{
+    if(fMode==='todo'&&!r.need)return false;
+    if(fMode==='crm'&&!r.crm)return false;
+    if(!q)return true;
+    const lead=r.x.realLead||{};
+    return `${r.x.label} ${lead.country||''} ${lead.domain||''} ${lead.gz_customer_code||''}`.toLowerCase().includes(q);
+  });
+  const listHtml=!real.length?'<div class="sd-empty">暂无客户，点击「＋找」开始搜索。</div>'
+    :!filtered.length?'<div class="sd-empty">没有符合条件的客户</div>'
+    :filtered.map(r=>{const x=r.x,lead=x.realLead||{},jr=lead.research_json||{},gr=jr.fit_grade||'',scTxt=jr.fit_score||((lead.profile_json&&lead.profile_json.fit_score&&lead.profile_json.fit_score.v)||'');
+      const gzTag=lead.gz_customer_code?` · ${esc(lead.gz_customer_code)}`:lead.in_crm?' · CRM':'';
+      return `<button class="sd-it${r.i===sc.fi?' on':''}${r.need?' need':''}" data-act="pick" data-v="${r.i}"><span class="g g-${gr}" data-notr>${esc(gr||'·')}</span><span class="nm" data-notr>${esc(lead.name||x.label)}</span><small>${esc((lead.country||'')+(scTxt?' '+scTxt+'分':''))}</small><span class="st s-${r.fr.w.cls}">${esc(sc.lay[r.fr.id].name)} · ${esc(r.fr.w.txt)}${gzTag}</span></button>`;}).join('');
+  setHTML($('#custRows'),listHtml);
 }
-const POP_WIDE={enr:1,out:1,crm:0,src:0};
+
+function renderResR1(){
+  const B=window.__slApi&&window.__slApi.B;
+  if(!B||!B.tok)return '<div class="note">登录后显示已同步到广州 CRM（SUKIE）的正式客户。</div>';
+  const list=B.leads.filter(l=>l.in_crm);
+  if(!list.length)return '<div class="note">暂无已入库客户。请在「审阅入库」节点确认后自动同步至广州 CRM（SUKIE）。</div>';
+  return `<div class="ps"><h4>已入库正式 CRM 客户 · 共 ${list.length} 家（归属 SUKIE）</h4><div class="cl">`
+    +list.map(l=>{
+      const st=l.gz_sync_status==='synced'?tag('f',`广州 ${l.gz_customer_code}`):l.gz_sync_status==='linked_existing'?tag('m',`已关联 ${l.gz_customer_code}`):l.gz_sync_status==='failed'?tag('x','同步失败'):tag('i','待同步广州');
+      return `<div class="ci"><b>${esc(l.name)}</b><small>${esc(l.country||'')} · ${esc(l.domain||l.email||'')} · ${esc(l.gz_owner_name||'SUKIE')}</small><span class="ops">${st}<button class="sm" data-act="discReview" data-v="${l.id}">查看</button></span></div>`;
+    }).join('')+'</div></div>';
+}
+
 function renderPop(sc,f,vs){
-  const id=S.sel,d=id&&sc.defs[id];
-  if(!d){pop.hidden=true;return;}
-  pop.hidden=false;const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),LV=$('#pLive'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
+  const id=S.sel,d=id&&sc.defs[id],rz=$('#popResize'),ro=$('#popOpenBtn');
+  if(!d){pop.hidden=true;if(rz)rz.hidden=true;if(ro)ro.hidden=false;return;}
+  pop.hidden=false;if(rz)rz.hidden=false;if(ro)ro.hidden=true;
+  const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),LV=$('#pLive'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
   const api=window.__slApi,w=vs[id],live=d.kind!=='res'&&sc.id==='lead'&&isLive()&&api.panel?api.panel(id,w.c,w):null;
-  const wk=sc.id+'|'+id,wide=S.wide&&S.wide[wk]!=null?S.wide[wk]:!!(live&&POP_WIDE[id]);
-  pop.classList.toggle('wide',wide);
-  const tools=`<button class="ghost" data-act="popWide" title="${wide?'收窄工作区':'加宽工作区'}" aria-label="切换工作区宽度">${wide?'⇥':'⇤'}</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
+  const tools=`<button class="ghost" data-act="popWide" title="快速切换宽/窄（也可拖动左边缘任意调宽）">↔</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
   if(d.kind==='res'){
-    setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${tools}</h3><div class="meta">关联资源 · 不参与任务执行</div>`);
-    setHTML(P,'');setSecs(LV,[]);setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`);setHTML(X,'');setHTML(AC,'');setHTML(E,'');
+    setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${tools}</h3><div class="meta">关联系统资源 · 点击下方可切换</div>`);
+    setHTML(P,'');setSecs(LV,[]);
+    setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`+(id==='r1'?renderResR1():''));
+    setHTML(X,'');setHTML(AC,'');setHTML(E,'');
   }else{
     const n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
     const nav=sc.order.filter(x=>sc.defs[x].kind!=='res').map(x=>`<button class="s-${vs[x].cls}${x===id?' on':''}" data-act="sel" data-v="${x}">${stepNo(sc,x)} ${esc(sc.lay[x].name)}</button>`).join('');

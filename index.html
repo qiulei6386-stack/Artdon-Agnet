@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Artdon AI Workflow Center</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("sl_theme")||"dark";if(localStorage.getItem("sl_lang")==="en")document.documentElement.lang="en";}catch(e){document.documentElement.dataset.theme="dark";}</script>
-<link rel="stylesheet" href="css/styles.css?v=20261207c">
-<link rel="stylesheet" href="css/shell.css?v=20261207c">
-<link rel="stylesheet" href="css/panels.css?v=20261207c">
-<link rel="stylesheet" href="css/robots.css?v=20261207c">
-<link rel="stylesheet" href="css/fx.css?v=20261207c">
+<link rel="stylesheet" href="css/styles.css?v=20261207d">
+<link rel="stylesheet" href="css/shell.css?v=20261207d">
+<link rel="stylesheet" href="css/panels.css?v=20261207d">
+<link rel="stylesheet" href="css/robots.css?v=20261207d">
+<link rel="stylesheet" href="css/fx.css?v=20261207d">
+<link rel="stylesheet" href="css/scifi.css?v=20261207d">
 </head>
 <body>
 <header id="top">
@@ -36,19 +37,13 @@
 </header>
 
 <div id="shell">
-<aside id="side">
-  <div class="sd-top"><b id="sdTitle">客户</b><span class="dim" id="sdCnt"></span><span class="sp"></span><button class="ghost" data-act="realRefresh" title="刷新数据" aria-label="刷新数据">↻</button><button class="pri sm" data-act="findOpen" title="打开「客户搜寻」工作区">＋ 找客户</button></div>
-  <input id="sdQ" type="search" placeholder="筛选：名称 / 国家" aria-label="筛选客户">
-  <div class="sd-f" id="sdF"></div>
-  <div id="sdList"></div>
-</aside>
 <main id="stage">
   <div id="world"><svg id="edges"><defs>
-    <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#474d6b"/></marker>
-    <marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#a9b3ff"/></marker>
-    <marker id="m-pend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#c9a252"/></marker>
-    <marker id="m-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#58619c"/></marker>
-    <marker id="m-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#8a4a52"/></marker>
+    <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#334155"/></marker>
+    <marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#38bdf8"/></marker>
+    <marker id="m-pend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#f59e0b"/></marker>
+    <marker id="m-done" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#34d399"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1.5 L9,5 L0,8.5z" fill="#f87171"/></marker>
   </defs><g id="edgeG"></g></svg><div id="nodes"></div></div>
 
   <div id="toolbar" class="ui card" aria-label="画布工具">
@@ -111,36 +106,40 @@
 
   <div id="toast" class="ui card" role="status"></div>
   <div id="modal" class="ui" hidden></div>
+  <button id="popOpenBtn" class="ui card" data-act="popReopen" hidden>☰ 客户与工作台</button>
 </main>
+<div id="popResize" title="拖动调整面板宽度（双击恢复默认）" hidden></div>
 <aside id="pop" hidden>
+  <div id="pCust"></div>
+  <div id="pCustList" hidden></div>
   <div id="pHead"></div>
   <div id="pScroll"><div id="pProg"></div><div id="pLive"></div><div id="pBody"></div><div id="pAct"></div><div id="pX"></div><div id="pEv"></div><div id="pEdit"></div></div>
 </aside>
 </div>
 
 <!-- 普通脚本按依赖顺序加载（defer 保证在 DOM 解析完成后依次执行，双击 file:// 打开也可用） -->
-<script defer src="js/data.js?v=20261207c"></script>
-<script defer src="js/engine.js?v=20261207c"></script>
-<script defer src="js/nodes.js?v=20261207c"></script>
-<script defer src="js/llm.js?v=20261207c"></script>
-<script defer src="js/modals.js?v=20261207c"></script>
-<script defer src="js/actions.js?v=20261207c"></script>
-<script defer src="js/canvas.js?v=20261207c"></script>
-<script defer src="js/panel.js?v=20261207c"></script>
-<script defer src="js/robots.js?v=20261207c"></script>
-<script defer src="js/fx.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-1.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-2.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-3.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-4.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-5.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-6.js?v=20261207c"></script>
-<script defer src="js/i18n-dict-7.js?v=20261207c"></script>
-<script defer src="js/i18n.js?v=20261207c"></script>
-<script defer src="js/app.js?v=20261207c"></script>
-<script defer src="js/api.js?v=20261207c"></script>
-<script defer src="js/api-panels.js?v=20261207c"></script>
-<script defer src="js/api-actions.js?v=20261207c"></script>
-<script defer src="js/api-canvas.js?v=20261207c"></script>
+<script defer src="js/data.js?v=20261207d"></script>
+<script defer src="js/engine.js?v=20261207d"></script>
+<script defer src="js/nodes.js?v=20261207d"></script>
+<script defer src="js/llm.js?v=20261207d"></script>
+<script defer src="js/modals.js?v=20261207d"></script>
+<script defer src="js/actions.js?v=20261207d"></script>
+<script defer src="js/canvas.js?v=20261207d"></script>
+<script defer src="js/panel.js?v=20261207d"></script>
+<script defer src="js/robots.js?v=20261207d"></script>
+<script defer src="js/fx.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-1.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-2.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-3.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-4.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-5.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-6.js?v=20261207d"></script>
+<script defer src="js/i18n-dict-7.js?v=20261207d"></script>
+<script defer src="js/i18n.js?v=20261207d"></script>
+<script defer src="js/app.js?v=20261207d"></script>
+<script defer src="js/api.js?v=20261207d"></script>
+<script defer src="js/api-panels.js?v=20261207d"></script>
+<script defer src="js/api-actions.js?v=20261207d"></script>
+<script defer src="js/api-canvas.js?v=20261207d"></script>
 </body>
 </html>

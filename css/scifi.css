@@ -1,0 +1,129 @@
+/* Sci-Fi HUD Command Theme · 更大的节点卡片、科幻全息环、能量脉冲与右侧统一客户+属性面板 */
+body{background:#090d16}
+#stage{
+  background-color:#0b101d;
+  background-image:
+    radial-gradient(rgba(56,189,248,.16) 1px,transparent 1px),
+    linear-gradient(to right,rgba(56,189,248,.038) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(56,189,248,.038) 1px,transparent 1px);
+  background-size:28px 28px,112px 112px,112px 112px;
+}
+html[data-theme=light] #stage{
+  background-color:#eef2f8;
+  background-image:
+    radial-gradient(rgba(59,70,168,.16) 1px,transparent 1px),
+    linear-gradient(to right,rgba(59,70,168,.045) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(59,70,168,.045) 1px,transparent 1px);
+}
+
+/* —— 更大更有层次的科幻 AGENT 节点（268×130） —— */
+.node{
+  width:268px;height:130px;padding:12px 14px 0;border-radius:13px;
+  background:linear-gradient(160deg,rgba(24,31,49,.94),rgba(14,19,32,.97));
+  border:1px solid rgba(99,125,185,.28);backdrop-filter:blur(8px);
+  box-shadow:0 10px 28px rgba(0,0,0,.44),inset 0 1px 0 rgba(148,163,184,.12);
+}
+.node::before,.node::after{
+  content:"";position:absolute;width:11px;height:11px;pointer-events:none;
+  border-color:rgba(96,165,250,.45);border-style:solid;transition:border-color .3s ease;
+}
+.node::before{left:-1px;top:-1px;border-width:2px 0 0 2px;border-radius:13px 0 0 0}
+.node::after{right:-1px;top:-1px;border-width:2px 2px 0 0;border-radius:0 13px 0 0}
+.node.sel{
+  border-color:#38bdf8;
+  box-shadow:0 0 0 1.5px rgba(56,189,248,.55),0 0 28px rgba(56,189,248,.22),0 12px 30px rgba(0,0,0,.5);
+}
+.node.sel::before,.node.sel::after{border-color:#38bdf8}
+.node .nh{gap:9px}
+.node .nm{font-size:16px;font-weight:600;letter-spacing:.01em}
+.node .tk{font-size:13px;color:#b8c7e0;margin-top:3px}
+.node .nf{padding-bottom:10px}
+.node .nf .badge{max-width:155px}
+.node .bar{height:3.5px;background:rgba(30,41,59,.85);border-radius:0 0 13px 13px}
+
+/* 全息核心图标外环（替代廉价纯扁平 icon） */
+.ic{position:relative;width:46px;height:42px;margin:-4px 0 -3px -4px}
+.node.st-run .ic::before,.node.st-wait .ic::before,.node.st-rev .ic::before{
+  content:"";position:absolute;inset:-4px;border-radius:50%;
+  border:1.5px dashed rgba(56,189,248,.55);pointer-events:none;
+  animation:hud-spin 11s linear infinite;
+}
+.node.st-wait .ic::before{border-color:rgba(167,139,250,.48);animation-duration:18s}
+.node.st-rev .ic::before{border-color:rgba(245,158,11,.55);animation-duration:14s;animation-direction:reverse}
+
+/* 工作中：克制的赛博全息扫描光束 + 能量边框 */
+.node.st-run{
+  border-color:rgba(56,189,248,calc(.42 + .42*var(--pulse,0)));
+  background:linear-gradient(155deg,rgba(18,34,58,.96),rgba(12,20,36,.98));
+  overflow:hidden;
+}
+.node.st-run::after{
+  left:0;right:0;top:0;width:auto;height:18px;border:0;border-radius:0;
+  background:linear-gradient(180deg,rgba(56,189,248,.22),transparent);
+  animation:hud-scan 2.4s cubic-bezier(.4,0,.2,1) infinite;
+}
+.node.st-done{border-color:rgba(52,211,153,.36)}
+.node.st-done::before,.node.st-done::after{border-color:rgba(52,211,153,.55)}
+.node.st-rev{border-color:rgba(245,158,11,.55)}
+.node.st-rev::before,.node.st-rev::after{border-color:rgba(245,158,11,.7)}
+.node.st-idle{background:rgba(17,22,35,.88)}
+
+html[data-theme=light] .node{
+  background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(246,248,253,.98));
+  border-color:rgba(99,115,155,.28);box-shadow:0 6px 20px rgba(20,30,60,.09);
+}
+html[data-theme=light] .node.st-run{background:linear-gradient(155deg,#f0f7ff,#ffffff);border-color:rgba(37,99,235,.55)}
+html[data-theme=light] .node .tk{color:#3c465c}
+
+/* 能量光导管连线 */
+.e-base{stroke:#334155;stroke-width:1.8}
+.e-base.act{stroke:#38bdf8;stroke-width:2.3;filter:drop-shadow(0 0 5px rgba(56,189,248,.45))}
+.e-base.done{stroke:#34d399;stroke-width:1.8;opacity:.7}
+.e-base.pend{stroke:#f59e0b;stroke-width:1.8}
+.e-flow{stroke:#7dd3fc;stroke-width:2.5;stroke-dasharray:8 14}
+.e-dot{fill:#bae6fd;filter:drop-shadow(0 0 5px rgba(56,189,248,.95))}
+.e-comet{fill:#e0f2fe;filter:drop-shadow(0 0 8px #38bdf8)}
+.e-trail{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 6px rgba(56,189,248,.85))}
+
+/* —— 右侧可拖拽分隔条 & 重开浮钮 —— */
+#popResize{flex:none;width:6px;cursor:col-resize;background:transparent;border-left:1px solid var(--line);position:relative;z-index:20;transition:background .15s}
+#popResize:hover,#popResize.drag{background:rgba(56,189,248,.35)}
+#popResize::after{content:"";position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:38px;border-radius:2px;background:rgba(148,163,184,.35)}
+body.resizing iframe{pointer-events:none}
+#popOpenBtn{right:14px;top:14px;padding:6px 13px;font-size:12.5px;border-color:rgba(56,189,248,.45);color:#bae6fd;background:rgba(15,23,42,.92)}
+
+/* —— 右侧统一：顶部客户切换条 + 展开抽屉 —— */
+#pCust{flex:none;padding:9px 12px;border-bottom:1px solid var(--line);background:rgba(15,23,42,.42);display:flex;align-items:center;gap:6px}
+html[data-theme=light] #pCust{background:#f5f7fc}
+.cust-pill{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(30,41,59,.45);text-align:left}
+.cust-pill:hover{border-color:#38bdf8}
+html[data-theme=light] .cust-pill{background:#fff}
+.cust-pill .g{flex:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:700 11.5px var(--mono);border:1px solid var(--line);color:var(--mut)}
+.cust-pill .g-A{color:var(--done);border-color:rgba(52,211,153,.55)}
+.cust-pill .g-B{color:var(--rev);border-color:rgba(245,158,11,.55)}
+.cust-pill .meta-t{flex:1;min-width:0}
+.cust-pill .meta-t b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cust-pill .meta-t small{display:block;font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pCustList{flex:none;max-height:300px;overflow-y:auto;padding:8px 10px;border-bottom:1px solid var(--line);background:rgba(10,15,28,.65);display:flex;flex-direction:column;gap:5px}
+html[data-theme=light] #pCustList{background:#f1f4fb}
+.cl-tools{display:flex;gap:6px;align-items:center}
+.cl-tools input{flex:1;padding:4px 8px;font-size:12px}
+.cl-tabs{display:flex;gap:4px}
+.cl-tabs button{flex:1;padding:2px 6px;font-size:11.5px;color:var(--mut)}
+.cl-tabs button.on{border-color:#38bdf8;color:var(--fg);background:rgba(56,189,248,.14)}
+
+/* —— 增强属性面板遥测网格与紧凑搜客条 —— */
+.tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 12px}
+.tstat{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:rgba(148,163,184,.05);min-width:0}
+.tstat label{display:block;font-size:10.5px;color:var(--dim);letter-spacing:.04em}
+.tstat b{display:block;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.run-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.run-chip{padding:3px 9px;font-size:12px;border-radius:16px;border:1px solid var(--line);background:rgba(56,189,248,.08);display:inline-flex;align-items:center;gap:5px}
+.run-chip:hover{border-color:#38bdf8}
+.rule-box{border:1px solid rgba(56,189,248,.32);background:rgba(56,189,248,.06);border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.rule-box input[type=number]{width:62px;padding:2px 6px;text-align:center}
+.rule-box input[type=checkbox]{width:auto}
+
+@keyframes hud-spin{to{transform:rotate(360deg)}}
+@keyframes hud-scan{0%{transform:translateY(-100%);opacity:0}18%{opacity:.95}82%{opacity:.95}100%{transform:translateY(650%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.node.st-run::after,.node .ic::before{animation:none!important}}

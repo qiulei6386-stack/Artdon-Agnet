@@ -80,6 +80,11 @@ CREATE TABLE IF NOT EXISTS crm_leads (
     research_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     dossier_pdf_path TEXT NOT NULL DEFAULT '',
     researched_at TIMESTAMPTZ,
+    gz_sync_status TEXT NOT NULL DEFAULT 'none',
+    gz_customer_code TEXT NOT NULL DEFAULT '',
+    gz_customer_uuid TEXT NOT NULL DEFAULT '',
+    gz_owner_name TEXT NOT NULL DEFAULT 'SUKIE',
+    gz_sync_error TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

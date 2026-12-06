@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -32,8 +32,8 @@ async function refreshData(){
   if(!B.tok)return injectBtn();
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
-    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([
-      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products')
+    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog,B.settings]=await Promise.all([
+      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products'),api('/discovery/settings').catch(()=>null)
     ]);
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
   }catch(_){}
@@ -75,12 +75,16 @@ function viewQuote(){
 }
 function viewCRM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
-  const rows=B.leads.slice(0,12).map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.status)}</td><td>${l.in_crm?tag('f','已入库'):btn('去审阅','discReview',l.id,1)}</td></tr>`).join('');
-  const ib=B.inbox||{};
+  const crmList=B.leads.filter(l=>l.in_crm),pendList=B.leads.filter(l=>!l.in_crm&&l.status!=='dropped');
+  const gzTag=l=>l.gz_sync_status==='synced'?tag('f',`广州 ${l.gz_customer_code} (${l.gz_owner_name||'SUKIE'})`):l.gz_sync_status==='linked_existing'?tag('m',`广州已有 ${l.gz_customer_code}`):l.gz_sync_status==='failed'?`${tag('x','同步失败')} ${btn('重试','realSyncGz',l.id)}`:tag('i','同步广州中');
+  const crmRows=crmList.map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${gzTag(l)}</td><td>${btn('查看背调','discViewResearch',l.id)} ${btn('开发信','discPreview',l.id,1)}</td></tr>`).join('');
+  const pendRows=pendList.map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.research_status||'pending')}</td><td>${btn('审阅并入库','discReview',l.id,1)}</td></tr>`).join('');
   return `<h5>新增线索（域名/邮箱/电话自动去重）</h5><div class="grid3"><input id="rl-name" placeholder="公司名称"><input id="rl-dom" placeholder="域名如 acme.example"><input id="rl-mail" placeholder="邮箱"></div>
     <div style="margin:6px 0">${btn('录入并去重校验','realAddLead',null,1)}</div>
-    <div class="note">当前待办统计：待确认线索 ${(ib.leads_pending||[]).length} · 待处理报价 ${(ib.quotes_pending||[]).length} · 待审批资料 ${(ib.docs_pending||[]).length}</div>
-    <table class="t"><tr><th>公司</th><th>标识</th><th>状态</th><th>CRM</th></tr>${rows||'<tr><td colspan="4" class="mut">暂无线索</td></tr>'}</table>`;
+    <h5>已入库正式 CRM 客户（${crmList.length} 家 · 自动同步广州 CRM 归属 SUKIE）</h5>
+    <table class="t"><tr><th>公司</th><th>标识</th><th>广州 CRM 状态</th><th>操作</th></tr>${crmRows||'<tr><td colspan="4" class="mut">暂无已入库客户</td></tr>'}</table>
+    <h5>待审阅入库线索（${pendList.length} 家）</h5>
+    <table class="t"><tr><th>公司</th><th>标识</th><th>背调状态</th><th>操作</th></tr>${pendRows||'<tr><td colspan="4" class="mut">暂无待审阅线索</td></tr>'}</table>`;
 }
 function viewDoc(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';

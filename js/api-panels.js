@@ -38,23 +38,35 @@ function photoWall(l,items,keys,empty,cls){
 }
 const allPhotos=l=>{const rj=l.research_json||{};return [...(rj.project_cases||[]),...(rj.website_products||[])].filter(x=>x.image).map(x=>[x.image,x.name]).concat((rj.gallery||[]).map(g=>[g.file,'']));};
 
-/* ① 客户搜寻：只放「找客户」这一件事 */
+/* ① 客户搜寻：紧凑看板 — 最近运行时间、找到的客户芯片、≥85分自动背调规则与每日巡航 */
 function pSrc(){
-  const run=B.runs[0],on=run&&run.status==='running',busy=B.busy.src;
-  const top=on?hero('run',`正在联网搜客 #${run.id}`,`${esc(run.country)} ${esc(run.city||'')} · ${esc(run.keywords||'')}<br>搜到的公司会先核验官网，再出现在左侧客户列表。`,'',1)
+  const run=B.runs[0],on=run&&run.status==='running',busy=B.busy.src,cfg=B.settings||{auto_research_enabled:true,auto_research_min_score:85};
+  const found=(run&&Array.isArray(run.details_json)?run.details_json:[]).filter(x=>x.status==='created');
+  const chips=found.length?`<div class="run-chips">${found.map(x=>`<button class="run-chip" data-act="discViewResearch" data-v="${x.lead_id}" title="${esc(x.domain||'')}"><b>${esc(x.name)}</b><span class="mut">${x.score?x.score+'分':esc(x.grade||'')}</span></button>`).join('')}</div>`:'';
+  const lastAt=run?fmtTime(run.finished_at||run.started_at):'—';
+  const top=on?hero('run',`正在联网搜客 #${run.id}`,`${esc(run.country)} ${esc(run.city||'')} · ${esc(run.keywords||'')}<br>启动于 ${esc(fmtTime(run.started_at))} · 命中 ≥${cfg.auto_research_min_score}分 将自动触发背调`,'',1)
     :busy?hero('run',esc(busy),'','',1)
-    :hero('idle','找新客户',run?`上次搜客 #${run.id}（${esc(run.country)}）：候选 ${run.found_raw} · 官网核验 ${run.verified_sites} · 新增 ${run.created_leads} · 去重 ${run.skipped_duplicates}${run.error?'<br><span class="bad">'+esc(run.error)+'</span>':''}`:'选择市场和关键词，联网搜索并核验官网。');
-  const form=sec('立即联网找客户',`<div class="fgrid"><label>目标市场<select id="ds-preset">${PRESETS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>
+    :hero('idle','找新客户 · 最近运行 '+lastAt,run?`任务 #${run.id}（${esc(run.country)}）：候选 ${run.found_raw} · 官网核验 ${run.verified_sites} · 新增 ${run.created_leads} · 去重 ${run.skipped_duplicates}${chips}${run.error?'<br><span class="bad">'+esc(run.error)+'</span>':''}`:'选择市场与关键词，启动联网搜客与自动评分。');
+
+  const form=sec('快速启动搜客',`<div class="fgrid"><label>目标市场<select id="ds-preset">${PRESETS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>
     <label>数量（1–10）<input id="ds-num" type="number" min="1" max="10" value="5"></label>
     <label class="full">英文关键词<input id="ds-kw" value="commercial lighting distributor track spotlight"></label></div>
-    <div class="frow">${btn('开始搜索','discRun',null,1)}<span class="note" style="margin:0">Gemini 联网搜索 + 官网核验，约 1 分钟</span></div>`);
+    <div class="frow">${btn('立即搜索','discRun',null,1)}<span class="note" style="margin:0">含官网实时抓取核验</span></div>`);
+
   const need=B.leads.filter(l=>l.status!=='dropped'&&(!l.research_status||l.research_status==='pending'||l.research_status==='failed')).length;
-  const queue=need?sec('搜到之后',`<div class="ci"><b>${need} 家客户还没有背调</b><small>背调后才能审阅入库</small><span class="ops">${sm('全部开始背调','discResearchAll',null,1)}</span></div>`):'';
-  const camps=sec('每日自动搜客计划',B.campaigns.length?'<div class="cl">'+B.campaigns.map(c=>`<div class="ci"><b>${esc(c.name)}</b><small>${esc(c.country)} ${esc(c.city||'')} · 每日 ${(c.schedule_hour_utc+8)%24}:00（北京时间）· <span data-notr>${esc(c.keywords)}</span></small>
-    <span class="ops">${tag(c.enabled?'f':'u',c.enabled?'已启用':'已暂停')}${sm(c.enabled?'暂停':'启用','discCampToggle',`${c.id}:${c.enabled?0:1}`)}${sm('立即运行','discCampRun',c.id)}</span></div>`).join('')+'</div>':'<div class="note">暂无计划</div>');
-  const more=`<details class="fold"><summary>批量导入名单（CSV）</summary><div class="note">每行：公司名称,国家,官网,邮箱,电话,联系人</div><textarea id="ds-csv" rows="3" placeholder="Lumina Co.,Vietnam,lumina.vn,sales@lumina.vn,+84901234567,Minh"></textarea><div class="frow">${sm('导入并去重','discImportCsv')}</div></details>
-    <details class="fold"><summary>官网产品库（${B.catalog.length} 款）</summary><div class="note">写开发信时从 artdonlighting.com 的产品库里匹配产品。</div><div class="frow">${sm('重新同步产品库','discSyncCatalog')}</div></details>`;
-  return [['src-hero',top],['src-form',form],['src-queue',queue],['src-camps',camps],['src-more',more]];
+  const autoRule=sec('自动背调规则',`<div class="rule-box">
+    <label style="display:inline-flex;align-items:center;gap:5px"><input id="autoResEn" type="checkbox"${cfg.auto_research_enabled?' checked':''}> 评分 ≥</label>
+    <input id="autoResMin" type="number" min="0" max="100" value="${cfg.auto_research_min_score}">
+    <span>分自动深度背调并生成 PDF</span><span class="sp"></span>${sm('保存规则','discSaveSettings',null,1)}</div>`
+    +(need?`<div class="frow"><span class="note" style="margin:0">当前还有 <b>${need}</b> 家未完成背调</span>${sm('全部立即背调','discResearchAll')}</div>`:''));
+
+  const camps=sec('每日自动巡航计划',B.campaigns.length?'<div class="cl">'+B.campaigns.map(c=>`<div class="ci"><b>${esc(c.name)}</b><small>${esc(c.country)} · 每日 ${(c.schedule_hour_utc+8)%24}:00 BJT · 上次 ${esc(fmtTime(c.last_run_at))}</small>
+    <span class="ops">${tag(c.enabled?'f':'u',c.enabled?'启用':'暂停')}${sm(c.enabled?'暂停':'启用','discCampToggle',`${c.id}:${c.enabled?0:1}`)}${sm('运行','discCampRun',c.id)}</span></div>`).join('')+'</div>':'<div class="note">暂无计划</div>');
+  const more=`<details class="fold"><summary>批量导入名单（CSV） / 官网产品库（${B.catalog.length} 款）</summary>
+    <div class="note">CSV 每行：公司名称,国家,官网,邮箱,电话,联系人</div>
+    <textarea id="ds-csv" rows="2" placeholder="Lumina Co.,Vietnam,lumina.vn,sales@lumina.vn,+84901234567,Minh"></textarea>
+    <div class="frow">${sm('导入并去重','discImportCsv')}${sm('同步 artdonlighting.com','discSyncCatalog')}</div></details>`;
+  return [['src-hero',top],['src-rule',autoRule],['src-form',form],['src-camps',camps],['src-more',more]];
 }
 
 /* ② 深度背调：只放这位客户的背调报告 */
@@ -77,28 +89,34 @@ function report(l){
 function scoreBox(l){const rj=l.research_json||{},g=rj.fit_grade||'·';
   return `<div class="score"><span class="gr g-${g}" data-notr>${esc(g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
 function pEnr(l){
-  const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{};
+  const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},cfg=B.settings||{auto_research_min_score:85};
+  const tele=`<div class="tgrid"><div class="tstat"><label>触发规则</label><b>≥${cfg.auto_research_min_score}分自动</b></div><div class="tstat"><label>最近背调</label><b>${esc(fmtTime(l.researched_at))}</b></div><div class="tstat"><label>官网实拍图</label><b>${allPhotos(l).length} 张 + PDF</b></div></div>`;
   let top;
-  if(st==='running'||B.busy[k])top=hero('run',`正在背调 ${esc(l.name)}`,'抓取官网的产品页与案例页 → 联网检索 → 排版 A4 报告，通常 10–25 秒。完成后这里会自动显示报告。','',1);
+  if(st==='running'||B.busy[k])top=hero('run',`正在背调 ${esc(l.name)}`,'抓取官网产品页/案例页与实拍图 → Gemini 全网检索 → 生成 A4 PDF，完成后自动更新。','',1);
   else if(st==='done')top=hero('done','背调已完成',`${scoreBox(l)}${opp.pitch_angle?'<b>切入建议：</b>'+esc(opp.pitch_angle):''}`,
-    (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id)
-    +`<div class="note" style="margin:8px 0 0">PDF 生成于 ${esc(fmtTime(l.researched_at))} · 含实拍图 ${allPhotos(l).length} 张${'gallery' in rj?'':'（旧版报告没有图片，请重新背调）'}</div>`);
+    (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id));
   else if(st==='failed')top=hero('fail','背调失败','可能是官网无法访问或联网检索超时。',btn('重试背调','discResearch',l.id,1));
-  else top=hero('rev','还没有背调',`官网：${ext(l.domain)} · 背调后才能审阅入库。`,btn('开始深度背调','discResearch',l.id,1));
-  return [['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer],()=>report(l)):'']];
+  else top=hero('rev','等待深度背调',`官网：${ext(l.domain)} · 背调后可审核入库。`,btn('开始深度背调','discResearch',l.id,1));
+  return [['enr-hero-'+l.id,top+tele],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer],()=>report(l)):'']];
 }
 
-/* ③ 负责人审阅入库：只放「要不要这位客户」的判断依据和决定按钮 */
+/* ③ 负责人审阅入库：背调摘要 + 广州正式 CRM 同步状态（归属 SUKIE） */
 function pCrm(l){
   const st=l.research_status||'pending',rj=l.research_json||{},cv=rj.contacts_verified||{},unk=(rj.artdon_opportunity||{}).risks_and_unknowns||[],ask=B.ui.dropAsk===l.id;
+  const gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`已有去重关联 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
+  const tele=`<div class="tgrid"><div class="tstat"><label>目标 CRM</label><b>广州 · ${esc(l.gz_owner_name||'SUKIE')}</b></div><div class="tstat"><label>同步状态</label><b>${esc(gzLbl)}</b></div><div class="tstat"><label>广州编号</label><b data-notr>${esc(l.gz_customer_code||'—')}</b></div></div>`;
   let top;
   if(B.busy['crm:'+l.id])top=hero('run',esc(B.busy['crm:'+l.id]),'','',1);
-  else if(l.status==='dropped')top=hero('idle','已标记为不跟进','这位客户不会进入 CRM，也不会收到开发信。');
-  else if(l.in_crm)top=hero('done','已入库 CRM','客户已进入潜在客户名单。',btn('下一步：营销触达 →','sel','out',1));
+  else if(l.status==='dropped')top=hero('idle','已标记为不跟进','这位客户不会进入广州 CRM，也不会收到开发信。');
+  else if(l.in_crm){
+    const syncActs=btn('下一步：营销触达 →','sel','out',1)+(gzSt==='failed'||gzSt==='none'||gzSt==='pending'?btn('立即重推广州 CRM','realSyncGz',l.id):'');
+    top=hero(gzSt==='failed'?'fail':'done',gzSt==='synced'?`已入库并同步至广州 CRM（${l.gz_customer_code}）`:gzSt==='linked_existing'?`已关联广州已有客户（${l.gz_customer_code}）`:'已入库 CRM',
+      gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`,syncActs);
+  }
   else if(st!=='done')top=hero('idle','需要先完成深度背调','看过背调报告后才能决定是否入库。',btn('去背调','sel','enr',1));
-  else top=hero('rev','请审阅后决定是否入库','入库后才会起草开发信；开发信仍需你批准才发送。',
-    btn('确认入库，并让 AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库','realLeadOk',l.id)+(ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id)));
-  if(st!=='done')return [['crm-hero-'+l.id,top]];
+  else top=hero('rev','请审阅后决定是否入库（同步广州 SUKIE）','确认后自动写入广州正式 CRM（已有客户自动去重关联）。',
+    btn('确认入库 + AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库（同步广州）','realLeadOk',l.id)+(ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id)));
+  if(st!=='done')return [['crm-hero-'+l.id,top+tele]];
   const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]];
   const ph=allPhotos(l).slice(0,8);
   const body=sec('审阅要点',scoreBox(l))
@@ -106,7 +124,7 @@ function pCrm(l){
     +sec('联系方式核验',`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul><ul class="chk" style="margin-top:3px">${chk.filter(c=>!c[1]).map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`)
     +(unk.length?sec('仍需人工核实',`<ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`):'')
     +`<div class="frow">${sm('查看完整背调报告','sel','enr')}${sm('打开 A4 PDF','discOpenPdf',l.id)}</div>`;
-  return [['crm-hero-'+l.id,top],['crm-body-'+l.id,body]];
+  return [['crm-hero-'+l.id,top+tele],['crm-body-'+l.id,body]];
 }
 
 /* ④ 营销触达：只放这位客户的开发信 */
@@ -129,6 +147,7 @@ function pOut(l){
   else top=hero('rev','开发信等你审批','批准之前不会发出任何邮件。',btn('批准并排程','discApproveOut',l.id,1)+btn('编辑文案','discToggleEdit',l.id)+btn('重新生成','discDraft',l.id));
   if(!has||B.busy[k])return [['out-hero-'+l.id,top]];
   if(!t0)return [['out-hero-'+l.id,top],['out-load',`<div class="note">${d.err?'<span class="bad">'+esc(d.err)+'</span>':'正在读取开发信…'}</div>`]];
+  const teleOut=`<div class="tgrid"><div class="tstat"><label>收件邮箱</label><b data-notr>${esc(l.email||'未查到')}</b></div><div class="tstat"><label>触发排程</label><b>${d.touches.length} 封（按时区）</b></div><div class="tstat"><label>状态</label><b>${l.draft_status==='scheduled'?'已排程':'待审批'}</b></div></div>`;
   const mail=memo('mail',[t0,edit,l.email],()=>edit
     ?sec('编辑第一封开发信',`<div class="fgrid"><label class="full">邮件主题<input id="dp-sub" value="${esc(t0.subject)}"></label><label class="full">正文<textarea id="dp-body" rows="14">${esc(t0.body)}</textarea></label></div><div class="note">保存后改用这份文字版正文发送。</div>`)
     :sec('第一封开发信预览',`<div class="mailhd"><div><span class="dim">发件人</span> <span data-notr>Artdon Lighting Sales Team &lt;sales@artdonlighting.com&gt;</span></div>
@@ -137,7 +156,7 @@ function pOut(l){
       t0.html_body?sm('在新窗口打开','discPopEmail',l.id):''));
   const plan=memo('plan',[d.touches,l.tz_offset,d.matched],()=>sec('触达计划',`<div class="tl">${d.touches.map((t,i)=>`<div><i>${i+1}</i><span data-notr>${esc(t.subject||'')}</span><small class="mut">${esc(fmtLocal(t.scheduled_utc,l.tz_offset))}</small>${tag(t.status==='scheduled'?'f':t.status==='sent'?'m':'i',t.status==='scheduled'?'已排程':t.status==='sent'?'已发送':'待审批')}</div>`).join('')}</div>`)
     +(d.matched.length?sec('信中引用的 Artdon 产品',d.matched.map(m=>ext(m.url,m.name)).join(' · ')):''));
-  return [['out-hero-'+l.id,top],['out-mail-'+l.id+(edit?'e':''),mail],['out-plan-'+l.id,plan]];
+  return [['out-hero-'+l.id,top+teleOut],['out-mail-'+l.id+(edit?'e':''),mail],['out-plan-'+l.id,plan]];
 }
 
 /* 节点工作区入口：返回 [[key, html], …]；返回 null 表示这个节点用通用的工作区 */

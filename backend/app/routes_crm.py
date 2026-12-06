@@ -142,12 +142,39 @@ async def enrich_lead(lead_id: int, user: dict = Depends(require_user)):
 async def confirm_crm(lead_id: int, user: dict = Depends(require_user)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE id = %s RETURNING *", (lead_id,))
+            cur.execute(
+                """UPDATE crm_leads
+                   SET in_crm = TRUE, status = 'confirmed',
+                       gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                   WHERE id = %s RETURNING *""",
+                (lead_id,),
+            )
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
         conn.commit()
-    await emit_event("lead", "lead", lead_id, "done", f"负责人已确认入库：{lead['name']}")
+    await emit_event("lead", "lead", lead_id, "done", f"负责人已确认入库并加入广州CRM队列（归属 SUKIE）：{lead['name']}")
+    return lead
+
+
+@router.post("/leads/{lead_id}/sync-gz")
+async def retry_sync_gz(lead_id: int, user: dict = Depends(require_user)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE crm_leads
+                   SET in_crm = TRUE,
+                       gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                   WHERE id = %s RETURNING *""",
+                (lead_id,),
+            )
+            lead = cur.fetchone()
+            if not lead:
+                raise HTTPException(status_code=404, detail="Lead not found")
+        conn.commit()
+    await emit_event("lead", "lead", lead_id, "info", f"已触发重推广州CRM（SUKIE）：{lead['name']}")
     return lead
 
 
@@ -168,12 +195,25 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_use
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if req.lead_ids:
-                cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE id = ANY(%s) RETURNING id", (req.lead_ids,))
+                cur.execute(
+                    """UPDATE crm_leads
+                       SET in_crm = TRUE, status = 'confirmed',
+                           gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                           gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                       WHERE id = ANY(%s) RETURNING id""",
+                    (req.lead_ids,),
+                )
             else:
-                cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE status = 'pending_confirm' RETURNING id")
+                cur.execute(
+                    """UPDATE crm_leads
+                       SET in_crm = TRUE, status = 'confirmed',
+                           gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                           gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                       WHERE status = 'pending_confirm' RETURNING id"""
+                )
             cnt = len(cur.fetchall())
         conn.commit()
-    await emit_event("lead", "lead", "bulk", "done", f"已批量确认入库 {cnt} 家客户")
+    await emit_event("lead", "lead", "bulk", "done", f"已批量确认入库 {cnt} 家客户并推入广州CRM队列（归属 SUKIE）")
     return {"confirmed": cnt}
 
 
@@ -192,7 +232,14 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
 async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_user)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', updated_at = NOW() WHERE id = %s RETURNING *", (lead_id,))
+            cur.execute(
+                """UPDATE crm_leads
+                   SET in_crm = TRUE, status = 'confirmed',
+                       gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                   WHERE id = %s RETURNING *""",
+                (lead_id,),
+            )
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")

@@ -1,6 +1,6 @@
-/* 工作台外壳：左侧客户列表 + 中间流程画布 + 右侧节点工作区（每个节点一个独立工作区，不再共用弹窗） */
+/* 工作台外壳：左侧大视野 SCI-FI 流程画布 + 右侧可调宽统一工作区（客户与属性共存） */
 #shell{flex:1;display:flex;min-height:0;min-width:0}
-#stage{min-width:0}
+#stage{min-width:0;flex:1}
 #stage.narrow #strip,#stage.narrow #hint,#stage.narrow #cbLabel{display:none}
 #top .sp{flex:1}
 #ctrl{margin-left:0}
@@ -40,9 +40,9 @@
 .node .nh{gap:5px}
 .node.sel .no{color:var(--acc)}
 
-/* —— 右侧：节点工作区 —— */
-#pop{flex:none;width:412px;max-width:62vw;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line);font-size:13px;transition:width .24s cubic-bezier(.2,.8,.3,1)}
-#pop.wide{width:min(680px,46vw)}
+/* —— 右侧：统一工作区（固定默认宽度 470px + 手动拖拽调宽，不再随节点忽宽忽窄） —— */
+#pop{flex:none;width:var(--pop-w,470px);min-width:360px;max-width:82vw;display:flex;flex-direction:column;min-height:0;background:var(--panel);font-size:13px}
+#popResize[hidden]{display:none}
 #pHead{flex:none;padding:10px 12px 8px;border-bottom:1px solid var(--line)}
 #pHead h3{margin:0;font-size:15.5px;display:flex;align-items:center;gap:8px}
 #pHead h3 span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -58,9 +58,9 @@
 #pScroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 16px}
 #pScroll>div:empty{display:none}
 
-@media(max-width:1180px){#side{width:210px}#pop{width:360px}#strip{display:none}}
-@media(max-width:860px){#side{display:none}#pop{position:absolute;right:0;top:50px;bottom:0;z-index:60;box-shadow:-12px 0 30px rgba(0,0,0,.4);max-width:92vw}#pop.wide{width:92vw}#hint{display:none}}
+@media(max-width:1180px){#pop{width:var(--pop-w,400px)}#strip{display:none}}
+@media(max-width:860px){#popResize{display:none}#pop{position:absolute;right:0;top:50px;bottom:0;z-index:60;box-shadow:-12px 0 30px rgba(0,0,0,.4);width:92vw;max-width:92vw}#hint{display:none}}
 
-html[data-theme=light] #side,html[data-theme=light] #pop{background:#fff}
+html[data-theme=light] #pop{background:#fff}
 html[data-theme=light] .sd-it.on,html[data-theme=light] .sd-f button.on,html[data-theme=light] #pHead .nav button.on{background:#eef0fd}
 html[data-theme=light] .conn.on{color:var(--done)}
