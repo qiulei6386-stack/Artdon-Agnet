@@ -1,9 +1,8 @@
-/* Soulighting AI Workflow Center · js/workflows.js — 按账号云端保存 AGENT 位置/大小 + 自建工作流 + 6 套预设模板 + 23 个预设 AGENT 选用 */
+/* Soulighting AI Workflow Center · js/workflows.js — 按账号云端保存 AGENT 位置/大小 + 场景栏（新建/编辑交给拖拽式编排器） */
 'use strict';
 (function(){
 const SAPI=window.__slApi;if(!SAPI)return;
 const {B,api,refreshData}=SAPI;
-const sm=(t,a,v,p)=>`<button class="sm${p?' pri':''}" data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
 let saveTimer=null;const inFlight={};
 const sigOf=wf=>JSON.stringify([wf.title,wf.agent_ids_json,wf.edges_json]);
 const dragging=()=>!!document.querySelector('.node.drag,.node.resizing-node');
@@ -69,8 +68,8 @@ function renderScenesBar(){
   const nav=$('#scenes');if(!nav)return;
   const custom=(B.workflows||[]).filter(w=>!w.is_builtin);
   const btns=[['lead','① 获客到订单'],['quote','② 一句话报价'],['doc','③ 技术资料'],...custom.map(w=>[w.wf_key,w.title])]
-    .map(([k,l])=>`<button class="${S.scene===k?'on':''}" data-act="scene" data-v="${esc(k)}">${esc(l)}</button>`).join('');
-  const add=B.tok?`<button data-act="wfOpen" title="新建工作流 / 选用预设模板与 AGENT">＋ 工作流</button>`:'';
+    .map(([k,l])=>`<button class="${S.scene===k?'on':''}" data-act="scene" data-v="${esc(k)}">${esc(l)}${/^(lead|quote|doc)$/.test(k)?'':`<span class="sc-ed" data-act="wfEdit" data-v="${esc(k)}" title="在编排器中编辑">✎</span>`}</button>`).join('');
+  const add=B.tok?`<button data-act="wfOpen" title="打开拖拽式工作流编排器">＋ 工作流</button>`:'';
   setHTML(nav,btns+add);
 }
 
@@ -100,43 +99,11 @@ const WF=window.WF={
   resetBar(){renderScenesBar();}
 };
 
-let editKey='',selAgents=[],selTpl='';
-function drawWfModal(){
-  const cat=B.wfCatalog||{agents:[],templates:[]};
-  const custom=(B.workflows||[]).filter(w=>!w.is_builtin);
-  const myList=custom.length?`<div class="cl" style="margin-bottom:8px">${custom.map(w=>`<div class="ci"><b>${esc(w.title)}</b><small>${(w.agent_ids_json||[]).length} 个 AGENT</small>
-    <span class="ops">${sm('切换',`wfSwitch`,w.wf_key,1)}${sm('编辑',`wfEdit`,w.wf_key)}<button class="sm warn" data-act="wfDel" data-v="${esc(w.wf_key)}">删除</button></span></div>`).join('')}</div>`:'<div class="note">还没有自定义工作流，可点下方模板或自由勾选 AGENT 新建。</div>';
-  const tpls=cat.templates.filter(t=>!t.builtin).map(t=>`<button class="rec-it${selTpl===t.key?' pri':''}" data-act="wfPickTpl" data-v="${esc(t.key)}"><b>${esc(t.title)}</b><small>${esc(t.desc)}</small></button>`).join('');
-  const groups={};
-  cat.agents.forEach(a=>{(groups[a.group]=groups[a.group]||[]).push(a);});
-  const agHtml=Object.entries(groups).map(([g,list])=>`<div class="wf-grp"><b>${esc(g)}</b><div class="wf-chips">${list.map(a=>
-    `<button class="wf-chip${selAgents.includes(a.id)?' on':''}" data-act="wfToggleAgent" data-v="${a.id}" title="${esc(a.desc)}">${selAgents.includes(a.id)?'✓ ':''}${esc(a.name)}</button>`
-  ).join('')}</div></div>`).join('');
-  const body=`<h5>我的工作流（归属账号：${esc(B.user||'当前用户')}）</h5>${myList}
-    <h5>从预设工作流模板快速创建</h5><div class="rec-list" style="margin-bottom:8px">${tpls}</div>
-    <h5>${editKey?'编辑工作流':'新建自定义工作流'} · 选用预设 AGENT（已选 ${selAgents.length} 个）</h5>
-    <input id="wf-title" value="${esc(editKey?((B.workflows||[]).find(x=>x.wf_key===editKey)||{}).title||'':(selTpl?((cat.templates.find(t=>t.key===selTpl)||{}).title||''):'我的定制工作流'))}" placeholder="工作流名称">
-    <div class="wf-grid">${agHtml}</div>
-    <div class="frow" style="margin-top:10px">${btn(editKey?'保存修改并打开':'创建并打开工作流','wfSave',null,1)}${editKey?sm('重置为新建','wfNew'):''}</div>`;
-  showModal('wf','工作流模板与 AGENT 选用中心',body,'',true);
-}
-
+/* 新建 / 编辑工作流：整页拖拽式编排器（js/wfb-*.js） */
 Object.assign(A,{
-  wfOpen(){if(!B.tok)return toast('请先登录，工作流会保存在你的账号下');editKey='';selTpl='tpl_fast_sea';selAgents=['src','enr','crm','out','gpt'];drawWfModal();},
-  wfNew(){editKey='';selTpl='';selAgents=['src','enr','crm','out'];drawWfModal();},
-  wfPickTpl(k){const t=(B.wfCatalog&&B.wfCatalog.templates||[]).find(x=>x.key===k);if(!t)return;selTpl=k;selAgents=t.agents.slice();drawWfModal();},
-  wfToggleAgent(id){const i=selAgents.indexOf(id);if(i>=0)selAgents.splice(i,1);else selAgents.push(id);drawWfModal();},
-  wfSwitch(k){closeModal();A.scene(k);renderScenesBar();},
-  wfEdit(k){const w=(B.workflows||[]).find(x=>x.wf_key===k);if(!w)return;editKey=k;selTpl='';selAgents=(w.agent_ids_json||[]).slice();drawWfModal();},
-  async wfSave(){
-    const title=($('#wf-title').value||'').trim();if(!title)return toast('请填写工作流名称');if(!selAgents.length)return toast('请至少选择 1 个 AGENT');
-    try{
-      const r=editKey?await api('/workflows/'+encodeURIComponent(editKey),{method:'PUT',json:{title,agent_ids:selAgents}})
-        :await api('/workflows',{method:'POST',json:{title,template_key:selTpl,agent_ids:selAgents}});
-      await refreshData();closeModal();A.scene(r.wf_key);renderScenesBar();toast('已保存并切换到工作流：'+r.title);
-    }catch(e){toast(e.message);}
-  },
-  async wfDel(k){try{await api('/workflows/'+encodeURIComponent(k),{method:'DELETE'});if(S.scene===k)A.scene('lead');await refreshData();drawWfModal();toast('已删除工作流');}catch(e){toast(e.message);}}
+  wfOpen(){A.wfbOpen('');},
+  wfEdit(k){A.wfbOpen(k);},
+  wfSwitch(k){A.scene(k);renderScenesBar();}
 });
 renderScenesBar();
 })();
