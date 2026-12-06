@@ -1,9 +1,11 @@
 """API routes for Step 2 Deep Customer Due-Diligence Research & PDF Dossiers."""
 import asyncio
 from pathlib import Path
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from .auth import require_user
+from .config import settings
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
 from .lead_research import run_batch_research, run_deep_research
@@ -59,6 +61,17 @@ def get_lead_research(lead_id: int, user: dict = Depends(require_user)):
     pdf_path = row.get("dossier_pdf_path") or ""
     row["has_pdf"] = bool(pdf_path and Path(pdf_path).exists()) or bool((row.get("research_json") or {}).get("executive_summary"))
     return row
+
+
+@router.get("/leads/{lead_id}/research/image/{name}")
+def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(require_user)):
+    """One product / project photo collected during research (JPEG thumbnail)."""
+    if not re.fullmatch(r"[cpg]\d{1,3}\.jpg", name):
+        raise HTTPException(status_code=404, detail="Image not found")
+    path = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}" / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Image not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/leads/{lead_id}/dossier.pdf")

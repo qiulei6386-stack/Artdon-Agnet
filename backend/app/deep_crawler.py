@@ -1,11 +1,13 @@
 """Deep multi-page company website crawler extracting verified products, project cases, socials, and contacts."""
 import asyncio
 from html import unescape
+from pathlib import Path
 import re
 from typing import Any
 from urllib.parse import urljoin, urlparse
 import httpx
 from .crawler import _extract_contacts, _strip_html, is_blocked_directory, normalize_domain
+from .site_images import download_thumbs, link_images, nearest_image, og_image, page_images
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -36,6 +38,15 @@ GENERIC_LABEL_RE = re.compile(
     r"^(?:home|trang chủ|contact|liên hệ|about|giới thiệu|read more|xem thêm|chi tiết|more|menu|cart|search|login|register|0|\d+)$",
     re.I,
 )
+# 导航 / 公司介绍类页面：不是产品，也不是案例
+NON_ITEM_RE = re.compile(
+    r"\b(?:about|contact|services?|partners?|news|blog|careers?|jobs|privacy|terms|policy|faq|how we work|process|team|history|"
+    r"certificat\w*|download\w*|sitemap|login|account|cart|checkout|wishlist|home|all products|all projects|view all|learn more|"
+    r"get in touch|enquir\w*|inquir\w*|subscribe|newsletter|area of applications?|establishment of design intent)\b|"
+    r"gioi-thieu|giới thiệu|lien-he|liên hệ|tin tức|tuyển dụng|chính sách|tentang|hubungi|berita",
+    re.I,
+)
+MAX_PHOTOS = 36
 
 
 def _extract_socials(html: str) -> list[dict[str, str]]:
@@ -94,23 +105,43 @@ def _extract_page_items(pages: list[tuple[str, str]], dom: str, limit: int) -> l
                 continue
             if full.rstrip("/") == page_url.rstrip("/") or urlparse(full).path in ("", "/"):
                 continue
-            key = name.lower()
-            if key not in seen_names:
-                seen_names.add(key)
-                items.append({"name": name, "url": full[:260], "snippet": ""})
-            if len(items) >= limit:
-                return items
-        for h_inner in HEADING_RE.findall(html):
-            name = _strip_html(h_inner)
-            if len(name) < 4 or len(name) > 90 or GENERIC_LABEL_RE.match(name):
+            if NON_ITEM_RE.search(name) or NON_ITEM_RE.search(urlparse(full).path.replace("-", " ")):
                 continue
             key = name.lower()
             if key not in seen_names:
                 seen_names.add(key)
-                items.append({"name": name, "url": page_url[:260], "snippet": ""})
+                items.append({"name": name, "url": full[:260], "snippet": "", "page": page_url, "pos": -1})
+            if len(items) >= limit:
+                return items
+        for h_m in HEADING_RE.finditer(html):
+            name = _strip_html(h_m.group(1))
+            if len(name) < 4 or len(name) > 90 or GENERIC_LABEL_RE.match(name) or NON_ITEM_RE.search(name):
+                continue
+            key = name.lower()
+            if key not in seen_names:
+                seen_names.add(key)
+                items.append({"name": name, "url": page_url[:260], "snippet": "", "page": page_url, "pos": h_m.start()})
             if len(items) >= limit:
                 return items
     return items
+
+
+def _attach_image_sources(items: list[dict[str, Any]], pages: list[tuple[str, str]], used: set[str]) -> None:
+    """Give each item the photo shown in its own card (same link), or the photo nearest to its heading."""
+    by_page = {u: h for u, h in pages}
+    link_map: dict[str, str] = {}
+    imgs_by_page: dict[str, list[dict[str, Any]]] = {}
+    for u, h in pages:
+        for k, v in link_images(h, u).items():
+            link_map.setdefault(k, v)
+        imgs_by_page[u] = page_images(h, u)
+    for it in items:
+        src = link_map.get(it["url"].rstrip("/"), "")
+        if (not src or src in used) and it.get("pos", -1) >= 0 and it.get("page") in by_page:
+            src = nearest_image(imgs_by_page[it["page"]], it["pos"], used)
+        if src and src not in used:
+            used.add(src)
+            it["image_src"] = src
 
 
 async def _fetch_page(client: httpx.AsyncClient, url: str) -> tuple[str, str] | None:
@@ -126,7 +157,61 @@ async def _fetch_page(client: httpx.AsyncClient, url: str) -> tuple[str, str] | 
         return None
 
 
-async def deep_crawl_company_site(url: str) -> dict[str, Any]:
+async def _collect_photos(
+    client: httpx.AsyncClient, img_dir: Path, final_url: str, home_html: str,
+    pages_by_cat: dict[str, list[tuple[str, str]]], products: list[dict[str, Any]], projects: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    """Attach a real photo to each product / project found and gather the remaining site photos as a gallery."""
+    used: set[str] = set()
+    home = [(final_url, home_html)]
+    _attach_image_sources(projects, pages_by_cat["projects"] + home, used)
+    _attach_image_sources(products, pages_by_cat["products"] + home, used)
+
+    # 列表页上没有图的条目：打开它自己的详情页，取分享图或正文第一张图
+    site_og = og_image(home_html, final_url)
+    listing = {u.rstrip("/") for plist in pages_by_cat.values() for u, _ in plist}
+    need = [it for it in projects[:6] + products[:6] if not it.get("image_src") and it["url"].rstrip("/") not in listing]
+    details = await asyncio.gather(*[_fetch_page(client, it["url"]) for it in need])
+    detail_pages: list[tuple[str, str, str]] = []
+    for it, res in zip(need, details):
+        if not res:
+            continue
+        d_url, d_html = res
+        kind = "project" if it in projects else "product"
+        detail_pages.append((kind, d_url, d_html))
+        og = og_image(d_html, d_url)
+        cands = ([og] if og and og != site_og else []) + [im["src"] for im in page_images(d_html, d_url)]
+        src = next((c for c in cands if c not in used), "")
+        if src:
+            used.add(src)
+            it["image_src"] = src
+
+    # 图集：案例页、产品页、详情页上其余的实拍图；都没有时退回首页
+    gallery_src: list[tuple[str, str, str, str]] = []
+    def add(kind: str, pages: list[tuple[str, str]], cap: int) -> None:
+        n = 0
+        for u, h in pages:
+            for im in page_images(h, u):
+                if n >= cap:
+                    return
+                if im["src"] not in used:
+                    used.add(im["src"])
+                    gallery_src.append((kind, im["src"], im["alt"], u))
+                    n += 1
+    add("project", pages_by_cat["projects"] + [(u, h) for k, u, h in detail_pages if k == "project"], 12)
+    add("product", pages_by_cat["products"] + [(u, h) for k, u, h in detail_pages if k == "product"], 10)
+    add("home", home, 8 if len(gallery_src) < 6 else 4)
+
+    wanted = [("c", it["image_src"]) for it in projects if it.get("image_src")]
+    wanted += [("p", it["image_src"]) for it in products if it.get("image_src")]
+    wanted += [("g", src) for _, src, _, _ in gallery_src]
+    files = await download_thumbs(client, wanted[:MAX_PHOTOS], img_dir, final_url)
+    for it in products + projects:
+        it["image"] = files.get(it.get("image_src", ""), "")
+    return [{"file": files[src], "kind": kind, "caption": alt, "page": page} for kind, src, alt, page in gallery_src if src in files]
+
+
+async def deep_crawl_company_site(url: str, img_dir: Path | None = None) -> dict[str, Any]:
     target = (url or "").strip()
     if not target:
         return {"reachable": False, "error": "empty_url"}
@@ -152,22 +237,29 @@ async def deep_crawl_company_site(url: str) -> dict[str, Any]:
             fetch_jobs = [(cat, u) for cat, urls in cat_urls.items() for u in urls]
             fetched_list = await asyncio.gather(*[_fetch_page(client, u) for _, u in fetch_jobs])
 
-        pages_by_cat: dict[str, list[tuple[str, str]]] = {"home": [(final_url, home_html)], "about": [], "contact": [], "products": [], "projects": []}
-        all_pages: list[tuple[str, str]] = [(final_url, home_html)]
-        for (cat, _), page_res in zip(fetch_jobs, fetched_list):
-            if page_res:
-                pages_by_cat[cat].append(page_res)
-                all_pages.append(page_res)
+            pages_by_cat: dict[str, list[tuple[str, str]]] = {"home": [(final_url, home_html)], "about": [], "contact": [], "products": [], "projects": []}
+            all_pages: list[tuple[str, str]] = [(final_url, home_html)]
+            for (cat, _), page_res in zip(fetch_jobs, fetched_list):
+                if page_res:
+                    pages_by_cat[cat].append(page_res)
+                    all_pages.append(page_res)
 
-        all_html = "\n".join(h for _, h in all_pages)
-        all_text = "\n".join(_strip_html(h) for _, h in all_pages)
-        emails, phones, whatsapps = _extract_contacts(all_html, all_text)
-        socials = _extract_socials(all_html)
-        products_found = _extract_page_items(pages_by_cat["products"], dom, 15)
-        if not products_found:
-            products_found = _extract_page_items([(final_url, home_html)], dom, 8)
-        projects_found = _extract_page_items(pages_by_cat["projects"], dom, 12)
+            all_html = "\n".join(h for _, h in all_pages)
+            all_text = "\n".join(_strip_html(h) for _, h in all_pages)
+            emails, phones, whatsapps = _extract_contacts(all_html, all_text)
+            socials = _extract_socials(all_html)
+            products_found = _extract_page_items(pages_by_cat["products"], dom, 15)
+            if not products_found:
+                products_found = _extract_page_items([(final_url, home_html)], dom, 8)
+            projects_found = _extract_page_items(pages_by_cat["projects"], dom, 12)
 
+            gallery: list[dict[str, str]] = []
+            if img_dir is not None:
+                gallery = await _collect_photos(client, img_dir, final_url, home_html, pages_by_cat, products_found, projects_found)
+
+        for it in products_found + projects_found:
+            it.pop("pos", None)
+            it.pop("image_src", None)
         section_texts = {
             cat: "\n".join(_strip_html(h) for _, h in plist)[:2200]
             for cat, plist in pages_by_cat.items()
@@ -185,6 +277,7 @@ async def deep_crawl_company_site(url: str) -> dict[str, Any]:
             "socials": socials,
             "products_found": products_found,
             "projects_found": projects_found,
+            "gallery": gallery,
             "section_texts": section_texts,
             "evidence_urls": [u for u, _ in all_pages],
         }

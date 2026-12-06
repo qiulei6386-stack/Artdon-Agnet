@@ -42,6 +42,7 @@ Object.assign(A,{
   discResearch(id){go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
   discViewResearch(id){go(id,'enr');},
   discOpenPdf(id){openPdf(id);},
+  photoOpen(k){const u=SAPI.photoUrl(k);if(u)showModal('photo','实拍图 · 取自客户官网',`<img class="bigph" src="${u}" alt="">`,'',true);},
   /* —— ③ 审阅入库 —— */
   discReview(id){go(id,'crm');},
   async realLeadOk(id){go(id,'crm');const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST'}),'已入库 CRM');if(r)S.sel='out';},

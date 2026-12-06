@@ -7,6 +7,7 @@ from .config import settings
 
 _CSS = """
 @page { size: A4; margin: 14mm 13mm; }
+* { box-sizing: border-box; }
 body { font-family: "WenQuanYi Zen Hei", "DejaVu Sans", sans-serif; color: #1b2030; font-size: 10.5px; line-height: 1.5; }
 .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #2e3866; padding-bottom: 9px; margin-bottom: 12px; }
 .hdr h1 { margin: 0 0 3px; font-size: 16px; color: #1c2447; }
@@ -23,6 +24,17 @@ a { color: #2b44b5; text-decoration: underline; }
 ul { margin: 4px 0 8px 16px; padding: 0; }
 li { margin-bottom: 3px; }
 .mut { color: #6c7388; font-style: italic; }
+.cards { margin: 4px -4px 8px; font-size: 0; }
+.card { display: inline-block; vertical-align: top; width: 31.3%; margin: 0 0.8% 8px; border: 1px solid #d5dae6; border-radius: 4px; overflow: hidden; font-size: 9.5px; page-break-inside: avoid; }
+.card img { display: block; width: 100%; height: 112px; object-fit: cover; background: #eef0f5; }
+.card .cap { padding: 4px 6px 5px; }
+.card .cap b { display: block; font-size: 10px; color: #1c2447; }
+.card .cap span { color: #4c5570; }
+.cards.small .card { width: 23.2%; margin: 0 0.7% 7px; }
+.cards.fit .card img { object-fit: contain; background: #fff; }
+.cards.small .card img { height: 84px; }
+.plain { margin: 2px 0 8px 16px; padding: 0; }
+.plain li { margin-bottom: 2px; }
 .foot { margin-top: 14px; font-size: 9px; color: #6c7388; border-top: 1px solid #dfe3ee; padding-top: 6px; }
 """
 
@@ -41,9 +53,21 @@ def _link(u: str, label: str = "") -> str:
     return f'<a href="{escape(s)}">{escape(label or s)}</a>'
 
 
-def generate_lead_dossier_pdf(lead: dict[str, Any], research: dict[str, Any]) -> str:
-    Path(settings.pdf_dir).mkdir(parents=True, exist_ok=True)
-    out_path = Path(settings.pdf_dir) / f"dossier_lead_{lead['id']}.pdf"
+def _photo_section(items: list[dict[str, Any]], sub_keys: tuple[str, str], empty: str, fit: bool = False) -> str:
+    """Photo cards for the items that have a real picture, then a short text list for the rest."""
+    with_img = [x for x in items if x.get("image")]
+    rest = [x for x in items if not x.get("image")]
+    sub = lambda x: " · ".join(escape(str(x.get(k) or "")) for k in sub_keys if x.get(k))
+    cards = "".join(
+        f'<div class="card"><img src="{escape(str(x["image"]))}"><div class="cap"><b>{escape(str(x.get("name", "")))}</b><span>{sub(x)}</span></div></div>'
+        for x in with_img
+    )
+    lines = "".join(f"<li><b>{escape(str(x.get('name', '')))}</b>{' — ' + sub(x) if sub(x) else ''}</li>" for x in rest)
+    html = (f'<div class="cards{" fit" if fit else ""}">{cards}</div>' if cards else "") + (f'<ul class="plain">{lines}</ul>' if lines else "")
+    return html or f'<div class="mut">{empty}</div>'
+
+
+def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
 
     grade = str(research.get("fit_grade") or "B")
     if grade not in ("A", "B", "C"):
@@ -61,18 +85,16 @@ def generate_lead_dossier_pdf(lead: dict[str, Any], research: dict[str, Any]) ->
     wa_html = ", ".join(escape(x) for x in (cv.get("whatsapp") or [])) or _NA
 
     prods = research.get("website_products") or []
-    prod_rows = "".join(
-        f"<tr><td><b>{escape(str(p.get('name','')))}</b></td><td>{escape(str(p.get('category','')))}</td>"
-        f"<td>{escape(str(p.get('highlights','')))}</td><td>{_link(str(p.get('url','')), '查看页面')}</td></tr>"
-        for p in prods
-    ) or '<tr><td colspan="4" class="mut">官网未直接列出产品页，请参考全网检索发现</td></tr>'
-
     cases = research.get("project_cases") or []
-    case_rows = "".join(
-        f"<tr><td><b>{escape(str(c.get('name','')))}</b></td><td>{escape(str(c.get('sector','')))}</td>"
-        f"<td>{escape(str(c.get('details','')))}</td><td>{_link(str(c.get('url','')), '查看案例')}</td></tr>"
-        for c in cases
-    ) or '<tr><td colspan="4" class="mut">官网未公开单独案例页，请参考全网检索结果或后续跟进核实</td></tr>'
+    case_html = _photo_section(cases, ("sector", "details"), "官网未公开项目案例，需后续跟进核实")
+    prod_html = _photo_section(prods, ("category", "highlights"), "官网未直接列出产品", fit=True)
+    gallery = research.get("gallery") or []
+    kind_lbl = {"project": "案例页", "product": "产品页", "home": "首页"}
+    gallery_html = "".join(
+        f'<div class="card"><img src="{escape(str(g.get("file", "")))}"><div class="cap"><span>{kind_lbl.get(g.get("kind"), "官网")}'
+        f'{" · " + escape(str(g.get("caption"))[:40]) if g.get("caption") else ""}</span></div></div>'
+        for g in gallery if g.get("file")
+    )
 
     findings = ext.get("key_findings") or []
     findings_html = "".join(f"<li>{escape(str(x))}</li>" for x in findings) or '<li class="mut">暂无额外公开情报</li>'
@@ -125,11 +147,12 @@ def generate_lead_dossier_pdf(lead: dict[str, Any], research: dict[str, Any]) ->
       <tr><th>WhatsApp</th><td>{wa_html}</td><th>社交媒体账号</th><td>{social_html}</td></tr>
     </table>
 
-    <h2>三、客户官网主营产品清单（共 {len(prods)} 项）</h2>
-    <table><tr><th style="width:24%">产品 / 系列名称</th><th style="width:18%">分类</th><th style="width:40%">特点说明</th><th style="width:18%">来源链接</th></tr>{prod_rows}</table>
+    <h2>三、客户项目案例实拍（共 {len(cases)} 项，图片取自客户官网）</h2>
+    {case_html}
 
-    <h2>四、客户项目案例与工程经验（共 {len(cases)} 项）</h2>
-    <table><tr><th style="width:24%">案例名称</th><th style="width:16%">行业/场景</th><th style="width:42%">项目情况</th><th style="width:18%">来源链接</th></tr>{case_rows}</table>
+    <h2>四、客户产品实拍（共 {len(prods)} 项，图片取自客户官网）</h2>
+    {prod_html}
+    {f'<h2>官网其余实拍图（{len(gallery)} 张）</h2><div class="cards small">{gallery_html}</div>' if gallery_html else ''}
 
     <h2>五、全网公开信息检索发现（Gemini Google Search）</h2>
     <ul>{findings_html}</ul>
@@ -143,5 +166,18 @@ def generate_lead_dossier_pdf(lead: dict[str, Any], research: dict[str, Any]) ->
 
     <div class="foot">Artdon Lighting AI Workflow Center · raxlio.com · 本报告所有联系方式与链接均来自官网实时抓取及公开检索核验，人工确认后方可入库 CRM。</div>
     </body></html>"""
-    HTML(string=html).write_pdf(str(out_path))
+    return html
+
+
+def lead_image_dir(lead_id: Any) -> Path:
+    return Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}"
+
+
+def generate_lead_dossier_pdf(lead: dict[str, Any], research: dict[str, Any]) -> str:
+    Path(settings.pdf_dir).mkdir(parents=True, exist_ok=True)
+    out_path = Path(settings.pdf_dir) / f"dossier_lead_{lead['id']}.pdf"
+    img_dir = lead_image_dir(lead["id"])
+    img_dir.mkdir(parents=True, exist_ok=True)
+    # 图片在背调时已下载到本地目录，这里按相对路径嵌入，不再访问客户网站
+    HTML(string=build_dossier_html(lead, research), base_url=str(img_dir) + "/").write_pdf(str(out_path))
     return str(out_path)

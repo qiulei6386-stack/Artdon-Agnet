@@ -20,11 +20,12 @@ def research(name, grade="A"):
                             "scale_and_showrooms": "2 个展厅 · 1 个仓库", "brands_carried": "自有品牌", "decision_makers": "采购总监（待核实）"},
         "contacts_verified": {"website": "https://example.com", "emails": ["sales@example.com"], "phones": ["+84 90 000 0000"], "whatsapp": [],
                               "socials": [{"platform": "Facebook", "url": "https://facebook.com/example"}]},
-        "website_products": [{"name": "轨道射灯", "category": "室内照明", "highlights": "商业货架重点照明", "url": "https://example.com/track"},
-                             {"name": "嵌入式筒灯", "category": "室内照明", "highlights": "办公与商业综合体", "url": "https://example.com/downlight"},
-                             {"name": "线形灯", "category": "室内照明", "highlights": "办公线性照明", "url": "https://example.com/linear"}],
-        "project_cases": [{"name": "Example Mall", "sector": "商业综合体", "details": "3 层零售空间重点照明", "url": "https://example.com/case1"},
-                          {"name": "Example Office Tower", "sector": "办公", "details": "12 层办公照明改造", "url": ""}],
+        "website_products": [{"name": "轨道射灯", "category": "室内照明", "highlights": "商业货架重点照明", "url": "https://example.com/track", "image": "p0.jpg"},
+                             {"name": "嵌入式筒灯", "category": "室内照明", "highlights": "办公与商业综合体", "url": "https://example.com/downlight", "image": "p1.jpg"},
+                             {"name": "线形灯", "category": "室内照明", "highlights": "办公线性照明", "url": "https://example.com/linear", "image": ""}],
+        "gallery": [{"file": f"g{i}.jpg", "kind": "project", "caption": "", "page": ""} for i in range(5)],
+        "project_cases": [{"name": "Example Mall", "sector": "商业综合体", "details": "3 层零售空间重点照明", "url": "https://example.com/case1", "image": "c0.jpg"},
+                          {"name": "Example Office Tower", "sector": "办公", "details": "12 层办公照明改造", "url": "", "image": "c1.jpg"}],
         "external_intel": {"key_findings": ["近两年新增 2 个展厅", "公开招聘照明设计师，项目量在增长"],
                            "web_sources": [{"title": "公司新闻", "url": "https://example.com/news"}]},
         "artdon_opportunity": {"pitch_angle": "以深防眩轨道射灯与 48V 磁吸系统切入其商业空间项目选型库。",
@@ -168,6 +169,12 @@ class H(SimpleHTTPRequestHandler):
             if sub == "/research" and method == "POST":
                 ld["research_status"] = "running"; TIMERS[("res", ld["id"])] = time.time() + RESEARCH_SECS; return self.out({"lead_id": ld["id"], "research_status": "running"})
             if sub == "/research": return self.out(ld)
+            mi = re.match(r"/research/image/([cpg])(\d+)\.jpg$", sub)
+            if mi:  # 假图片：一块带编号的色块，只为了调试图片墙
+                hue = (ord(mi[1]) * 47 + int(mi[2]) * 61) % 360
+                svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'><rect width='400' height='300' fill='hsl({hue} 45% 42%)'/>"
+                       f"<text x='200' y='165' font-size='44' fill='#fff' text-anchor='middle' font-family='sans-serif'>{mi[1]}{mi[2]}</text></svg>")
+                return self.out(svg.encode(), ctype="image/svg+xml")
             if sub == "/dossier.pdf": return self.out(b"%PDF-1.4\n% mock dossier\n", ctype="application/pdf")
             if sub == "/confirm-crm": ld.update(status="in_crm", in_crm=True); return self.out(ld)
             if sub == "/drop": ld.update(status="dropped"); return self.out(ld)

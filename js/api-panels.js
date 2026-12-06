@@ -18,6 +18,25 @@ function fmtLocal(iso,tz){
   return `${l.getUTCFullYear()}-${p2(l.getUTCMonth()+1)}-${p2(l.getUTCDate())} ${p2(l.getUTCHours())}:${p2(l.getUTCMinutes())}（客户当地 UTC${(+tz>=0?'+':'')+(+tz||0)}）`;
 }
 
+/* 背调时从客户官网下载的实拍图：带登录凭证取回后转成本地地址，取到一批就让报告重画一次 */
+let imgT=null;
+function photo(id,file){
+  const k=id+'/'+file,c=B.img[k];if(c)return c==='x'?'':c==='…'?'':c;
+  B.img[k]='…';
+  fetch(`${SAPI.API}/leads/${id}/research/image/${file}`,{headers:{Authorization:'Bearer '+B.tok}}).then(r=>r.ok?r.blob():Promise.reject()).then(b=>{B.img[k]=URL.createObjectURL(b);}).catch(()=>{B.img[k]='x';})
+    .finally(()=>{clearTimeout(imgT);imgT=setTimeout(()=>{B.imgVer++;},180);});
+  return '';
+}
+SAPI.photoUrl=k=>{const u=B.img[k];return u&&u.length>1?u:'';};
+const card=(id,file,title,subt)=>{const u=photo(id,file);return `<button class="ph${u?'':' wait'}" data-act="photoOpen" data-v="${id}/${file}" title="点击看大图">${u?`<img src="${u}" alt="">`:'<i></i>'}${title?`<b data-notr>${esc(title)}</b>`:''}${subt?`<small>${esc(subt)}</small>`:''}</button>`;};
+/* 一组条目：有图的排成图片墙，没图的列成一行文字 */
+function photoWall(l,items,keys,empty,cls){
+  const w=items.filter(x=>x.image),rest=items.filter(x=>!x.image),st=x=>keys.map(k=>x[k]).filter(Boolean).join(' · ');
+  return (w.length?`<div class="phs ${cls||''}">${w.map(x=>card(l.id,x.image,x.name,st(x))).join('')}</div>`:'')
+    +(rest.length?`<ul class="plain">${rest.map(x=>`<li><b data-notr>${esc(x.name)}</b>${st(x)?' — '+esc(st(x)):''}</li>`).join('')}</ul>`:'')||`<div class="note">${empty}</div>`;
+}
+const allPhotos=l=>{const rj=l.research_json||{};return [...(rj.project_cases||[]),...(rj.website_products||[])].filter(x=>x.image).map(x=>[x.image,x.name]).concat((rj.gallery||[]).map(g=>[g.file,'']));};
+
 /* ① 客户搜寻：只放「找客户」这一件事 */
 function pSrc(){
   const run=B.runs[0],on=run&&run.status==='running',busy=B.busy.src;
@@ -42,13 +61,15 @@ function report(l){
   const rj=l.research_json||{},cp=rj.company_profile||{},cv=rj.contacts_verified||{},opp=rj.artdon_opportunity||{},ex=rj.external_intel||{};
   const prods=rj.website_products||[],cases=rj.project_cases||[],matched=opp.matched_artdon_products||[];
   const socials=(cv.socials||[]).map(s=>`${esc(s.platform)} ${ext(s.url,'链接')}`).join(' · ');
-  const rows=(a,f,empty,cols)=>a.length?a.map(f).join(''):`<tr><td colspan="${cols}" class="mut">${empty}</td></tr>`;
-  return sec('联系方式与公司概况',`<dl class="kvg"><dt>官网</dt><dd>${ext(cv.website||l.domain)}</dd><dt>邮箱</dt><dd>${val((cv.emails||[]).join(', ')||l.email)}</dd>
+  const rows=(a,f,empty,cols)=>a.length?a.map(f).join(''):`<tr><td colspan="${cols}" class="mut">${empty}</td></tr>`,gal=rj.gallery||[];
+  const old=!('gallery' in rj)?'<div class="warnbox">这份背调是旧版生成的，没有实拍图。点击上方「重新背调」即可补上案例与产品照片。</div>':'';
+  return old+sec(`项目案例实拍 <small>${cases.length} 项 · 图片取自客户官网</small>`,photoWall(l,cases,['sector','details'],'官网没有公开项目案例'))
+    +sec(`产品实拍 <small>${prods.length} 项 · 图片取自客户官网</small>`,photoWall(l,prods,['category','highlights'],'官网没有直接列出产品','fit'))
+    +(gal.length?sec(`官网其余实拍图 <small>${gal.length} 张</small>`,`<div class="phs small">${gal.map(g=>card(l.id,g.file,'',({project:'案例页',product:'产品页',home:'首页'})[g.kind]||'')).join('')}</div>`):'')
+    +sec('联系方式与公司概况',`<dl class="kvg"><dt>官网</dt><dd>${ext(cv.website||l.domain)}</dd><dt>邮箱</dt><dd>${val((cv.emails||[]).join(', ')||l.email)}</dd>
       <dt>电话 / WhatsApp</dt><dd>${val((cv.phones||[]).concat(cv.whatsapp||[]).join(', ')||l.phone)}</dd><dt>客户类型</dt><dd>${val(cp.business_type)}</dd>
       <dt>地址 / 规模</dt><dd>${val([cp.headquarters_address,cp.scale_and_showrooms].filter(Boolean).join(' · '))}</dd><dt>品牌 / 决策人</dt><dd>${val([cp.brands_carried,cp.decision_makers].filter(Boolean).join(' · '))}</dd>
       <dt>社媒</dt><dd>${socials||none}</dd></dl>`)
-    +sec(`客户官网主营产品 <small>${prods.length} 项</small>`,`<table class="t"><tr><th>产品 / 系列</th><th>分类</th><th>摘要</th><th></th></tr>${rows(prods,p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.category||'')}</td><td>${esc(p.highlights||'')}</td><td>${p.url?ext(p.url,'打开'):''}</td></tr>`,'官网没有直接列出产品页',4)}</table>`)
-    +sec(`客户项目案例 <small>${cases.length} 项</small>`,`<table class="t"><tr><th>案例</th><th>场景</th><th>详情</th><th></th></tr>${rows(cases,c=>`<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.sector||'')}</td><td>${esc(c.details||'')}</td><td>${c.url?ext(c.url,'打开'):''}</td></tr>`,'官网没有公开案例页',4)}</table>`)
     +sec('全网公开情报',`<ul style="margin:0 0 4px 18px;padding:0">${(ex.key_findings||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="mut">暂无额外公开情报</li>'}</ul>${(ex.web_sources||[]).length?`<div class="note">来源：${ex.web_sources.slice(0,6).map(s=>ext(s.url,s.title||s.url)).join(' · ')}</div>`:''}`)
     +sec('可以推荐的 Artdon 产品',`<table class="t"><tr><th>产品</th><th>推荐理由</th><th></th></tr>${rows(matched,m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.reason||'')}</td><td>${m.url?ext(m.url,'打开'):''}</td></tr>`,'暂无匹配记录',3)}</table>`);
 }
@@ -62,7 +83,7 @@ function pEnr(l){
     (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id));
   else if(st==='failed')top=hero('fail','背调失败','可能是官网无法访问或联网检索超时。',btn('重试背调','discResearch',l.id,1));
   else top=hero('rev','还没有背调',`官网：${ext(l.domain)} · 背调后才能审阅入库。`,btn('开始深度背调','discResearch',l.id,1));
-  return [['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l],()=>report(l)):'']];
+  return [['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer],()=>report(l)):'']];
 }
 
 /* ③ 负责人审阅入库：只放「要不要这位客户」的判断依据和决定按钮 */
@@ -77,11 +98,13 @@ function pCrm(l){
     btn('确认入库，并让 AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库','realLeadOk',l.id)+(ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id)));
   if(st!=='done')return [['crm-hero-'+l.id,top]];
   const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]];
+  const ph=allPhotos(l).slice(0,8);
   const body=sec('审阅要点',scoreBox(l))
+    +(ph.length?sec(`一眼看客户 <small>案例与产品实拍</small>`,`<div class="phs small">${ph.map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`):'')
     +sec('联系方式核验',`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul><ul class="chk" style="margin-top:3px">${chk.filter(c=>!c[1]).map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`)
     +(unk.length?sec('仍需人工核实',`<ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`):'')
     +`<div class="frow">${sm('查看完整背调报告','sel','enr')}${sm('打开 A4 PDF','discOpenPdf',l.id)}</div>`;
-  return [['crm-hero-'+l.id,top],['crm-body-'+l.id,memo('crm',[l],()=>body)]];
+  return [['crm-hero-'+l.id,top],['crm-body-'+l.id,body]];
 }
 
 /* ④ 营销触达：只放这位客户的开发信 */

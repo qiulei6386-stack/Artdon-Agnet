@@ -1,11 +1,13 @@
 """Step 2 Deep Customer Due-Diligence Engine: multi-page crawl + Gemini search + synthesis + PDF."""
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 import re
 import time
 from typing import Any
 import httpx
 from .catalog_sync import pick_matching_products
+from .config import settings
 from .db import pool
 from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
@@ -91,8 +93,22 @@ async def external_search_company_gemini(name: str, domain: str, country: str, c
 
 
 def _merge_verified_items(llm_items: list[Any], crawled_items: list[dict[str, str]], kind: str, limit: int) -> list[dict[str, str]]:
+    """Merge the model's named items with what the crawler really found; every item carries its photo file (or "")."""
+    by_url = {c.get("url", "").rstrip("/"): c for c in crawled_items if c.get("image")}
+    by_name = {c["name"].lower(): c for c in crawled_items if c.get("image")}
+    has_photos = bool(by_name)
     out: list[dict[str, str]] = []
     seen: set[str] = set()
+    used_img: set[str] = set()
+
+    def photo(name: str, url: str) -> str:
+        hit = by_name.get(name.lower()) or by_url.get((url or "").rstrip("/"))
+        img = hit["image"] if hit else ""
+        if not img or img in used_img:
+            return ""
+        used_img.add(img)
+        return img
+
     for it in llm_items or []:
         if not isinstance(it, dict) or not it.get("name"):
             continue
@@ -100,21 +116,23 @@ def _merge_verified_items(llm_items: list[Any], crawled_items: list[dict[str, st
         if name.lower() in seen:
             continue
         seen.add(name.lower())
+        url = str(it.get("url") or "")[:260]
+        base = {"name": name, "url": url, "image": photo(name, url)}
         if kind == "prod":
-            out.append({"name": name, "category": str(it.get("category") or "")[:60], "highlights": str(it.get("highlights") or "")[:160], "url": str(it.get("url") or "")[:260]})
+            out.append({**base, "category": str(it.get("category") or "")[:60], "highlights": str(it.get("highlights") or "")[:160]})
         else:
-            out.append({"name": name, "sector": str(it.get("sector") or "")[:60], "details": str(it.get("details") or "")[:180], "url": str(it.get("url") or "")[:260]})
+            out.append({**base, "sector": str(it.get("sector") or "")[:60], "details": str(it.get("details") or "")[:180]})
     for c in crawled_items:
-        if len(out) >= limit:
-            break
         name = c["name"][:100]
-        if name.lower() in seen:
+        img = c.get("image", "")
+        # 抓到了实拍图时，只补充带图的条目；没有图的纯链接标题多半是导航文字，不再凑数
+        if name.lower() in seen or (has_photos and (not img or img in used_img)):
             continue
         seen.add(name.lower())
-        if kind == "prod":
-            out.append({"name": name, "category": "官网抓取页面", "highlights": "", "url": c.get("url", "")})
-        else:
-            out.append({"name": name, "sector": "官网案例页", "details": "", "url": c.get("url", "")})
+        used_img.add(img)
+        base = {"name": name, "url": c.get("url", ""), "image": img}
+        out.append({**base, "category": "", "highlights": ""} if kind == "prod" else {**base, "sector": "", "details": ""})
+    out.sort(key=lambda x: 0 if x["image"] else 1)
     return out[:limit]
 
 
@@ -124,6 +142,7 @@ async def synthesize_dossier_with_llm(
     sec = crawled.get("section_texts") or {}
     c_prods = crawled.get("products_found") or []
     c_cases = crawled.get("projects_found") or []
+    brief = lambda items, n: json.dumps([{"name": x["name"], "url": x.get("url", "")} for x in items[:n]], ensure_ascii=False)
     art_lines = "\n".join(f"- {m['name']} ({m['category']}): {m['headline']} | {m['url']}" for m in matched_artdon)
     sys_p = (
         "你是 Artdon Lighting (https://artdonlighting.com) 的资深外贸客户背调分析师。\n"
@@ -133,8 +152,8 @@ async def synthesize_dossier_with_llm(
     usr_p = (
         f"客户：{lead['name']} | 国家：{lead['country']} {lead.get('city','')} | 域名：{crawled.get('domain') or lead.get('domain')}\n"
         f"官网标题：{crawled.get('title','')} | 描述：{crawled.get('meta_description','')}\n"
-        f"官网抓取产品链接({len(c_prods)})：{json.dumps(c_prods[:12], ensure_ascii=False)}\n"
-        f"官网抓取案例链接({len(c_cases)})：{json.dumps(c_cases[:10], ensure_ascii=False)}\n"
+        f"官网抓取产品链接({len(c_prods)})：{brief(c_prods, 12)}\n"
+        f"官网抓取案例链接({len(c_cases)})：{brief(c_cases, 10)}\n"
         f"官网正文分段(about/contact/products/projects/home)：\n{json.dumps(sec, ensure_ascii=False)[:5200]}\n\n"
         f"全网搜索结果(Gemini Google Search)：\n{ext_text[:2800]}\n\n"
         f"Artdon 拟推荐产品：\n{art_lines}\n\n"
@@ -189,6 +208,7 @@ async def synthesize_dossier_with_llm(
         },
         "website_products": _merge_verified_items(obj.get("website_products") or [], c_prods, "prod", 15),
         "project_cases": _merge_verified_items(obj.get("project_cases") or [], c_cases, "case", 12),
+        "gallery": (crawled.get("gallery") or [])[:18],
         "external_intel": ext_in,
         "artdon_opportunity": opp,
         "evidence_urls": crawled.get("evidence_urls") or [],
@@ -209,7 +229,7 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
     await emit_event("lead", "research", lead_id, "run", f"开始深度背调：{lead['name']}（抓取官网产品/案例 + 全网检索）")
     try:
         site_url = lead["domain"] or (lead.get("profile_json") or {}).get("site", {}).get("v") or ""
-        crawled = await deep_crawl_company_site(site_url)
+        crawled = await deep_crawl_company_site(site_url, Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}")
         ext_text, web_sources = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
         matched = pick_matching_products(lead, limit=3)
         research = await synthesize_dossier_with_llm(lead, crawled, ext_text, web_sources, matched)
