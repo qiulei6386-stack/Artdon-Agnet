@@ -38,7 +38,7 @@ def research(name, grade="A"):
 def lead(i, name, country, domain, **kw):
     d = {"id": i, "name": name, "country": country, "domain": domain, "email": f"sales@{domain}", "phone": "+84 90 000 00%02d" % i,
          "tz_offset": 7, "source": "discovery", "status": "pending_confirm", "in_crm": False, "touch_count": 0, "draft_status": "",
-         "research_status": "pending", "research_json": {}, "profile_json": {}, "ai_note": "", "manual_takeover": False}
+         "research_status": "pending", "research_json": {}, "researched_at": "2026-12-06T00:09:51+00:00", "profile_json": {}, "ai_note": "", "manual_takeover": False}
     d.update(kw)
     return d
 

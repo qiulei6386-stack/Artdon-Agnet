@@ -97,5 +97,5 @@ def download_lead_dossier_pdf(lead_id: int, user: dict = Depends(require_user)):
     return FileResponse(
         pdf_path,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="artdon_dossier_lead_{lead_id}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="artdon_dossier_lead_{lead_id}.pdf"', "Cache-Control": "no-store"},
     )

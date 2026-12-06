@@ -17,12 +17,16 @@ async function job(key,label,fn,okMsg){
   catch(e){toast('没有成功：'+e.message);}
   finally{SAPI.setBusy(key,'');}
 }
+/* 打开背调 PDF：每次都向服务器取最新文件（不用浏览器缓存），先开窗口再填内容以免被拦截；文件名带生成时间，避免和旧文件混淆 */
 async function openPdf(id){
-  try{const r=await fetch(`${API}/leads/${id}/dossier.pdf`,{headers:{Authorization:'Bearer '+B.tok}});
-    if(!r.ok){const j=await r.json().catch(()=>({}));return toast(j.detail||'PDF 获取失败');}
-    const url=URL.createObjectURL(await r.blob()),w=window.open(url,'_blank');
-    if(!w){const a=document.createElement('a');a.href=url;a.download=`artdon_dossier_lead_${id}.pdf`;a.click();}
-  }catch(e){toast(e.message);}
+  const l=lead(id)||{},ts=String(l.researched_at||'').replace(/\D/g,'').slice(0,12)||Date.now();
+  const w=window.open('','_blank');if(w)w.document.write('<p style="font:14px sans-serif;padding:20px">正在读取最新的背调 PDF…</p>');
+  try{const r=await fetch(`${API}/leads/${id}/dossier.pdf?v=${ts}`,{headers:{Authorization:'Bearer '+B.tok},cache:'no-store'});
+    if(!r.ok){const j=await r.json().catch(()=>({}));if(w)w.close();return toast(j.detail||'PDF 获取失败');}
+    const url=URL.createObjectURL(await r.blob());
+    if(w)w.location.href=url;
+    else{const a=document.createElement('a');a.href=url;a.download=`artdon_dossier_${(l.name||'lead_'+id).replace(/[^\w-]+/g,'_')}_${ts}.pdf`;a.click();}
+  }catch(e){if(w)w.close();toast(e.message);}
 }
 Object.assign(A,{
   /* —— ① 客户搜寻 —— */

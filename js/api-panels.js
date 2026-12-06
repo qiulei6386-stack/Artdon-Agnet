@@ -13,6 +13,7 @@ const sm=(t,a,v,p)=>`<button class="sm${p?' pri':''}" data-act="${a}"${v!=null?`
 /* 内容只在依赖变化时重新拼装（主循环每帧都会来取） */
 const MEMO={};
 function memo(k,deps,fn){const m=MEMO[k];if(m&&m.d.length===deps.length&&m.d.every((x,i)=>x===deps[i]))return m.v;const v=fn();MEMO[k]={d:deps,v};return v;}
+function fmtTime(iso){const d=new Date(iso||'');return isNaN(d)?'—':`${d.getMonth()+1}-${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;}
 function fmtLocal(iso,tz){
   if(!iso)return '未排程';const d=new Date(iso);if(isNaN(d))return iso;const l=new Date(d.getTime()+(+tz||0)*36e5);
   return `${l.getUTCFullYear()}-${p2(l.getUTCMonth()+1)}-${p2(l.getUTCDate())} ${p2(l.getUTCHours())}:${p2(l.getUTCMinutes())}（客户当地 UTC${(+tz>=0?'+':'')+(+tz||0)}）`;
@@ -21,14 +22,14 @@ function fmtLocal(iso,tz){
 /* 背调时从客户官网下载的实拍图：带登录凭证取回后转成本地地址，取到一批就让报告重画一次 */
 let imgT=null;
 function photo(id,file){
-  const k=id+'/'+file,c=B.img[k];if(c)return c==='x'?'':c==='…'?'':c;
+  const l=B.leads.find(x=>x.id===+id)||{},v=String(l.researched_at||'').replace(/\D/g,'').slice(0,14),k=id+'/'+file+'?'+v,c=B.img[k];if(c)return c==='x'?'':c==='…'?'':c;
   B.img[k]='…';
-  fetch(`${SAPI.API}/leads/${id}/research/image/${file}`,{headers:{Authorization:'Bearer '+B.tok}}).then(r=>r.ok?r.blob():Promise.reject()).then(b=>{B.img[k]=URL.createObjectURL(b);}).catch(()=>{B.img[k]='x';})
+  fetch(`${SAPI.API}/leads/${id}/research/image/${file}?v=${v}`,{headers:{Authorization:'Bearer '+B.tok}}).then(r=>r.ok?r.blob():Promise.reject()).then(b=>{B.img[k]=URL.createObjectURL(b);}).catch(()=>{B.img[k]='x';})
     .finally(()=>{clearTimeout(imgT);imgT=setTimeout(()=>{B.imgVer++;},180);});
   return '';
 }
 SAPI.photoUrl=k=>{const u=B.img[k];return u&&u.length>1?u:'';};
-const card=(id,file,title,subt)=>{const u=photo(id,file);return `<button class="ph${u?'':' wait'}" data-act="photoOpen" data-v="${id}/${file}" title="点击看大图">${u?`<img src="${u}" alt="">`:'<i></i>'}${title?`<b data-notr>${esc(title)}</b>`:''}${subt?`<small>${esc(subt)}</small>`:''}</button>`;};
+const card=(id,file,title,subt)=>{const u=photo(id,file);return `<button class="ph${u?'':' wait'}" data-act="photoOpen" data-v="${id}/${file}?${String((B.leads.find(x=>x.id===+id)||{}).researched_at||'').replace(/\D/g,'').slice(0,14)}" title="点击看大图">${u?`<img src="${u}" alt="">`:'<i></i>'}${title?`<b data-notr>${esc(title)}</b>`:''}${subt?`<small>${esc(subt)}</small>`:''}</button>`;};
 /* 一组条目：有图的排成图片墙，没图的列成一行文字 */
 function photoWall(l,items,keys,empty,cls){
   const w=items.filter(x=>x.image),rest=items.filter(x=>!x.image),st=x=>keys.map(k=>x[k]).filter(Boolean).join(' · ');
@@ -80,7 +81,8 @@ function pEnr(l){
   let top;
   if(st==='running'||B.busy[k])top=hero('run',`正在背调 ${esc(l.name)}`,'抓取官网的产品页与案例页 → 联网检索 → 排版 A4 报告，通常 10–25 秒。完成后这里会自动显示报告。','',1);
   else if(st==='done')top=hero('done','背调已完成',`${scoreBox(l)}${opp.pitch_angle?'<b>切入建议：</b>'+esc(opp.pitch_angle):''}`,
-    (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id));
+    (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id)
+    +`<div class="note" style="margin:8px 0 0">PDF 生成于 ${esc(fmtTime(l.researched_at))} · 含实拍图 ${allPhotos(l).length} 张${'gallery' in rj?'':'（旧版报告没有图片，请重新背调）'}</div>`);
   else if(st==='failed')top=hero('fail','背调失败','可能是官网无法访问或联网检索超时。',btn('重试背调','discResearch',l.id,1));
   else top=hero('rev','还没有背调',`官网：${ext(l.domain)} · 背调后才能审阅入库。`,btn('开始深度背调','discResearch',l.id,1));
   return [['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer],()=>report(l)):'']];
