@@ -102,7 +102,12 @@ const RB_ART={
     `<polygon class="rb-head" points="15,12.5 37,12.5 41,22 37,31.5 15,31.5 11,22" fill="url(#${sg})"/>`+V(sg,vg,14.5,17,23,11,4),
   lib:(sg,vg)=> /* Archive Sentinel：双尖塔知识库守卫 */
     `<path class="rb-crest" d="M15.5 13V8.5L19 13M36.5 13V8.5L33 13"/>`+B_STD(sg,16,36)+
-    `<rect class="rb-head" x="12" y="13" width="28" height="19" rx="5" fill="url(#${sg})"/>`+V(sg,vg,14.5,17,23,11,4)
+    `<rect class="rb-head" x="12" y="13" width="28" height="19" rx="5" fill="url(#${sg})"/>`+V(sg,vg,14.5,17,23,11,4),
+  ppt:(sg,vg)=> /* Holographic Slide Projector Mech：宽幕全息投影头 + 双侧光幕翼 + 顶部光学聚光环 */
+    `<path class="rb-crest" d="M19 11L26 7L33 11"/><circle class="rb-core-dot" cx="26" cy="9.5" r="1.6"/>`+
+    `<path class="rb-fin" d="M9.5 17L5.5 21.5L9.5 26M42.5 17L46.5 21.5L42.5 26"/>`+
+    B_STD(sg,16,36)+`<rect class="rb-head" x="10.5" y="13" width="31" height="19" rx="4.5" fill="url(#${sg})"/>`+
+    V(sg,vg,13,16.8,26,11.4,3.2)
 };
 
 /* 右下角功能微章（44,44 为圆心，r=6.8） */
@@ -126,13 +131,14 @@ const RB_ROLE={
   pen:'<path d="M41.5 46.5l.5-2 3.5-3.5 1.5 1.5-3.5 3.5z"/>',
   ruler:'<path d="M40.6 42.6h6.8v2.8h-6.8zM42.3 42.6v1.2M44 42.6v1.6M45.7 42.6v1.2"/>',
   book:'<path d="M44 42c-1-.6-2.1-.6-3.2 0v4.6c1.1-.6 2.2-.6 3.2 0 1-.6 2.1-.6 3.2 0V42c-1.1-.6-2.2-.6-3.2 0zM44 42v4.6"/>',
+  slides:'<rect x="40.2" y="41.4" width="7.6" height="5" rx=".9"/><path d="M42 46.4l-.8 1.5M46 46.4l.8 1.5M42 43.9h4"/>',
   spark:'<path d="M44 40.6l.8 2.6 2.6.8-2.6.8-.8 2.6-.8-2.6-2.6-.8 2.6-.8z"/>'
 };
 
 const ROBOT={
   src:['lens',198],enr:['chart',258],crm:['check',38],out:['mail',188],rep:['chat',284],match:['gear',166],
   cfg:['check',172],cost:['coin',44],quo:['doc',216],appr:['stamp',36],conf:['clock',278],ord:['box',152],
-  cmd:['term',216],gpt:['spark',192],
+  cmd:['term',216],gpt:['spark',192],ppt:['slides',312],
   up:['up',204],mdl:['cube',258],mat:['sun',42],rnd:['cam',334],cad:['pen',190],dim:['ruler',168],ds:['doc',216],dappr:['stamp',38],lib:['book',152]
 };
 
