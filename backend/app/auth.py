@@ -9,7 +9,6 @@ from typing import Callable
 from fastapi import Depends, Header, HTTPException, status
 from .auth_security import effective_perms, must_use_2fa
 from .config import settings
-from .db import pool
 
 
 def hash_password(password: str) -> str:
@@ -79,6 +78,7 @@ def require_user(authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     payload = decode_jwt(authorization[7:].strip(), expected_purpose="access")
+    from .db import pool
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(

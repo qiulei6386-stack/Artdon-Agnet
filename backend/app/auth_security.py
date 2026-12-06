@@ -12,8 +12,6 @@ from urllib.parse import quote
 from cryptography.fernet import Fernet
 import segno
 from .config import settings
-from .db import pool
-from .events import get_redis
 
 ALL_PERMS = (
     "can_manage_users",
@@ -155,6 +153,7 @@ def consume_recovery(code: str, hashes: list[str]) -> list[str] | None:
 
 def check_rate_limit(scope: str, key: str, limit: int = 5) -> bool:
     try:
+        from .events import get_redis
         cnt = get_redis().get(f"rl:{scope}:{key}")
         return int(cnt or 0) < limit
     except Exception:
@@ -163,6 +162,7 @@ def check_rate_limit(scope: str, key: str, limit: int = 5) -> bool:
 
 def record_failure(scope: str, key: str, ttl: int = 900) -> None:
     try:
+        from .events import get_redis
         r = get_redis()
         k = f"rl:{scope}:{key}"
         v = r.incr(k)
@@ -174,6 +174,7 @@ def record_failure(scope: str, key: str, ttl: int = 900) -> None:
 
 def clear_failures(scope: str, key: str) -> None:
     try:
+        from .events import get_redis
         get_redis().delete(f"rl:{scope}:{key}")
     except Exception:
         pass
@@ -181,6 +182,7 @@ def clear_failures(scope: str, key: str) -> None:
 
 def log_audit(actor: str, action: str, target: str = "", ip: str = "", ok: bool = True, detail: str = "") -> None:
     try:
+        from .db import pool
         with pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
