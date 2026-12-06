@@ -4,7 +4,16 @@
 const SAPI=window.__slApi;if(!SAPI)return;
 const {B,api,refreshData}=SAPI;
 const sm=(t,a,v,p)=>`<button class="sm${p?' pri':''}" data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
-let saveTimer=null;
+let saveTimer=null;const inFlight={};
+const sigOf=wf=>JSON.stringify([wf.title,wf.agent_ids_json,wf.edges_json]);
+const dragging=()=>!!document.querySelector('.node.drag,.node.resizing-node');
+const same=(a,b)=>Object.keys(b).every(id=>!a[id]||(a[id].x===b[id].x&&a[id].y===b[id].y&&Math.abs((a[id].s||1)-(b[id].s||1))<.005));
+async function push(k,lay){
+  inFlight[k]=true;
+  try{await api(`/workflows/${encodeURIComponent(k)}/layout`,{method:'PUT',json:{layout:lay}});
+    const cur=(loadNodePos()[k]||{}).lay;if(cur&&JSON.stringify(cur)===JSON.stringify(lay))saveNodePos(k,lay,true);}  /* 期间又拖动过则保持未同步，等下一次保存 */
+  catch(_){}finally{inFlight[k]=false;}
+}
 
 function collectLayout(sc){
   const out={};if(!sc)return out;
@@ -52,6 +61,7 @@ function syncCustomScene(wf){
   const baseAgg=(S.scenes.lead&&S.scenes.lead.agg)||{};
   nodes.forEach(n=>{if(n.agg)sc.agg[n.id]=baseAgg[n.id]||{status:'idle',label:'就绪',progress:0,attempt:1,err:''};});
   applyLayoutMap(sc,wf.layout_json);
+  const loc=loadNodePos()[wf.wf_key];if(loc&&!loc.synced)applyLayoutMap(sc,loc.lay);
   S.scenes[wf.wf_key]=sc;
 }
 
@@ -65,21 +75,27 @@ function renderScenesBar(){
 }
 
 const WF=window.WF={
+  /* 拖动结束：先写本机副本（刷新后立刻按新位置显示），再存到服务器；存好后才标记为已同步 */
   saveLayout(immediate){
     if(!B.tok)return;
     const sc=cur(),k=S.scene;if(!sc)return;
+    const lay=collectLayout(sc);saveNodePos(k,lay,false);
     clearTimeout(saveTimer);
-    const send=()=>api(`/workflows/${encodeURIComponent(k)}/layout`,{method:'PUT',json:{layout:collectLayout(sc)}}).catch(()=>{});
-    if(immediate)send();else saveTimer=setTimeout(send,380);
+    if(immediate)push(k,lay);else saveTimer=setTimeout(()=>push(k,lay),380);
   },
+  /* 服务器上的布局：本机有还没存上去的改动时以本机为准并补存；否则只有内容不同（例如在另一台设备上改过）才应用 */
   applyServerWorkflows(){
-    const list=B.workflows||[];
+    const list=B.workflows||[],local=loadNodePos();let changed=false;
     for(const wf of list){
-      if(wf.is_builtin&&S.scenes[wf.wf_key])applyLayoutMap(S.scenes[wf.wf_key],wf.layout_json);
-      else if(!wf.is_builtin)syncCustomScene(wf);
+      const k=wf.wf_key;
+      if(!wf.is_builtin&&(!S.scenes[k]||S.scenes[k]._sig!==sigOf(wf))){syncCustomScene(wf);S.scenes[k]._sig=sigOf(wf);if(k===S.scene)changed=true;}
+      const sc=S.scenes[k],srv=wf.layout_json||{},loc=local[k];if(!sc||!Object.keys(srv).length)continue;
+      if(loc&&!loc.synced){if(!inFlight[k])push(k,loc.lay);continue;}
+      if(dragging()||same(collectLayout(sc),srv))continue;
+      applyLayoutMap(sc,srv);saveNodePos(k,collectLayout(sc),true);if(k===S.scene)changed=true;
     }
     renderScenesBar();
-    if(S.scenes[S.scene]&&!S.scenes[S.scene].touched)fit();
+    if(changed&&S.scenes[S.scene]&&!S.scenes[S.scene].touched)fit();
   },
   resetBar(){renderScenesBar();}
 };
