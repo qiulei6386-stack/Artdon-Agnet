@@ -7,10 +7,10 @@ from .gz_quote_match import smart_find_bom, smart_search_connector, smart_search
 from .gz_quote_store import DEFAULT_POLICY, find_bom, get_policy_and_fx, search_components
 from .llm_service import run_task
 
-LED_KW = re.compile(r"芯片|光源|cob|led|cxa|bxre|clu\d|slm|cree|科锐|普瑞|飞利浦.*芯片|西铁城|欧司朗|bridgelux", re.I)
-DRV_KW = re.compile(r"驱动|电源|driver|tridonic|锐高|伊戈尔|莱福德|飞利浦.*驱动|晟瑞|英飞特|欧切斯", re.I)
-OPT_KW = re.compile(r"透镜|反光杯|lens|reflector|恒坤|herculux|光学组件", re.I)
-CONN_KW = re.compile(r"轨道接头|导轨接头|迷你接头|轨道头|PRO-", re.I)
+LED_KW = re.compile(r"^(?:光源|芯片|LED)$", re.I)
+DRV_NAME_KW = re.compile(r"恒流驱动|驱动电源|LED\s*DRIVER", re.I)
+OPT_NAME_KW = re.compile(r"反射杯|防护透镜|光学透镜")
+CONN_NAME_KW = re.compile(r"接头|快接端子|连接器|CONNECTOR", re.I)
 MODEL_RE = re.compile(r"\b([A-Z0-9]{1,3}\.\d{4,6})\b", re.I)
 SERIES_RE = re.compile(r"\b(SPECTRUM\s+E|SPECTRUM|EMMA|BEAMX|ARTAX|ARMI|LANKY|WASHO|ECO|ACTION|FOS|FEEL\s+ZOOM|MAGENTRA|TUBE)\b", re.I)
 PCT_LEVEL = {"P0": 1.5, "P1": 1.6, "P2": 1.7, "P3": 1.8, "P4": 2.0}
@@ -22,22 +22,32 @@ def _clean_q(q: str) -> str:
     return " ".join(toks[:6])
 
 
+def classify_gz_bom_row(row: dict[str, Any]) -> str:
+    """Exact port of Guangzhou QuoteEngine.classify(row) so BOM body exclusions match 1:1."""
+    slot = str(row.get("slot") or "").strip()
+    if slot in ("led", "connector", "driver", "optic", "extra"):
+        return slot
+    code = str(row.get("code") or "").strip().upper()
+    name = str(row.get("name") or "").strip()
+    cat = str(row.get("category") or "").strip()
+    if code.startswith(("LED-", "LED_")) or LED_KW.match(cat):
+        return "led"
+    if code.startswith(("PSU-", "PSU_")) or cat in ("电源", "驱动") or DRV_NAME_KW.search(name):
+        return "driver"
+    if code.startswith(("OPT-", "OPT_")) or cat in ("光学件", "光学") or OPT_NAME_KW.search(name):
+        return "optic"
+    if code.startswith(("CON-", "CON_", "CONNECTOR-", "CONNECTOR_")) or cat == "接头" or CONN_NAME_KW.search(name):
+        return "connector"
+    return "extra"
+
+
 def detect_core_slots(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Identify replaceable LED, driver, optic, and costly track connector lines inside a Guangzhou BOM."""
+    """Identify replaceable core components (led, driver, optic) matching Guangzhou body mode."""
     out: dict[str, list[dict[str, Any]]] = {"led": [], "driver": [], "optic": [], "connector": []}
     for r in rows or []:
-        name = str(r.get("name") or "")
-        txt = f"{r.get('code', '')} {name} {r.get('spec', '')} {r.get('category', '')}"
-        if "支架" in name and not OPT_KW.search(name):
-            continue
-        if LED_KW.search(txt) and not DRV_KW.search(txt):
-            out["led"].append(r)
-        elif DRV_KW.search(txt):
-            out["driver"].append(r)
-        elif OPT_KW.search(txt) and "透镜支架" not in name:
-            out["optic"].append(r)
-        elif CONN_KW.search(txt) and float(r.get("subtotal") or 0) >= 5.0:
-            out["connector"].append(r)
+        slot = classify_gz_bom_row(r)
+        if slot in ("led", "driver", "optic"):
+            out[slot].append(r)
     return out
 
 
