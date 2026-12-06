@@ -79,21 +79,25 @@ function openConfigModal(){
   showModal('wa','WhatsApp Cloud API 控制台',body,'',true);
 }
 
-function renderOutreachBox(l){
+function outreachSummary(l){
+  const W=ensureLoaded(),c=W.cfg||{},ok=c.enabled&&c.phone_number_id&&c.has_access_token,p=leadPhone(l);
+  return `${ok?'已接入':'待配凭据'}${p?' · '+esc(p):''}`;
+}
+function renderOutreachBox(l,bare){
   const W=ensureLoaded(),c=W.cfg||{},ok=c.enabled&&c.phone_number_id&&c.has_access_token;
   const phone=leadPhone(l),tpls=W.templates.length?W.templates:[{name:'hello_world',language:'en_US',status:'APPROVED'}];
   const tplOpts=tpls.map(t=>`<option value="${esc(t.name+'|'+t.language)}"${W.tplName===t.name?' selected':''}>${esc(t.name)} (${esc(t.language)})</option>`).join('');
   const txtVal=W.draftText[l.id]!=null?W.draftText[l.id]:'';
   const modeBtns=[['template','模板消息（主动开发）'],['text','自由文本（24h窗口）'],['image','发 PNG 视觉图']].map(([k,lbl])=>sm(lbl,'waSetMode',k,W.mode===k)).join('');
-  return sec(`WhatsApp Cloud API 触达 ${ok?tag('f','已接入'):tag('i','待填 Meta 凭据')}`,
-    `<div class="frow"><label style="flex:1;font-size:12px">客户 WhatsApp 号码（含区号）<input id="wa-to-phone" value="${esc(phone)}" placeholder="如 +60123456789"></label></div>
+  const inner=`<div class="frow"><label style="flex:1;font-size:12px">客户 WhatsApp 号码（含区号）<input id="wa-to-phone" value="${esc(phone)}" placeholder="如 +60123456789"></label></div>
     <div class="frow" style="flex-wrap:wrap;gap:5px;margin:6px 0">${modeBtns}</div>
     ${W.mode==='template'?`<div class="fgrid"><label>Meta 审核模板<select id="wa-tpl-sel">${tplOpts}</select></label>
       <label>模板正文参数（逗号分隔，可空）<input id="wa-tpl-params" placeholder="${esc(l.contact||l.name)}"></label></div>`
       :`<div class="fgrid"><label class="full">${W.mode==='image'?'图片附言（将自动上传 AI 生成的 PNG 视觉图）':'WhatsApp 文本内容（客户 24h 内回复可自由发送）'}
         <textarea id="wa-msg-body" rows="4" placeholder="点击「AI 写短讯」按 Artdon 产品与背调自动生成…">${esc(txtVal)}</textarea></label></div>
         <div class="frow" style="margin-top:5px">${sm('AI 写 WhatsApp 短讯','waGenDraft',l.id)}</div>`}
-    <div class="frow" style="margin-top:8px">${sm('通过 Cloud API 发送','waSend',l.id,1)}${sm('配置 / 查看状态','work','wa')}</div>`);
+    <div class="frow" style="margin-top:8px">${sm('通过 Cloud API 发送','waSend',l.id,1)}${sm('配置 / 查看状态','work','wa')}</div>`;
+  return bare?inner:sec(`WhatsApp Cloud API 触达 ${ok?tag('f','已接入'):tag('i','待填 Meta 凭据')}`,inner);
 }
 
 function renderRepPanel(l){
@@ -111,7 +115,7 @@ function renderRepPanel(l){
   return [['rep-wa-'+l.id,sec(`WhatsApp 真实对话 · ${esc(l.name)}`,bubbles)], ...(draftBlock?[['rep-dr-'+l.id,draftBlock]]:[]), ['rep-send-'+l.id,sendBlock]];
 }
 
-window.WA={openConfig:openConfigModal,renderOutreachBox,renderRepPanel};
+window.WA={openConfig:openConfigModal,renderOutreachBox,outreachSummary,renderRepPanel};
 const _prevOnEv=SAPI.onEvent;
 SAPI.onEvent=ev=>{if(_prevOnEv)_prevOnEv(ev);if(B.wa&&ev&&ev.scene==='lead'){B.wa.loaded=false;B.wa.msgsByLead={};}};
 

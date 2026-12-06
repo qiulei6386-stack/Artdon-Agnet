@@ -82,7 +82,7 @@ async def sync_catalog_endpoint(user: dict = Depends(require_user)):
 def list_catalog_products(user: dict = Depends(require_user)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT slug, category, name, headline, summary, url, updated_at FROM product_catalog ORDER BY category, name")
+            cur.execute("SELECT slug, category, name, headline, summary, image_url, scene_image_url, specs_json, url, updated_at FROM product_catalog ORDER BY category, name")
             return cur.fetchall()
 
 
