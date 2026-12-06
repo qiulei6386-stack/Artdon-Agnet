@@ -87,10 +87,10 @@
   <div id="dock" class="ui card">
     <div class="dk-top"><b>一句话报价</b><span class="dim" id="dkSub">实时规则 + 报价引擎</span><span class="sp"></span><button class="ghost" id="bDock" data-act="dockToggle">收起</button></div>
     <div class="cmd">
-      <textarea id="cmd" aria-label="报价指令" spellcheck="false" placeholder="输入广州 ERP 真实报价指令，例如：52.08516 这个产品，加上 CREE 1820 芯片 做一份报价"></textarea>
+      <textarea id="cmd" aria-label="报价指令" spellcheck="false" placeholder="输入产品描述或型号，如：SPECTRUM 55大 四线轨道灯 配F90 V10A芯片 伊戈尔电源 15W 黑色"></textarea>
       <button class="pri" data-act="sendCmd">发送指令</button>
     </div>
-    <div style="padding:0 12px 6px;display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-act="gzqSampleCmd">⚡ 试算示例：52.08516 + CREE 1820 芯片报价</button></div>
+    <div style="padding:0 12px 6px;display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-act="gzqSampleAi">⚡ AI拆解示例：SPECTRUM 55 四线轨道灯</button><button class="sm" data-act="gzqSampleCmd">⚡ 型号示例：52.08516 + CREE 1820</button></div>
     <div id="dkBody">
       <div id="dkCard" hidden>
         <div class="hd"><b>解析结果 · 请核对</b><span id="dkState" class="mut"></span><span class="sp"></span><button class="pri sm" id="bCmdOk" data-act="cmdOk">确认并开始</button></div>
@@ -129,7 +129,7 @@
 <script defer src="js/llm.js?v=20261208m"></script>
 <script defer src="js/modals.js?v=20261208m"></script>
 <script defer src="js/actions.js?v=20261208m"></script>
-<script defer src="js/canvas.js?v=20261208m"></script>
+<script defer src="js/canvas.js?v=20261208o"></script>
 <script defer src="js/panel.js?v=20261208m"></script>
 <script defer src="js/robots-art.js?v=20261208m"></script>
 <script defer src="js/robots.js?v=20261208m"></script>
@@ -166,7 +166,7 @@
 <script defer src="js/ga-task.js?v=20261208m"></script>
 <script defer src="js/ga-panel.js?v=20261208m"></script>
 <script defer src="js/ppt-panel.js?v=20261208m"></script>
-<script defer src="js/gz-quote.js?v=20261208n"></script>
+<script defer src="js/gz-quote.js?v=20261208o"></script>
 <script defer src="js/adm-core.js?v=20261209b"></script>
 <script defer src="js/adm-auth.js?v=20261209a"></script>
 <script defer src="js/adm-quotes.js?v=20261209a"></script>

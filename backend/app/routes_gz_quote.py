@@ -28,6 +28,7 @@ class CalcReq(BaseModel):
     led_code: str = ""
     driver_code: str = ""
     optic_code: str = ""
+    connector_code: str = ""
     exclude_driver: bool = False
     qty: int = 100
     currency: str = "USD"
@@ -116,8 +117,9 @@ def gz_quote_calculate(req: CalcReq, _user: dict = Depends(require_user)):
     led = get_component(req.led_code) if req.led_code else None
     drv = get_component(req.driver_code) if (req.driver_code and not req.exclude_driver) else None
     opt = get_component(req.optic_code) if req.optic_code else None
+    conn_comp = get_component(req.connector_code) if req.connector_code else None
     return calculate_gz_quote(
-        bom, led=led, driver=drv, optic=opt, exclude_driver=req.exclude_driver,
+        bom, led=led, driver=drv, optic=opt, connector=conn_comp, exclude_driver=req.exclude_driver,
         qty=req.qty, currency=req.currency, customer_level=req.customer_level,
         pricing_mode=req.pricing_mode, multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
     )
@@ -131,8 +133,9 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
     led = get_component(req.led_code) if req.led_code else None
     drv = get_component(req.driver_code) if (req.driver_code and not req.exclude_driver) else None
     opt = get_component(req.optic_code) if req.optic_code else None
+    conn_comp = get_component(req.connector_code) if req.connector_code else None
     bd = calculate_gz_quote(
-        bom, led=led, driver=drv, optic=opt, exclude_driver=req.exclude_driver,
+        bom, led=led, driver=drv, optic=opt, connector=conn_comp, exclude_driver=req.exclude_driver,
         qty=req.qty, currency=req.currency, customer_level=req.customer_level,
         pricing_mode=req.pricing_mode, multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
     )

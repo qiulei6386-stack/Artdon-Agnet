@@ -158,7 +158,8 @@ function renderDock(){
   const sc=S.scenes.quote,f=sc.flows[0],D=f.data,inQ=S.scene==='quote',open=inQ&&S.dockOpen;
   if(dock.hidden===inQ){dock.hidden=!inQ;if(!cur().touched)fit();}
   $('#dkBody').hidden=!open;$('#bDock').hidden=!inQ;setText($('#bDock'),S.dockOpen?'收起':'展开');
-  setText($('#dkSub'),inQ?'前端规则解析 · 不调用 AI · 价格来自示例价格表':'发送后会切换到「② 一句话报价」');
+  const gzReady=window.GZ_QUOTE&&window.GZ_QUOTE.status&&window.GZ_QUOTE.status.bom_count;
+  setText($('#dkSub'),inQ?(gzReady?'AI 模型智能拆解 · 广州 ERP 真实 BOM + 易飞物料实时核价':'前端规则解析 · 登录后切换广州 ERP 真实 AI 报价'):'发送后会切换到「② 一句话报价」');
   $('#dkCard').hidden=$('#dkRes').hidden=!D.submitted;
   if(!open||!D.submitted)return;
   const g=id=>vw(sc,f,id),p=D.p,m=missing(p),cmd=g('cmd'),ok=cmd.n.status==='done',lock=!!D.oid||f.nodes.conf.status==='done';
