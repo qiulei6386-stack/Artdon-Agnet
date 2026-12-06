@@ -202,27 +202,8 @@ function loadDraft(l){
   return nd;
 }
 function pOut(l){
-  const k='out:'+l.id,has=(l.touch_count||0)>0,d=has?loadDraft(l):null,t0=d&&d.touches[0],edit=B.ui.edit===l.id&&t0;
-  let top;
-  if(B.busy[k])top=hero('run',esc(B.busy[k]),/写/.test(B.busy[k])?'正在按客户的官网与项目案例匹配 Artdon 产品，生成图文开发信，约 10–20 秒。':'','',1);
-  else if(l.status==='dropped')top=hero('idle','这位客户已标记为不跟进','');
-  else if(!l.in_crm)top=hero('idle','客户还没有入库','确认入库后才会起草开发信。',btn('去审阅入库','sel','crm',1));
-  else if(!has)top=hero('rev','还没有开发信','AI 会根据背调报告和官网产品库起草，起草后由你审批。',btn('让 AI 写开发信','discDraft',l.id,1));
-  else if(edit)top=hero('rev','正在编辑文案','保存后按客户时区排程发送。',btn('保存并批准排程','discApproveEdited',l.id,1)+btn('放弃修改','discToggleEdit',l.id));
-  else if(l.draft_status==='scheduled')top=hero('wait','已批准，按客户时区排程',t0?'第一封：'+esc(fmtLocal(t0.scheduled_utc,l.tz_offset)):'',btn('重新生成','discDraft',l.id));
-  else top=hero('rev','开发信等你审批','批准之前不会发出任何邮件。',btn('批准并排程','discApproveOut',l.id,1)+btn('编辑文案','discToggleEdit',l.id)+btn('重新生成','discDraft',l.id));
-  if(!has||B.busy[k])return [['out-hero-'+l.id,top]];
-  if(!t0)return [['out-hero-'+l.id,top],['out-load',`<div class="note">${d.err?'<span class="bad">'+esc(d.err)+'</span>':'正在读取开发信…'}</div>`]];
-  const teleOut=`<div class="tgrid"><div class="tstat"><label>收件邮箱</label><b data-notr>${esc(l.email||'未查到')}</b></div><div class="tstat"><label>触发排程</label><b>${d.touches.length} 封（按时区）</b></div><div class="tstat"><label>状态</label><b>${l.draft_status==='scheduled'?'已排程':'待审批'}</b></div></div>`;
-  const mail=memo('mail',[t0,edit,l.email],()=>edit
-    ?sec('编辑第一封开发信',`<div class="fgrid"><label class="full">邮件主题<input id="dp-sub" value="${esc(t0.subject)}"></label><label class="full">正文<textarea id="dp-body" rows="14">${esc(t0.body)}</textarea></label></div><div class="note">保存后改用这份文字版正文发送。</div>`)
-    :sec('第一封开发信预览',`<div class="mailhd"><div><span class="dim">发件人</span> <span data-notr>Artdon Lighting Sales Team &lt;sales@artdonlighting.com&gt;</span></div>
-        <div><span class="dim">收件人</span> <span data-notr>${esc(l.name)}${l.email?' &lt;'+esc(l.email)+'&gt;':''}</span> ${l.email?'':tag('x','没有邮箱，无法发送')}</div><div class="sub" data-notr>${esc(t0.subject)}</div></div>`
-      +(t0.html_body?`<iframe class="mailfr" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(t0.html_body)}" title="开发信预览"></iframe>`:`<div class="mailtx" data-notr>${esc(t0.body)}</div>`),
-      t0.html_body?sm('在新窗口打开','discPopEmail',l.id):''));
-  const plan=memo('plan',[d.touches,l.tz_offset,d.matched],()=>sec('触达计划',`<div class="tl">${d.touches.map((t,i)=>`<div><i>${i+1}</i><span data-notr>${esc(t.subject||'')}</span><small class="mut">${esc(fmtLocal(t.scheduled_utc,l.tz_offset))}</small>${tag(t.status==='scheduled'?'f':t.status==='sent'?'m':'i',t.status==='scheduled'?'已排程':t.status==='sent'?'已发送':'待审批')}</div>`).join('')}</div>`)
-    +(d.matched.length?sec('信中引用的 Artdon 产品',d.matched.map(m=>ext(m.url,m.name)).join(' · ')):''));
-  return [['out-hero-'+l.id,top+teleOut],['out-mail-'+l.id+(edit?'e':''),mail],['out-plan-'+l.id,plan]];
+  if(window.OUTREACH&&window.OUTREACH.render)return window.OUTREACH.render(l,{fmtLocal,ext,memo});
+  return [['out-load',`<div class="note">正在加载多域名营销面板…</div>`]];
 }
 
 /* 节点工作区入口：返回 [[key, html], …]；返回 null 表示这个节点用通用的工作区 */

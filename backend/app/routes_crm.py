@@ -32,6 +32,12 @@ class OutreachDraftReq(BaseModel):
     send_hour_local: str = "09:30"
     gap_days: int = 3
     max_touches: int = 3
+    mailbox_id: int | None = None
+    layout_style: str = ""
+
+
+class ApproveOutreachReq(BaseModel):
+    mailbox_id: int | None = None
 
 
 class InboundMsgReq(BaseModel):
@@ -225,7 +231,7 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
-    return await create_outreach_draft(lead, req.subject, req.body, req.send_hour_local, req.gap_days, req.max_touches)
+    return await create_outreach_draft(lead, req.subject, req.body, req.send_hour_local, req.gap_days, req.max_touches, req.mailbox_id, req.layout_style)
 
 
 @router.post("/leads/{lead_id}/onboard-and-draft")
@@ -245,15 +251,22 @@ async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, u
                 raise HTTPException(status_code=404, detail="Lead not found")
         conn.commit()
     r = req or OutreachDraftReq()
-    res = await create_outreach_draft(lead, r.subject, r.body, r.send_hour_local, r.gap_days, r.max_touches)
+    res = await create_outreach_draft(lead, r.subject, r.body, r.send_hour_local, r.gap_days, r.max_touches, r.mailbox_id, r.layout_style)
     return {"lead": lead, **res}
 
 
 @router.post("/leads/{lead_id}/outreach/approve")
-async def approve_outreach(lead_id: int, user: dict = Depends(require_perm("can_send_outreach"))):
+async def approve_outreach(lead_id: int, req: ApproveOutreachReq | None = None, user: dict = Depends(require_perm("can_send_outreach"))):
+    from .outreach_sender import pick_mailbox
+    mb = pick_mailbox(req.mailbox_id) if req and req.mailbox_id else None
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE outreach_touches SET status = 'scheduled' WHERE lead_id = %s AND status = 'pending_approval' RETURNING *", (lead_id,))
+            cur.execute(
+                """UPDATE outreach_touches SET status = 'scheduled',
+                          mailbox_id = COALESCE(%s, mailbox_id), sender_email = COALESCE(NULLIF(%s, ''), sender_email)
+                   WHERE lead_id = %s AND status = 'pending_approval' RETURNING *""",
+                (mb["id"] if mb else None, mb["email"] if mb else "", lead_id),
+            )
             rows = cur.fetchall()
             cur.execute("UPDATE crm_leads SET status = 'outreach_scheduled', updated_at = NOW() WHERE id = %s", (lead_id,))
         conn.commit()
