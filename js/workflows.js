@@ -3,6 +3,7 @@
 (function(){
 const SAPI=window.__slApi;if(!SAPI)return;
 const {B,api,refreshData}=SAPI;
+const sm=(t,a,v,p)=>`<button class="sm${p?' pri':''}" data-act="${a}"${v!=null?` data-v="${v}"`:''}>${t}</button>`;
 let saveTimer=null;
 
 function collectLayout(sc){
