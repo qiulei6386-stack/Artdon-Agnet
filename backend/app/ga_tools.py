@@ -194,13 +194,13 @@ def _task_context_source(c: Ctx) -> str:
                 "fit_score": rj.get("fit_score"), "summary": rj.get("executive_summary") or lead.get("ai_note"),
                 "profile": rj.get("company_profile"), "opportunity": rj.get("artdon_opportunity"),
             }, ensure_ascii=False)[:3000])
-    cat = q("SELECT name, sku, category, url FROM product_catalog LIMIT 8", many=True) or []
+    cat = q("SELECT name, slug, category, headline, url FROM product_catalog LIMIT 8", many=True) or []
     if cat:
-        parts.append("【Artdon 官网产品库】\n" + "\n".join(f"- {x['name']} ({x['category'] or ''}) {x['url'] or ''}".strip() for x in cat))
+        parts.append("【Artdon 官网产品库】\n" + "\n".join(f"- {x['name']} ({x['category'] or ''}) {x['headline'] or ''} {x['url'] or ''}".strip() for x in cat))
     if not lead_id or any(k in goal for k in ("简报", "汇总", "CRM", "跟进")):
-        rows = q("SELECT name, country, status, research_status, in_crm, gz_customer_code, draft_status FROM crm_leads ORDER BY id DESC LIMIT 10", many=True) or []
+        rows = q("SELECT name, country, status, research_status, in_crm, gz_sync_status, gz_customer_code FROM crm_leads ORDER BY id DESC LIMIT 10", many=True) or []
         if rows:
-            parts.append("【最近客户推进】\n" + "\n".join(f"- {r['name']} ({r['country'] or ''}): research={r['research_status']}, in_crm={r['in_crm']}, gz={r['gz_customer_code'] or '未同步'}, draft={r['draft_status']}" for r in rows))
+            parts.append("【最近客户推进】\n" + "\n".join(f"- {r['name']} ({r['country'] or ''}): research={r['research_status']}, in_crm={r['in_crm']}, gz={r['gz_customer_code'] or r['gz_sync_status']}" for r in rows))
     note = (c.task.get("constraints_json") or {}).get("note") or ""
     if goal:
         parts.append(f"【任务要求】\n{goal}" + (f"\n限制：{note}" if note else ""))
