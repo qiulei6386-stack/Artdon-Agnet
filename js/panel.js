@@ -73,7 +73,7 @@ function renderPop(sc,f,vs){
   if(!d){pop.hidden=true;if(rz)rz.hidden=true;if(ro)ro.hidden=false;return;}
   pop.hidden=false;if(rz)rz.hidden=false;if(ro)ro.hidden=true;
   const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),LV=$('#pLive'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
-  const api=window.__slApi,w=vs[id],live=d.kind!=='res'&&(sc.id==='lead'||id==='ppt'||id==='gpt'||!['quote','doc'].includes(sc.id))&&isLive()&&api.panel?api.panel(id,w.c,w):null;
+  const api=window.__slApi,w=vs[id],live=d.kind!=='res'&&(sc.id==='lead'||id==='ppt'||id==='gpt'||!['doc'].includes(sc.id))&&isLive()&&api.panel?api.panel(id,w.c,w):null;
   const gh=window.GA&&GA.HAND&&GA.HAND[id]&&isLive()?`<button class="ghost ga-handb" data-act="gaHand" data-v="${id}" title="把这个节点的记录交给 GPT Agent">交给 GPT</button>`:'';
   const sz=d.kind!=='res'?`<span class="nsz" title="调整该 AGENT 节点大小"><button class="ghost" data-act="nodeScale" data-v="-0.15" title="缩小 15%">−</button><button class="ghost nsz-v" data-act="nodeScale" data-v="0" title="恢复 100%">${Math.round((l.s||1)*100)}%</button><button class="ghost" data-act="nodeScale" data-v="0.15" title="放大 15%">＋</button></span>`:'';
   const tools=sz+gh+`<button class="ghost" data-act="popWide" title="快速切换宽/窄（也可拖动左边缘任意调宽）">↔</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
