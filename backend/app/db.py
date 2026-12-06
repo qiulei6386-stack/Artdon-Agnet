@@ -116,6 +116,7 @@ def init_db() -> None:
                        UNIQUE(user_id, wf_key)
                    )"""
             )
+            cur.execute("ALTER TABLE user_workflows ADD COLUMN IF NOT EXISTS views_json JSONB NOT NULL DEFAULT '{}'::jsonb")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS auth_audit_logs (
                        id SERIAL PRIMARY KEY,
