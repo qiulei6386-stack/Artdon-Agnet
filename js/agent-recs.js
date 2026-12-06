@@ -153,10 +153,13 @@ function buildRecs(sc,f,id){
 
 function renderBox(sc,f,id,w){
   const rec=buildRecs(sc,f,id);if(!rec)return '';
-  const mi=modelInfo(id,sc.defs[id]);
-  return `<div class="rec-box"><div class="rec-hd"><b>${esc(rec.title)}</b><span class="tag tg-${mi.cls==='ai'?'m':'u'}" data-notr>${esc(mi.label)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span></div>`
-    +`<div class="note" style="margin:2px 0 7px">${esc(rec.hint)}</div>`
-    +`<div class="rec-list">${rec.items.map(it=>`<button class="rec-it${it.p?' pri':''}" data-act="${esc(it.a)}"${it.v!=null?` data-v="${esc(it.v)}"`:''}><b>${esc(it.t)}</b><small>${esc(it.d)}</small></button>`).join('')}</div></div>`;
+  const mi=modelInfo(id,sc.defs[id]),fold=typeof PFOLD!=='undefined',o=!fold||PFOLD.isOpen('rec',false),more=rec.items.length-1;
+  const items=o?rec.items:rec.items.slice(0,1);
+  /* 默认只露出最优先的一条建议，其余点标题行展开 */
+  return `<div class="rec-box${o?' open':''}"><${fold?'button class="rec-hd pf-h" data-act="pfToggle" data-v="rec"':'div class="rec-hd"'}><b>${esc(rec.title)}</b><span class="tag tg-${mi.cls==='ai'?'m':'u'}" data-notr>${esc(mi.label)}</span>`
+    +`${more>0?`<small class="pf-sum">${o?'收起':'另有 '+more+' 条建议'}</small>`:''}${fold&&more>0?'<i class="pf-ar"></i>':''}</${fold?'button':'div'}>`
+    +(o?`<div class="note" style="margin:2px 0 7px">${esc(rec.hint)}</div>`:'')
+    +`<div class="rec-list">${items.map(it=>`<button class="rec-it${it.p?' pri':''}" data-act="${esc(it.a)}"${it.v!=null?` data-v="${esc(it.v)}"`:''}><b>${esc(it.t)}</b><small>${esc(it.d)}</small></button>`).join('')}</div></div>`;
 }
 
 window.AGENT_RECS={modelInfo,renderBox};
