@@ -40,7 +40,7 @@ const RB_TOOL={
 const ROBOT={
   src:['dish','lens',212],enr:['ball','chart',262],crm:['none','check',38],out:['fork','mail',192],rep:['ball','chat',288],match:['bolt','gear',172],
   cfg:['fork','check',172],cost:['ball','coin',44],quo:['none','doc',226],appr:['bolt','stamp',38],conf:['dish','clock',288],ord:['ball','box',150],
-  cmd:['fork','term',226],
+  cmd:['fork','term',226],gpt:['bolt','chat',150],
   up:['dish','up',212],mdl:['ball','cube',262],mat:['bolt','sun',44],rnd:['fork','cam',330],cad:['none','pen',192],dim:['ball','ruler',172],ds:['bolt','doc',226],dappr:['dish','stamp',38],lib:['none','book',150]
 };
 /* 四组眼睛同时画出，由状态类决定显示哪一组：普通 / 开心 / 出错 / 休息 */

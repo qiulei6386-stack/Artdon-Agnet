@@ -37,7 +37,8 @@ function renderPop(sc,f,vs){
   const api=window.__slApi,w=vs[id],live=d.kind!=='res'&&sc.id==='lead'&&isLive()&&api.panel?api.panel(id,w.c,w):null;
   const wk=sc.id+'|'+id,wide=S.wide&&S.wide[wk]!=null?S.wide[wk]:!!(live&&POP_WIDE[id]);
   pop.classList.toggle('wide',wide);
-  const tools=`<button class="ghost" data-act="popWide" title="${wide?'收窄工作区':'加宽工作区'}" aria-label="切换工作区宽度">${wide?'⇥':'⇤'}</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
+  const gh=window.GA&&GA.HAND&&GA.HAND[id]&&isLive()?`<button class="ghost ga-handb" data-act="gaHand" data-v="${id}" title="把这个节点的记录交给 GPT Agent">交给 GPT</button>`:'';
+  const tools=gh+`<button class="ghost" data-act="popWide" title="${wide?'收窄工作区':'加宽工作区'}" aria-label="切换工作区宽度">${wide?'⇥':'⇤'}</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
   if(d.kind==='res'){
     setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${tools}</h3><div class="meta">关联资源 · 不参与任务执行</div>`);
     setHTML(P,'');setSecs(LV,[]);setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`);setHTML(X,'');setHTML(AC,'');setHTML(E,'');

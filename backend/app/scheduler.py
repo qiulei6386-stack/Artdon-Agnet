@@ -72,6 +72,8 @@ async def scheduler_loop() -> None:
         await recover_after_restart()
         from .rs_engine import recover_after_restart as rs_recover
         await rs_recover()
+        from .ga_engine import recover_after_restart as ga_recover
+        await ga_recover()
     except Exception:
         pass
     while not _stop_event.is_set():

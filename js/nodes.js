@@ -112,6 +112,9 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   out:c=>`推荐 ${model(c.D.p)} 系列 · ${cfgS(c.D.p)}`,
   extra:c=>c.n.status==='done'?matchHTML(c.D):''}),
  ...tail({cfg:[255,245],cost:[255,415],quo:[510,330],appr:[765,330],conf:[1020,330],ord:[1275,330]},'match'),
+ N('gpt','智','GPT 通用 Agent',1275,30,{agg:true,type:'ai',dur:6,
+  task:()=>'接收画布、聊天和各节点派来的任务',inp:'目标 + 图片 / 规格书 / 方案 / 表格 + 来源节点的记录',proc:'服务端工具循环：读文件、去背、联网检索、核对官网、写稿、生成文件、交付前检查',
+  out:()=>'带版本的产物 + 来源 + 待核实项；发送与审批走原有流程',acts:()=>[B('打开 GPT Agent','gaOpen','chat',1)]}),
  R('r1','CRM（自建）',543,-48,['crm'],'客户档案与潜在客户名单由自建 CRM 管理。演示中只展示关联关系，不连接真实 CRM。'),
  R('r2','邮件 / WhatsApp / 官网',906,-48,['out','rep'],'对外通道。演示中所有发送都是模拟；WhatsApp 的真实接入方式取决于账号类型，见左侧工具条「WhatsApp 接入说明」。',190),
  R('r3','产品库',33,478,['match'],'产品与配置规则由产品管理系统提供。演示中使用写在前端的示例产品库。'),
@@ -119,6 +122,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  R('r5','报价系统',543,478,['quo'],'报价单、版本与审批记录由报价系统管理。演示中只展示关联关系。'),
  R('r6','易飞 ERP · 订单',1308,478,['ord'],'客户确认后在易飞 ERP 建单。演示中只生成模拟订单号，不写入任何真实系统。')
  ],init(sc){
+  sc.agg.gpt={status:'idle',label:'登录后可用',progress:0,attempt:1,err:''};
   sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
   mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   sc.fi=0;
