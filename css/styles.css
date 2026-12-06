@@ -43,7 +43,8 @@ textarea{resize:vertical;line-height:1.5}
 #stage{flex:1;position:relative;overflow:hidden;min-height:0;cursor:grab;touch-action:none;
   background-image:radial-gradient(var(--dot) 1.1px,transparent 1.4px);background-size:24px 24px}
 #stage.pan{cursor:grabbing}
-#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#nodes{position:absolute;left:0;top:0}
 #edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
 #edges path{fill:none}
 .e-base{stroke:var(--edge);stroke-width:1.6}

@@ -18,8 +18,8 @@ html[data-theme=light] .e-base.pend{stroke:#d8b56a} html[data-theme=light] .e-do
 .node{transition:background-color .35s ease,border-color .35s ease}
 .node.st-run{box-shadow:var(--nsh),0 0 calc(6px + 12px*var(--pulse,0)) rgba(95,168,255,calc(.18 + .22*var(--pulse,0)))}
 .node.st-rev{box-shadow:var(--nsh),0 0 calc(5px + 14px*var(--pulse,0)) rgba(241,180,83,calc(.2 + .3*var(--pulse,0)))}
-/* 选中态改用描边表示，不与状态光晕抢 box-shadow */
-.node.sel{outline:2px solid rgba(125,139,255,.55);outline-offset:2px}
+/* 选中态由 scifi.css 的单层青色发光边框统一表达，去掉紫色外框避免重影 */
+.node.sel{outline:none}
 .node.st-fail{box-shadow:var(--nsh),0 0 12px rgba(255,107,107,.35)}
 .node.st-run .bar i{background-image:linear-gradient(90deg,transparent 0,rgba(255,255,255,.55) 50%,transparent 100%);background-size:60px 100%;background-repeat:no-repeat;
   background-position:calc(-60px + (100% + 120px)*var(--pulse,0)) 0;transition:width .25s linear}
