@@ -9,8 +9,8 @@ from .auth import decode_jwt
 from .db import pool
 
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
-# 只读访客仍可以：改自己的密码 / 绑定 2FA、保存自己的画布布局、使用自己的 GPT Agent 会话（不改业务数据）
-ALLOW = re.compile(r"^/api/v1/(auth/|workflows/[^/]+/layout$|agent/(conversations|messages|files)(/|$))")
+# 只读访客仍可以：改自己的密码 / 绑定 2FA、保存自己的画布布局、使用自己的 GPT Agent 会话（不改业务数据）；Meta Webhook 不带 Bearer
+ALLOW = re.compile(r"^/api/v1/(auth/|workflows/[^/]+/layout$|agent/(conversations|messages|files)(/|$)|whatsapp/webhook$)")
 
 
 def viewer_blocked(method: str, path: str, authorization: str) -> bool:

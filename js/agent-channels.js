@@ -31,7 +31,7 @@ AG.views.channels=()=>{
     <div class="note">CSV 名单、展会名单：画布「客户搜寻」工作区 → 批量导入名单（CSV）。</div></div>`;
   const inbound=`<div class="ag-card"><div class="ag-h"><b>收到线索</b><small class="mut">客户主动来找</small></div>
     <div class="cl"><div class="ci"><b>官网询盘</b><small>表单 Webhook · 规划中（系统集成里已登记）</small></div><div class="ci"><b>邮件</b><small>收件箱解析 · 规划中</small></div>
-    <div class="ci"><b>WhatsApp</b><small>需先确认账号类型（个人 / Business App / Cloud API）· 规划中</small></div></div></div>`;
+    <div class="ci"><b>WhatsApp</b><small>Meta WhatsApp Cloud API · <a href="#" data-act="work" data-v="wa">点击配置 Webhook 与 Token</a></small></div></div></div>`;
   const ext=`<div class="ag-card"><div class="ag-h"><b>扩展渠道</b></div><div class="cl">${EXT.map(([n,s,d])=>`<div class="ci"><b>${n}</b><small>${d}</small><span class="ops">${tag(s==='规划中'?'u':'i',s)}</span></div>`).join('')}</div></div>`;
   return [['g',groups],['imp',imp],['in',inbound],['ext',ext]];
 };

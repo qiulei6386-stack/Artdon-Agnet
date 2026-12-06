@@ -210,7 +210,8 @@ function pOut(l){
 SAPI.panel=function(id,c){
   if(id==='src')return pSrc();
   const l=c.f&&c.f.realLead;
-  if(!l||!l.id)return id==='enr'||id==='crm'||id==='out'?[['empty',hero('idle','还没有客户','先到「客户搜寻」找客户。',btn('去找客户','findOpen',null,1))]]:null;
+  if(!l||!l.id)return id==='enr'||id==='crm'||id==='out'||id==='rep'?[['empty',hero('idle','还没有客户','先到「客户搜寻」找客户。',btn('去找客户','findOpen',null,1))]]:null;
+  if(id==='rep'&&window.WA&&WA.renderRepPanel)return WA.renderRepPanel(l);
   return id==='enr'?pEnr(l):id==='crm'?pCrm(l):id==='out'?pOut(l):null;
 };
 })();
