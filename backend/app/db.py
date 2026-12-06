@@ -14,7 +14,7 @@ pool = ConnectionPool(
 )
 
 BASELINE_PROVIDERS = [
-    ("openai", "OpenAI（GPT）", "https://api.openai.com/v1", "gpt-6-sol"),
+    ("openai", "OpenAI（GPT）", "https://api.openai.com/v1", "gpt-6.2-sol"),
     ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash"),
     ("claude", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
     ("compat", "OpenAI 兼容接口（自定义）", "", ""),
@@ -151,8 +151,8 @@ def init_db() -> None:
                    WHERE provider = 'gemini' AND default_model IN ('gemini-2.5-flash', 'gemini-2.5-pro')"""
             )
             cur.execute(
-                """UPDATE llm_providers SET default_model = 'gpt-6-sol', updated_at = NOW()
-                   WHERE provider = 'openai' AND default_model IN ('gpt-4o-mini', 'gpt-4o', '')"""
+                """UPDATE llm_providers SET default_model = 'gpt-6.2-sol', updated_at = NOW()
+                   WHERE provider = 'openai' AND default_model IN ('gpt-4o-mini', 'gpt-4o', 'gpt-6-sol', '')"""
             )
             for key, name, mode, prov, model in BASELINE_TASKS:
                 cur.execute(
@@ -204,6 +204,13 @@ def init_db() -> None:
             from .gz_quote_store import migrate_gz_quote  # 广州 ERP 真实报价引擎（只做加法）
             migrate_gz_quote(cur)
             cur.execute((Path(__file__).parent / "ga_schema.sql").read_text(encoding="utf-8"))  # GPT 通用 Agent（只做加法）
+            for cap in ("image_edit", "image_generate"):
+                cur.execute(
+                    """INSERT INTO agent_capabilities (cap, provider, model, api_mode, enabled)
+                       VALUES (%s, 'openai', 'gpt-image-2.6-sunburst', 'images', TRUE)
+                       ON CONFLICT (cap) DO NOTHING""",
+                    (cap,),
+                )
             cur.execute((Path(__file__).parent / "outreach_schema.sql").read_text(encoding="utf-8"))  # 多域名发信与每周 AI 版式（只做加法）
             cur.execute((Path(__file__).parent / "wa_schema.sql").read_text(encoding="utf-8"))  # WhatsApp Cloud API 通道（只做加法）
         conn.commit()

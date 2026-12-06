@@ -151,3 +151,30 @@ def _enclosed(opaque: np.ndarray) -> np.ndarray:
 
 def alpha_of(png: bytes) -> np.ndarray:
     return np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))[..., 3]
+
+
+def check_ai_cutout(png: bytes) -> dict[str, Any]:
+    im = Image.open(io.BytesIO(png))
+    im.load()
+    res: dict[str, Any] = {"opens": True, "mode": im.mode, "width": im.width, "height": im.height, "ai_cutout": True}
+    if im.mode != "RGBA":
+        return {**res, "ok": False, "problems": ["不是带透明通道的 PNG"]}
+    al = np.asarray(im)[..., 3]
+    res["transparent_pct"] = round(float((al <= 12).mean()) * 100, 1)
+    res["partial_pct"] = round(float(((al > 12) & (al < 250)).mean()) * 100, 1)
+    problems = []
+    if res["transparent_pct"] < 3:
+        problems.append("几乎没有透明区域：背景可能没有去掉")
+    if res["transparent_pct"] > 97:
+        problems.append("几乎全透明：主体可能被误删")
+    res["problems"], res["ok"] = problems, not problems
+    return res
+
+
+def rgba_to_white(png: bytes) -> tuple[bytes, dict[str, Any]]:
+    im = Image.open(io.BytesIO(png)).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    out = Image.alpha_composite(bg, im).convert("RGB")
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), {"note": "纯白底（由 AI 透明 PNG 合成）"}
