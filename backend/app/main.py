@@ -26,6 +26,7 @@ from .routes_account import router as account_router
 from .routes_users import router as users_router
 from .routes_workflows import router as workflows_router
 from .routes_telemetry import router as telemetry_router
+from .routes_timeline import router as timeline_router
 from .scheduler import scheduler_loop, stop_scheduler
 from .system_telemetry import record_gz_bridge
 from .viewer_guard import guard as viewer_guard
@@ -69,6 +70,7 @@ async def _track_gz_bridges(request, call_next):
 
 
 app.include_router(telemetry_router)
+app.include_router(timeline_router)
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)

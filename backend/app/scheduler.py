@@ -29,13 +29,11 @@ async def sweep_auto_research() -> list[int]:
                    WHERE l.research_status = 'pending' AND l.status <> 'dropped'
                      AND GREATEST(
                            COALESCE(sc.score, 0),
-                           COALESCE(
-                             NULLIF(l.research_json->>'fit_score','')::int,
-                             NULLIF(l.profile_json->'fit_score'->>'v','')::int,
-                             CASE WHEN l.profile_json->'fit_grade'->>'v' = 'A' THEN 88 ELSE 0 END
-                           )
+                           CASE WHEN COALESCE(l.research_json->>'fit_score','') ~ '^[0-9]+$' THEN (l.research_json->>'fit_score')::int ELSE 0 END,
+                           CASE WHEN COALESCE(l.profile_json->'fit_score'->>'v','') ~ '^[0-9]+$' THEN (l.profile_json->'fit_score'->>'v')::int ELSE 0 END,
+                           CASE WHEN l.profile_json->'fit_grade'->>'v' = 'A' THEN 88 ELSE 0 END
                          ) >= %s
-                   ORDER BY l.id ASC LIMIT 3""",
+                   ORDER BY l.id ASC LIMIT 5""",
                 (min_score,),
             )
             ids = [int(r["id"]) for r in cur.fetchall()]
