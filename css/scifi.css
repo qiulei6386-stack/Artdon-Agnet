@@ -140,3 +140,16 @@ html[data-theme=light] #pCustList{background:#f1f4fb}
 .rule-box{border:1px solid rgba(56,189,248,.32);background:rgba(56,189,248,.06);border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
 .rule-box input[type=number]{width:62px;padding:2px 6px;text-align:center}
 .rule-box input[type=checkbox]{width:auto}
+
+/* —— 单个 AGENT 自由调大调小（右下角拖拽手柄 + 面板标题栏快捷步进） —— */
+.n-rz{
+  position:absolute;right:3px;bottom:3px;width:15px;height:15px;cursor:nwse-resize;z-index:4;
+  opacity:.24;transition:opacity .15s;border-radius:3px;
+  background:linear-gradient(135deg,transparent 48%,rgba(148,163,184,.85) 49%,rgba(148,163,184,.85) 58%,transparent 59%,transparent 74%,rgba(148,163,184,.85) 75%,rgba(148,163,184,.85) 84%,transparent 85%);
+}
+.node:hover .n-rz,.node.sel .n-rz{opacity:.88;background:linear-gradient(135deg,transparent 48%,#38bdf8 49%,#38bdf8 58%,transparent 59%,transparent 74%,#38bdf8 75%,#38bdf8 84%,transparent 85%)}
+.node.resizing-node{border-color:#38bdf8!important;box-shadow:0 0 0 2px rgba(56,189,248,.6),0 14px 36px rgba(0,0,0,.55)!important;z-index:8}
+.nsz{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:7px;background:rgba(15,23,42,.45);overflow:hidden;flex:none}
+html[data-theme=light] .nsz{background:#f1f5f9}
+.nsz button{padding:1px 6px!important;font-size:11.5px;border-radius:0;line-height:18px}
+.nsz .nsz-v{font:600 11px var(--mono);min-width:38px;color:var(--fg)}
