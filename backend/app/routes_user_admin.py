@@ -98,6 +98,10 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
             target = cur.fetchone()
             if not target:
                 raise HTTPException(status_code=404, detail="账号不存在")
+            if target["id"] == admin["uid"] and ((req.role and req.role != target["role"]) or (req.status and req.status != "active")):
+                raise HTTPException(status_code=400, detail="不能修改自己的角色或停用自己")
+            if target["role"] == "super_admin" and req.role and req.role != "super_admin":
+                raise HTTPException(status_code=400, detail="不可更改系统超级管理员的角色")
             if target["role"] == "super_admin" and req.status and req.status != "active":
                 raise HTTPException(status_code=400, detail="不可停用系统超级管理员")
             perms = {k: bool(v) for k, v in req.permissions.items() if k in ALL_PERMS} if req.permissions is not None else target["permissions_json"]

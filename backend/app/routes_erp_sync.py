@@ -3,7 +3,7 @@ from datetime import date
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_sync_token, require_user
+from .auth import require_sync_token, require_user, require_perm
 from .db import pool
 from .events import emit_event
 
@@ -148,7 +148,7 @@ def list_materials(user: dict = Depends(require_user)):
 
 
 @router.post("/erp/materials/manual")
-async def manual_cost(req: ManualCostReq, user: dict = Depends(require_user)):
+async def manual_cost(req: ManualCostReq, user: dict = Depends(require_perm("can_approve_quote"))):
     if req.unit_cost_usd <= 0:
         raise HTTPException(status_code=400, detail="成本必须大于 0")
     with pool.connection() as conn:

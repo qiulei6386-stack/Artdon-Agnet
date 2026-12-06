@@ -17,6 +17,7 @@ from .routes_erp_sync import router as erp_router
 from .routes_quotes import router as quotes_router
 from .routes_research import router as research_router
 from .routes_user_admin import router as user_admin_router
+from .routes_account import router as account_router
 from .routes_users import router as users_router
 from .routes_workflows import router as workflows_router
 from .scheduler import scheduler_loop, stop_scheduler
@@ -48,6 +49,7 @@ app.include_router(ppt_router)
 app.include_router(research_router)
 app.include_router(users_router)
 app.include_router(user_admin_router)
+app.include_router(account_router)
 app.include_router(workflows_router)
 app.include_router(docs_router)
 
