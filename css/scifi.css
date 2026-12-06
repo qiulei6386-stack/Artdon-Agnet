@@ -186,6 +186,7 @@ html[data-theme=light] .rec-it.pri{background:#eff6ff;border-color:rgba(37,99,23
 .mfa-box{border:1px solid rgba(56,189,248,.45);background:rgba(15,23,42,.55);border-radius:10px;padding:10px 12px;margin:8px 0}
 .qr-wrap{display:flex;gap:12px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .qr-box{flex:none;background:#fff;padding:6px;border-radius:8px;line-height:0}
+.qr-box svg{width:184px;height:184px;display:block}
 .sec-code{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);font:600 12.5px var(--mono);color:#bae6fd;word-break:break-all}
 .rec-codes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
 .rec-codes code{text-align:center;padding:3px 4px;border-radius:5px;background:#0f172a;color:#fcd34d;font:600 12px var(--mono)}
