@@ -1,6 +1,6 @@
 """Daily / Weekly / Custom Date-Range customer discovery timeline & >=85 auto-research sweep."""
 import asyncio
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date as date_cls, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
@@ -29,14 +29,14 @@ class AutoResRangeReq(BaseModel):
     limit: int = 20
 
 
-def _parse_day(s: str, fallback: date) -> date:
+def _parse_day(s: str, fallback: date_cls) -> date_cls:
     try:
-        return date.fromisoformat((s or "").strip()[:10])
+        return date_cls.fromisoformat((s or "").strip()[:10])
     except Exception:
         return fallback
 
 
-def _resolve_range(mode: str, date_str: str, start_str: str, end_str: str) -> tuple[date, date, str]:
+def _resolve_range(mode: str, date_str: str, start_str: str, end_str: str) -> tuple[date_cls, date_cls, str]:
     today = datetime.now(CST).date()
     m = (mode or "day").strip().lower()
     if m == "yesterday":
@@ -60,7 +60,7 @@ def _resolve_range(mode: str, date_str: str, start_str: str, end_str: str) -> tu
     return d, d, f"{lbl}（{d.isoformat()}）"
 
 
-def _day_bounds_utc(start_d: date, end_d: date) -> tuple[datetime, datetime]:
+def _day_bounds_utc(start_d: date_cls, end_d: date_cls) -> tuple[datetime, datetime]:
     s_cst = datetime.combine(start_d, time.min, tzinfo=CST)
     e_cst = datetime.combine(end_d + timedelta(days=1), time.min, tzinfo=CST)
     return s_cst.astimezone(timezone.utc), e_cst.astimezone(timezone.utc)
@@ -184,7 +184,7 @@ def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: 
     days_out = []
     for dk in sorted(by_day.keys(), reverse=True):
         items = by_day[dk]
-        d_obj = date.fromisoformat(dk)
+        d_obj = date_cls.fromisoformat(dk)
         days_out.append({
             "date": dk,
             "weekday": WEEKDAYS_ZH[d_obj.weekday()],
