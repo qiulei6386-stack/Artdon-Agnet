@@ -2,7 +2,7 @@
 'use strict';
 /* ================= 唯一状态源 ================= */
 const S={lang:'zh',theme:'dark',scene:'lead',mode:'run',running:true,started:true,speed:1,clock:0,sel:null,logOpen:false,inboxOpen:false,dockOpen:true,tab:'email',modal:'',log:[],ledger:{},lastIn:null,fault:false,seq:{},scenes:{}};
-const ST={idle:['idle','待执行'],queued:['idle','排队中'],running:['run','处理中'],wait:['wait','等待回复'],review:['rev','待审批'],done:['done','已完成'],failed:['fail','失败'],stop:['idle','已停止']};
+const ST={idle:['idle','空闲'],queued:['idle','排队中'],running:['run','干活中'],wait:['wait','等待中'],review:['rev','待审核'],done:['done','已完成'],failed:['fail','异常'],stop:['idle','已停用']};
 const TYPE={ai:['AI','AI 任务（调用模型）'],rule:['规则','规则校验 / 检索（不调用 AI）'],calc:['计算','规则计算 / 模板合成（不调用 AI）'],api:['API','系统接口查询或写入'],human:['人工','人工确认 / 审批'],mix:['汇总','汇总任务（多来源，不属于某一位客户）']};
 const cur=()=>S.scenes[S.scene];
 const F=(sc=cur())=>sc.flows[sc.fi];

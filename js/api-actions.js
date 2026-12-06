@@ -36,6 +36,21 @@ Object.assign(A,{
   discImportCsv(){const el=$('#ds-csv'),txt=el.value.trim();if(!txt)return toast('请先粘贴名单');
     job('src','正在导入名单',()=>api('/leads/import-csv',{method:'POST',json:{csv_text:txt}}),r=>{el.value='';return `新增 ${r.created} 家，重复跳过 ${r.skipped_duplicates} 家`;});},
   discResearchAll(){job('src','正在加入背调队列',()=>api('/leads/research-pending',{method:'POST'}),r=>r.queued?`${r.queued} 家客户已开始背调`:'没有需要背调的客户');},
+  agentWorkOpen(id){S.sel=id;const sc=$('#pScroll');if(sc)sc.scrollTop=0;},
+  recResearchScore(v){const [min,inc,st]=String(v||'75:0:0').split(':').map(Number);
+    job('enr','手动启动背调',()=>api('/leads/research-by-score',{method:'POST',json:{min_score:min||75,include_unscored:!!inc,rerun_stale:!!st,limit:8}}),
+      r=>r.queued?`已按推荐启动 ${r.queued} 家（≥${r.min_score}分）深度背调`:`当前没有符合 ≥${r.min_score} 分条件的可执行客户`);},
+  recGptPreset(idx){
+    const sc=S.scenes.lead,f=sc&&sc.flows[sc.fi],l=f&&f.realLead,nm=(l&&l.name)||'Mestar Lighting';
+    const ps=[`结合 artdonlighting.com 产品特点和 ${nm} 的业务，起草一段 100 词以内的英文 WhatsApp 破冰消息，突出光学表现与工程交期。`,
+      '请核对上传的灯具图片与规格书参数，整理英文产品卖点与规格对比摘要。',
+      '汇总当前已背调、已同步广州 CRM（SUKIE）及待审批开发信的推进清单，给出今日跟进优先级建议。'];
+    S.sel='gpt';if(window.GA&&GA.panel&&l&&l.id)GA.panel.src={node:'gpt',label:'智能推荐',lead_id:l.id,lead_name:l.name,refs:[{type:'lead',id:l.id,label:'客户 '+l.name}]};
+    setTimeout(()=>{const g=$('#gpGoal');if(g){g.value=ps[+idx]||ps[0];g.focus();}},80);
+  },
+  recJumpQuote(){const sc=S.scenes.lead,f=sc&&sc.flows[sc.fi],l=f&&f.realLead;
+    S.scene='quote';S.sel=null;build();S.dockOpen=true;
+    const cmd=$('#cmd');if(cmd){cmd.value=`给 ${(l&&l.name)||'Mestar Lighting'} 做报价：20W 导轨射灯，CREE 芯片，Tridonic 电源，500 套，美元报价。`;cmd.focus();}},
   discSaveSettings(){
     const en=$('#autoResEn')?$('#autoResEn').checked:true,min=+$('#autoResMin').value||85;
     job('src','正在保存规则',()=>api('/discovery/settings',{method:'PUT',json:{auto_research_enabled:en,auto_research_min_score:min}}),r=>`规则已保存：评分 ≥ ${r.auto_research_min_score} 分自动背调`+(r.triggered_ids&&r.triggered_ids.length?`（已自动触发 ${r.triggered_ids.length} 家）`:''));
