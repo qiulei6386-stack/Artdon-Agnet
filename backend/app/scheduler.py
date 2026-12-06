@@ -115,6 +115,8 @@ async def scheduler_loop() -> None:
             from .rs_engine import watchdog as rs_watchdog
             await rs_watchdog()
             await sweep_auto_research()
+            from .outreach_sender import dispatch_due_outreach
+            await dispatch_due_outreach()
         except Exception:
             pass
         try:
