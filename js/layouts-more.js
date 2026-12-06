@@ -62,6 +62,12 @@ LY.presets.push(
        ring.forEach((id,i)=>{const t=Math.PI+i*2*Math.PI/n;out[id]={x:rx*Math.cos(t)-g.W/2,y:R*Math.sin(t)-g.H/2};});
        core.forEach((id,i)=>out[id]={x:-g.W/2,y:(i-(core.length-1)/2)*(g.H+30)-g.H/2});return out;};
      return fin(sc,g,grow(sc,g,make,22));}},
+  {k:'c',grp:'shape',name:'中枢环绕',desc:'所有 AGENT 环绕中心圆台排开，中间留出大圆形中枢位',
+   run(sc,g){const ring=ordOf(sc,g),n=ring.length||1;
+     const make=u=>{const out={},R=u*Math.max(330,n*(g.H+52)/(2*Math.PI)),rx=R*1.48;
+       ring.forEach((id,i)=>{const t=-Math.PI/2+i*2*Math.PI/n;out[id]={x:rx*Math.cos(t)-g.W/2,y:R*Math.sin(t)-g.H/2};});
+       return out;};
+     return fin(sc,g,grow(sc,g,make,24));}},
   {k:'p',grp:'shape',name:'螺旋星系',desc:'从中心的第一步向外一圈圈展开',
    run(sc,g){const ord=ordOf(sc,g),kx=(g.W+70)/(g.H+44);
      /* 从 0.9 圈处起步：最里面一圈有足够半径，卡片不会挤在圆心 */
