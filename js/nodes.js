@@ -4,6 +4,10 @@
 function N(id,ic,name,x,y,o){return Object.assign({id,ic,name,x,y,w:268,h:134,deps:[],dur:6,type:'ai',params:[]},o);}
 function loadNodeScales(){try{return JSON.parse(localStorage.getItem('sl_node_scales')||'{}')||{};}catch(_){return {};}}
 function saveNodeScale(scId,id,s){try{const m=loadNodeScales(),k=scId+'.'+id;if(Math.abs(s-1)<0.005)delete m[k];else m[k]=s;localStorage.setItem('sl_node_scales',JSON.stringify(m));}catch(_){}}
+/* AGENT 位置的本机副本（按登录账号分开）：页面一打开就按上次的位置画，不等服务器返回；synced=false 表示还没存到服务器 */
+function posUser(){try{const t=localStorage.getItem('sl_jwt')||'';return t?(JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||''):'';}catch(_){return '';}}
+function loadNodePos(){const u=posUser();if(!u)return {};try{return (JSON.parse(localStorage.getItem('sl_node_pos')||'{}')[u])||{};}catch(_){return {};}}
+function saveNodePos(scId,lay,synced){const u=posUser();if(!u)return;try{const all=JSON.parse(localStorage.getItem('sl_node_pos')||'{}');(all[u]=all[u]||{})[scId]={lay,synced:!!synced};localStorage.setItem('sl_node_pos',JSON.stringify(all));}catch(_){}}
 function R(id,name,x,y,links,desc,w){return {id,name,x,y,w:w||150,h:38,kind:'res',links,desc,deps:[],params:[]};}
 const B=(t,a,v,p)=>({t,a,v,p});
 /* 报价尾段：场景一与场景二共用同一套节点与规则 */
@@ -175,10 +179,10 @@ const flowData=c=>({c,prof:mkProf(c),p:{customer:c.name,...c.req},ext:{...c.ext}
 const FOLLOW=16,TAIL=['cfg','cost','quo','appr','conf','ord'];
 
 function mkScene(id){
-  const def=DEFS[id],sc={id,def,defs:{},order:[],edges:[],lay:{},view:{x:0,y:0,k:1},fitted:false,flows:[],fi:0,agg:{}},ms=loadNodeScales();
-  for(const d of def.nodes){sc.defs[d.id]=d;sc.order.push(d.id);
-    const rawS=d.kind==='res'?1:(+ms[id+'.'+d.id]||1),s=Math.max(.75,Math.min(1.85,rawS));
-    sc.lay[d.id]={x:d.x,y:d.y,w:Math.round(d.w*s),h:Math.round(d.h*s),s,name:d.name,dur:d.dur,params:(d.params||[]).map(p=>({...p}))};
+  const def=DEFS[id],sc={id,def,defs:{},order:[],edges:[],lay:{},view:{x:0,y:0,k:1},fitted:false,flows:[],fi:0,agg:{}},ms=loadNodeScales(),pc=(loadNodePos()[id]||{}).lay||{};
+  for(const d of def.nodes){sc.defs[d.id]=d;sc.order.push(d.id);const p=pc[d.id]||{};
+    const rawS=d.kind==='res'?1:(+p.s||+ms[id+'.'+d.id]||1),s=Math.max(.75,Math.min(1.85,rawS));
+    sc.lay[d.id]={x:typeof p.x==='number'?p.x:d.x,y:typeof p.y==='number'?p.y:d.y,w:Math.round(d.w*s),h:Math.round(d.h*s),s,name:d.name,dur:d.dur,params:(d.params||[]).map(p=>({...p}))};
     for(const dep of d.deps)sc.edges.push({a:dep,b:d.id});
     if(d.kind==='res')for(const l of d.links)sc.edges.push({a:d.id,b:l,res:true});}
   return sc;
