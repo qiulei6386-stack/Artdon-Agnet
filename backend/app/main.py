@@ -9,6 +9,7 @@ from .routes_auth_llm import router as auth_llm_router
 from .routes_crm import router as crm_router
 from .routes_discovery import router as discovery_router
 from .routes_disc import router as disc_router
+from .routes_rs import router as rs_router
 from .routes_docs import router as docs_router
 from .routes_erp_sync import router as erp_router
 from .routes_quotes import router as quotes_router
@@ -36,6 +37,7 @@ app.include_router(quotes_router)
 app.include_router(crm_router)
 app.include_router(discovery_router)
 app.include_router(disc_router)
+app.include_router(rs_router)
 app.include_router(research_router)
 app.include_router(docs_router)
 

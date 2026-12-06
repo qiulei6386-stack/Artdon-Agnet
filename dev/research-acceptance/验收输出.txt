@@ -1,0 +1,32 @@
+
+一、84 / 85 / 重复 85：自动任务数 0 / 1 / 1
+PASS Hanoi Track Pro 初筛 84，没有自动任务 — 84 分，任务 0
+PASS Saigon Beam 初筛 85，自动建立 1 个任务 — 85 分，任务 1
+PASS 同一家第二次 85 分：任务仍是 1 个 — 第二次 85 分，任务 1
+
+二、三个来源、同名不误并、地址冲突
+PASS Saigon Beam 保留官网、展会目录、YouTube 三个来源 — ['company_site', 'trade_show', 'youtube_video']
+PASS 两家同名 Lumen Asia 是两个不同客户 — [(4, 'lumenasia.example'), (5, 'lumenasia-my.example')]
+PASS 报告记录地址冲突，并能点回来源 — 不同来源给出的地址不一致：District 1（saigonbeam.example、vietnamlightexpo.example）；D
+PASS PDF 里能看到冲突原因与来源链接 — 450 KB
+PASS 实际不可用的渠道被列出 — 外部联网检索（Gemini + Google Search）；LinkedIn 企业页
+
+三、未读、两个账号阅读状态独立、PDF 失败只重试 PDF
+PASS admin 打开后已读，sales2 仍未读 — admin 1→0，sales2 1→1
+PASS PDF 生成失败时结构化报告仍保存 — 报告 v2 · PDF failed
+PASS 只重试 PDF：成功且没有再花查询 — 查询次数 8 → 8
+PASS v2 没有新结论：读过 v1 的 admin 不再收到未读 — admin 未读 0
+
+四、选中 3 家入库，第 4 家继续待审；空选、已入库、重复提交、旧版本
+PASS 空选不提交（400，零动作） — 没有选择任何客户，未执行任何操作
+PASS 选中 3 家（含重复 1 条）→ 去重后 3 家成功入库 — {"onboarded": 3}
+PASS 第 4 家（Saigon Beam）继续待审 — in_crm = False
+PASS 重复提交同一批：返回已入库，不产生重复 — {"already_onboarded": 3}
+PASS 主体冲突的客户：需要复核，未入库 — 主体冲突待人工核验，未入库
+PASS 提交旧版本报告：提示已有新版 — 报告已有新版 v2，请先查看新版再决定
+
+五、CRM 可点回背调与最初的搜索任务；时间线
+PASS 报告关联最初的搜索运行与客户 — 运行 #3 · 客户 #3 已入库
+PASS 客户时间线串起搜客、初筛、背调、报告与入库决定（含执行人） — discovery → lead_created → screened → queued → started → collected → source_hit → questions → source_skip → report_published → pdf_ready → finished → review
+
+合计 20 项，通过 20，失败 0

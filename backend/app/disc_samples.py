@@ -14,6 +14,7 @@ SAMPLES = {
     "youtube_quota": "YouTube 配额不足、网页正常（重试 YouTube 第 2 次成功）",
     "zero": "三个渠道都成功但零结果",
     "slow_three_channels": "同「三渠道」，但 YouTube 慢 15 秒（用于演示重启后恢复）",
+    "research_demo": "背调演示：Saigon Beam（初筛 85）、Hanoi Track Pro（84）、两家同名 Lumen Asia、展会目录与 YouTube",
 }
 
 SITES = {
@@ -58,6 +59,16 @@ def transport_for(sample: str, attempt: int = 1) -> httpx.MockTransport:
 
     async def handler(req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
+        if base == "research_demo":
+            from .rs_samples import discovery_gemini_items, discovery_youtube_items, gemini_json, site_response
+            if host == "generativelanguage.googleapis.com":
+                prompt = json.loads(req.content)["contents"][0]["parts"][0]["text"]
+                return gemini_json(discovery_gemini_items(prompt), prompt.split("\n", 1)[0].replace("Use Google Search: ", ""))
+            if host == "www.googleapis.com" and path.endswith("/search"):
+                return httpx.Response(200, json={"items": discovery_youtube_items()})
+            if host == "www.googleapis.com" and path.endswith("/channels"):
+                return httpx.Response(200, json={"items": [{"id": "UCsaigonbeam0000000000001", "snippet": {"title": "Saigon Beam Lighting", "description": "Official channel. https://www.saigonbeam.example"}}]})
+            return site_response(host, path) or httpx.Response(404, text="not found")
         if host == "generativelanguage.googleapis.com":
             prompt = json.loads(req.content)["contents"][0]["parts"][0]["text"]
             q = prompt.split("\n", 1)[0].replace("Use Google Search: ", "")

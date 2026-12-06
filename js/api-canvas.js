@@ -22,7 +22,8 @@ function mapLeadToFlow(sc,l){
     f.nodes[nid]={status:'idle',label:'',progress:0,attempt:1,err:'',fx:false,gate:!!d.gate,phase:'',timer:0};}
   const N=f.nodes,set=(id,status,label,progress)=>Object.assign(N[id],{status,label,progress:progress==null?1:progress});
   if(!l.id){set('enr','idle','等待客户',0);return f;}
-  const rst=l.research_status||'pending',kE='enr:'+l.id,kC='crm:'+l.id,kO='out:'+l.id;
+  const ns=(B.rsStates||{})[String(l.id)]||{};  /* 新版企业深度背调优先；旧版背调字段作为历史兼容 */
+  const rst=ns.task_status==='running'||ns.task_status==='queued'?'running':ns.report_id?'done':(l.research_status||'pending'),kE='enr:'+l.id,kC='crm:'+l.id,kO='out:'+l.id;
   /* 第 2 步 深度背调 */
   if(rst==='running'||B.busy[kE])running(N.enr,kE,'深度背调中',14);
   else if(rst==='done')set('enr','done','背调完成');

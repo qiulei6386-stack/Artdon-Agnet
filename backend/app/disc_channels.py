@@ -170,7 +170,8 @@ async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
             prompt = (
                 f"Use Google Search: {q}\nFind real commercial lighting companies located in {location_text(cfg)} "
                 f"({WEB_SOURCES[source]} sources). Exclude B2B marketplaces. "
-                'Return ONLY a JSON array: [{"name":"","website":"https://...","source_url":"page where you found it","summary":""}]'
+                'Return ONLY a JSON array: [{"name":"","website":"https://...","source_url":"page where you found it",'
+                '"source_type":"company_site|trade_show|association|directory","summary":""}]'
             )
             text, returned = await _gemini_search(ctx, prompt)
             res.returned = (res.returned or []) + returned
@@ -179,7 +180,8 @@ async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
                 src_url = str(it.get("source_url") or site).strip()
                 if not src_url.startswith("http"):
                     continue
-                kind = _kind_for_url(src_url, source)
+                st = str(it.get("source_type") or "")
+                kind = _kind_for_url(src_url, st if st in WEB_SOURCES else source)
                 res.hits.append({
                     "source_kind": kind, "url": src_url[:500], "title": str(it.get("name") or "")[:160], "snippet": str(it.get("summary") or "")[:400],
                     "claimed_name": str(it.get("name") or "")[:160], "claimed_website": site if normalize_domain(site) and not normalize_domain(site).endswith(SOCIAL) else "",

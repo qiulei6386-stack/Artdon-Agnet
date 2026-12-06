@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},health:null,sync:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -31,12 +31,13 @@ function connectWS(){
 async function refreshData(){
   B.health=await fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
   if(!B.tok)return injectBtn();
-  B.dhistLoading={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
+  B.dhistLoading={};B.rsLoading={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
     [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog]=await Promise.all([
       api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products')
     ]);
+    B.rsStates=await api('/research/lead-states').catch(()=>({}));
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
   }catch(_){}
   injectBtn();

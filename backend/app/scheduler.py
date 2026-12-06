@@ -70,12 +70,16 @@ async def scheduler_loop() -> None:
     _stop_event.clear()
     try:
         await recover_after_restart()
+        from .rs_engine import recover_after_restart as rs_recover
+        await rs_recover()
     except Exception:
         pass
     while not _stop_event.is_set():
         try:
             await check_due_plans()
             await watchdog()
+            from .rs_engine import watchdog as rs_watchdog
+            await rs_watchdog()
         except Exception:
             pass
         try:

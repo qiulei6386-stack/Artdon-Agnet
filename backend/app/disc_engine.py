@@ -165,12 +165,23 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
             conn.commit()
         if outcome == "new" and reason == "新公司，已进入待确认":
             await _ai_fit(run, h, v, lead_id)
+        if lead_id and outcome in ("new", "existing"):
+            _keep_evidence(run, h, v, lead_id)
         ch = h["channel"]
         await event(run["id"], "verify", f"{CHANNEL_ZH[ch]} · {h['title'] or h['url']}：{v['verify_reason']}", ch, h["channel_run_id"], h["id"],
                     payload={"status": v["verify_status"]})
         first_new = outcome == "new" and reason == "新公司，已进入待确认"
         msg = {"new": "新增待确认客户" if first_new else "补充来源证据", "existing": "发现已有客户（只增加来源记录）", "pending_review": "待人工确认", "skipped": "跳过", "unverified": "未核验，保留待复查"}[outcome]
         await event(run["id"], "lead_new" if first_new else "match", f"{msg}：{h['title'] or h['url']} · {reason}", ch, h["channel_run_id"], h["id"], lead_id)
+
+
+def _keep_evidence(run: dict[str, Any], h: dict[str, Any], v: dict[str, Any], lead_id: int) -> None:
+    """背调与初筛用的证据：官网页面原文 + 这条来源命中本身（命中的摘要不算官网自述）。"""
+    from .rs_store import save_evidence
+    sample = run["config_json"].get("sample", "")
+    for p in (v.get("_crawled") or {}).get("pages") or []:
+        save_evidence(lead_id, p["url"], p["title"], p["text"], "site_page", "discovery", run_id=run["id"], published_at=p.get("published", ""), sample=sample)
+    save_evidence(lead_id, h["url"], h.get("title") or "", h.get("snippet") or "", h["source_kind"], "discovery_hit", run_id=run["id"], hit_id=h["id"], sample=sample)
 
 
 async def _ai_fit(run: dict[str, Any], h: dict[str, Any], v: dict[str, Any], lead_id: int) -> None:
@@ -263,10 +274,13 @@ async def _finish(run: dict[str, Any]) -> None:
         "；".join(f"{k}：{v['error']}" for k, v in st["channels"].items() if v["status"] in FAILED)[:240], run["id"]))
     if run.get("campaign_id"):
         _q("UPDATE lead_search_campaigns SET last_run_at = NOW() WHERE id = %s", (run["campaign_id"],))
-    if not run["config_json"].get("sample"):  # 沿用原有流程：真实运行新增的客户自动生成背调 PDF；本地样例不访问外部网站
-        from .lead_research import run_deep_research
-        for d in {d["lead_id"] for d in details if d["status"] == "new" and d["lead_id"]}:
-            asyncio.create_task(run_deep_research(d))
+    # 初筛：只用已保存的证据重新计分；首次达到阈值才自动建立深度背调任务（不再对每家新客户自动背调）
+    from .rs_store import screen
+    for lid in sorted({d["lead_id"] for d in details if d["status"] in ("new", "existing") and d["lead_id"]}):
+        try:
+            await screen(lid, "discovery", "system", run["id"])
+        except Exception as exc:
+            await event(run["id"], "run_failed", f"客户 #{lid} 初筛失败：{str(exc)[:120]}", lead_id=lid)
     word = {"done": "完成", "partial": "部分成功", "failed": "失败"}[status]
     await event(run["id"], "summary",
                 f"汇总（{word}）：来源命中 {sum(st['channel_hits'].values())} 条 · 候选公司 {st['candidates']} 家 · 新增 {st['new']} 家 · 已有客户 {st['existing']} 家 · 待人工确认 {st['pending_review']} 条"

@@ -80,7 +80,7 @@ function tick(){if(!AG.open||!B.tok)return;const run=AG.data.runs[AG.runId];
 SAPI.onEvent=ev=>{if(!AG.open||!ev||ev.entity_type!=='discovery')return;clearTimeout(evT);evT=setTimeout(AG.refresh,300);};
 
 /* —— 打开与跳转（画布、客户详情都从这里进来，直接定位到某个计划或某次运行） —— */
-AG.openAt=(tab,id,hit)=>{AG.open=true;AG.tab=tab;if(tab==='run'){AG.runId=+id;AG.hitId=hit?+hit:null;}if(tab==='plans')AG.planId=id?+id:null;
+AG.openAt=(tab,id,hit)=>{AG.open=true;if(window.RC&&RC.open){RC.open=false;RC.render();}AG.tab=tab;if(tab==='run'){AG.runId=+id;AG.hitId=hit?+hit:null;}if(tab==='plans')AG.planId=id?+id:null;
   if(S.modal)closeModal();render();if(!poll)poll=setInterval(tick,3000);return AG.refresh().then(()=>{if(tab==='plans'&&AG.planId&&A.agPlanFocus)A.agPlanFocus();});};
 Object.assign(A,{
   agOpen(v){const [t,id,hit]=String(v||'plans').split(':');if(id==='new'){AG.openAt('plans').then(()=>A.agNew());return;}AG.openAt(t||'plans',id,hit);},

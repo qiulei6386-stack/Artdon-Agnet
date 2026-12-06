@@ -4,6 +4,7 @@
 let tt;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),3000);}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  if(b.tagName==='A')e.preventDefault(); /* 带操作的链接不改地址栏 */
   const f=A[b.dataset.act];if(f)f(b.dataset.v);
 });
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
