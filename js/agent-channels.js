@@ -3,9 +3,8 @@
 (function(){
 const SAPI=window.__slApi,AG=window.AG;if(!SAPI||!AG)return;
 const {api}=SAPI;
-const GROUPS=[['web','网页与企业官网'],['linkedin','LinkedIn'],['youtube','YouTube']];
-const EXT=[['地图 / 商家目录','规划中','可接 Google Places 等商家目录接口；接入前需确认用途与费用'],
-  ['行业展会','部分可用','目前通过「网页」渠道的「展会名录」来源词检索公开参展商名单；展会方提供的名单请用 CSV 导入'],
+const GROUPS=[['web','网页与企业官网'],['google_maps','Google Maps · 背调街景与商家图'],['linkedin','LinkedIn'],['youtube','YouTube']];
+const EXT=[['行业展会','部分可用','目前通过「网页」渠道的「展会名录」来源词检索公开参展商名单；展会方提供的名单请用 CSV 导入'],
   ['行业协会','部分可用','同上，通过「网页」渠道的「行业协会」来源词检索'],
   ['经销商名录','部分可用','同上，通过「网页」渠道的「经销商名录」来源词检索；指定公开名录可另行接入']];
 
@@ -20,6 +19,8 @@ AG.views.channels=()=>{
   const chs=AG.data.channels;
   const groups=GROUPS.map(([k,l])=>`<div class="ag-card"><div class="ag-h"><b>${l}</b></div>${chs.filter(c=>c.channel===k).map(methodRow).join('')||'<div class="note">加载中…</div>'}
     ${k==='linkedin'?'<div class="note">只处理公开企业资料或获授权的数据。网页检索命中、人工导入和授权接口分别计数；限制性查询没有结果时如实显示为「成功 · 零结果」。</div>':''}
+    ${k==='google_maps'?`<div class="note">用于深度背调时自动抓取客户门头街景（Street View）与 Google 商家展厅实拍图，并嵌入 A4 背调 PDF 报告。</div>
+      <div class="frow"><input id="ag-gm-key" type="password" placeholder="粘贴 Google Maps API Key（只保存在服务器）" style="max-width:340px">${btn('保存','agGmKey',null,1)}</div>`:''}
     ${k==='youtube'?`<div class="note">视频能在某地观看、标题带某个地名，都不能证明公司在那里；归属某家公司需要频道简介写明官网或官网链接到该频道。</div>
       <div class="frow"><input id="ag-yt-key" type="password" placeholder="粘贴 YouTube Data API Key（只保存在服务器）" style="max-width:340px">${btn('保存','agYtKey',null,1)}</div>`:''}</div>`).join('');
   const imp=`<div class="ag-card"><div class="ag-h"><b>导入</b><small class="mut">销售手里已有的线索</small></div>
@@ -35,6 +36,7 @@ AG.views.channels=()=>{
   return [['g',groups],['imp',imp],['in',inbound],['ext',ext]];
 };
 Object.assign(A,{
+  async agGmKey(){const el=$('#ag-gm-key'),k=el.value.trim();try{await api('/discovery/channels/google_maps/credential',{method:'PUT',json:{api_key:k}});el.value='';toast(k?'Google Maps Key 已保存到服务器':'已清除 Google Maps Key');AG.load(['channels']);}catch(e){toast(e.message);}},
   async agYtKey(){const el=$('#ag-yt-key'),k=el.value.trim();try{await api('/discovery/channels/youtube/credential',{method:'PUT',json:{api_key:k}});el.value='';toast(k?'YouTube Key 已保存到服务器':'已清除 YouTube Key');AG.load(['channels']);}catch(e){toast(e.message);}},
   async agImport(){
     const items=$('#ag-imp-links').value.split('\n').map(l=>l.split(',').map(s=>s.trim())).filter(a=>a[0]).map(([url,name,website])=>({url,name:name||'',website:website||''}));

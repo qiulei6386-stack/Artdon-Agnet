@@ -33,6 +33,8 @@ li { margin-bottom: 3px; }
 .cards.small .card { width: 23.2%; margin: 0 0.7% 7px; }
 .cards.fit .card img { object-fit: contain; background: #fff; }
 .cards.small .card img { height: 84px; }
+.cards.sv .card { width: 48%; margin: 0 1% 8px; }
+.cards.sv .card img { height: 145px; object-fit: cover; }
 .plain { margin: 2px 0 8px 16px; padding: 0; }
 .plain li { margin-bottom: 2px; }
 .foot { margin-top: 14px; font-size: 9px; color: #6c7388; border-top: 1px solid #dfe3ee; padding-top: 6px; }
@@ -67,6 +69,38 @@ def _photo_section(items: list[dict[str, Any]], sub_keys: tuple[str, str], empty
     return html or f'<div class="mut">{empty}</div>'
 
 
+def _streetview_section(research: dict[str, Any]) -> str:
+    sv = research.get("streetview") or {}
+    photos = sv.get("photos") or []
+    addr = sv.get("formatted_address") or ""
+    links = [x for x in (
+        f'<a href="{escape(sv["maps_url"])}">打开 Google Maps</a>' if sv.get("maps_url") else "",
+        f'<a href="{escape(sv["streetview_url"])}">打开 Google 街景 360°</a>' if sv.get("streetview_url") else "",
+    ) if x]
+    meta = []
+    if sv.get("place_name"):
+        meta.append(f'<b>Google 认证名称：</b>{escape(str(sv["place_name"]))}')
+    if addr:
+        meta.append(f'<b>核验地址：</b>{escape(str(addr))}')
+    if sv.get("rating") is not None:
+        cnt = int(sv.get("user_rating_count") or 0)
+        meta.append(f'<b>Google 评分：</b>{sv["rating"]} ★（{cnt} 条评价）')
+    if sv.get("pano_date"):
+        meta.append(f'<b>街景拍摄：</b>{escape(str(sv["pano_date"]))}')
+    if links:
+        meta.append(" &nbsp;|&nbsp; ".join(links))
+    cards = "".join(
+        f'<div class="card"><img src="{escape(str(p.get("file", "")))}"><div class="cap"><b>{escape(str(p.get("label", "")))}</b>'
+        f'<span>{escape(str(p.get("date") or sv.get("formatted_address") or "")[:48])}</span></div></div>'
+        for p in photos if p.get("file")
+    )
+    info = f'<div class="box">{"<br>".join(meta)}</div>' if meta else ""
+    if cards:
+        return f'{info}<div class="cards sv">{cards}</div>'
+    reason = escape(str(sv.get("error") or ("未配置 Google Maps API Key" if sv.get("status") == "no_key" else "暂无街景覆盖或未定位到门头")))
+    return f'{info}<div class="mut">{reason}</div>'
+
+
 def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
 
     grade = str(research.get("fit_grade") or "B")
@@ -86,6 +120,7 @@ def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
 
     prods = research.get("website_products") or []
     cases = research.get("project_cases") or []
+    sv_html = _streetview_section(research)
     case_html = _photo_section(cases, ("sector", "details"), "官网未公开项目案例，需后续跟进核实")
     prod_html = _photo_section(prods, ("category", "highlights"), "官网未直接列出产品", fit=True)
     gallery = research.get("gallery") or []
@@ -147,21 +182,24 @@ def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
       <tr><th>WhatsApp</th><td>{wa_html}</td><th>社交媒体账号</th><td>{social_html}</td></tr>
     </table>
 
-    <h2>三、客户项目案例实拍（共 {len(cases)} 项，图片取自客户官网）</h2>
+    <h2>三、Google 街景与展厅实景核验</h2>
+    {sv_html}
+
+    <h2>四、客户项目案例实拍（共 {len(cases)} 项，图片取自客户官网）</h2>
     {case_html}
 
-    <h2>四、客户产品实拍（共 {len(prods)} 项，图片取自客户官网）</h2>
+    <h2>五、客户产品实拍（共 {len(prods)} 项，图片取自客户官网）</h2>
     {prod_html}
     {f'<h2>官网其余实拍图（{len(gallery)} 张）</h2><div class="cards small">{gallery_html}</div>' if gallery_html else ''}
 
-    <h2>五、全网公开信息检索发现（Gemini Google Search）</h2>
+    <h2>六、全网公开信息检索发现（Gemini Google Search）</h2>
     <ul>{findings_html}</ul>
 
-    <h2>六、Artdon 官网匹配产品与人工核实清单</h2>
+    <h2>七、Artdon 官网匹配产品与人工核实清单</h2>
     <table><tr><th style="width:22%">Artdon 产品</th><th style="width:16%">分类</th><th style="width:34%">匹配理由</th><th style="width:28%">artdonlighting.com 链接</th></tr>{matched_rows}</table>
     <div><b>需负责人关注 / 待核实点：</b></div><ul>{unknown_html}</ul>
 
-    <h2>七、溯源证据页面与引用来源</h2>
+    <h2>八、溯源证据页面与引用来源</h2>
     <div style="font-size:9.5px"><b>抓取官网页面：</b><ul>{ev_html}</ul><b>全网检索来源：</b><ul>{src_html or '<li class="mut">无额外链接</li>'}</ul></div>
 
     <div class="foot">Artdon Lighting AI Workflow Center · raxlio.com · 本报告所有联系方式与链接均来自官网实时抓取及公开检索核验，人工确认后方可入库 CRM。</div>

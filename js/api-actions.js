@@ -59,9 +59,10 @@ Object.assign(A,{
   realSyncGz(id){job('crm:'+id,'正在同步广州 CRM',()=>api(`/leads/${id}/sync-gz`,{method:'POST'}),'已加入广州 CRM（SUKIE）同步队列，数秒后完成');},
   /* —— ② 深度背调 —— */
   discResearch(id){go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
+  discStreetview(id){job('enr:'+id,'正在抓取 Google 街景与展厅图',()=>api(`/leads/${id}/research/streetview`,{method:'POST'}),r=>{B.imgVer++;const n=(r.streetview&&r.streetview.photos||[]).length;return n?`已获取 ${n} 张街景/展厅实拍并更新 PDF`:`街景核验完成：${(r.streetview&&r.streetview.error)||'暂无可用街景'}`;});},
   discViewResearch(id){go(id,'enr');},
   discOpenPdf(id){openPdf(id);},
-  photoOpen(k){const u=SAPI.photoUrl(k);if(u)showModal('photo','实拍图 · 取自客户官网',`<img class="bigph" src="${u}" alt="">`,'',true);},
+  photoOpen(k){const u=SAPI.photoUrl(k);if(u)showModal('photo','客户实景与产品大图',`<img class="bigph" src="${u}" alt="">`,'',true);},
   /* —— ③ 审阅入库 —— */
   discReview(id){go(id,'crm');},
   async realLeadOk(id){go(id,'crm');const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST'}),'已入库 CRM');if(r)S.sel='out';},

@@ -28,6 +28,7 @@ METHODS: dict[str, dict[str, Any]] = {
     "linkedin:manual_import": {"channel": "linkedin", "label": "人工导入 · LinkedIn 企业页链接", "provider": "manual", "needs": "无（在「导入」中粘贴企业页链接）"},
     "linkedin:official_api": {"channel": "linkedin", "label": "LinkedIn 授权接口", "provider": "linkedin", "needs": "需 LinkedIn 合作伙伴授权（目前未接入）"},
     "youtube:data_api": {"channel": "youtube", "label": "YouTube Data API v3 · 搜索公开视频与频道", "provider": "youtube", "needs": "YouTube Data API Key（Google Cloud 开通，下方填写）"},
+    "google_maps:streetview": {"channel": "google_maps", "label": "Google Maps · 街景截图 + 商家展厅实拍", "provider": "google_maps", "needs": "Google Maps API Key（启用 Places API (New) / Street View Static / Maps Static）"},
 }
 
 
@@ -65,6 +66,14 @@ def youtube_key() -> str:
             cur.execute("SELECT api_key FROM discovery_credentials WHERE channel = 'youtube'")
             row = cur.fetchone()
     return (row["api_key"] if row else "") or os.environ.get("YOUTUBE_API_KEY", "")
+
+
+def google_maps_key() -> str:
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT api_key FROM discovery_credentials WHERE channel = 'google_maps'")
+            row = cur.fetchone()
+    return (row["api_key"] if row else "") or os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
 
 def _log_usage(task: str, provider: str, model: str, ok: bool, ms: int, err: str) -> None:
@@ -287,4 +296,5 @@ def availability() -> dict[str, dict[str, str]]:
         "linkedin:manual_import": {"state": "ok"},
         "linkedin:official_api": {"state": "not_connected"},
         "youtube:data_api": {"state": "ok" if youtube_key() else "not_configured"},
+        "google_maps:streetview": {"state": "ok" if google_maps_key() else "not_configured"},
     }

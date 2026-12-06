@@ -11,6 +11,7 @@ from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
 from .lead_research import run_batch_research, run_deep_research
+from .streetview_service import refresh_lead_streetview
 
 router = APIRouter(prefix="/api/v1", tags=["lead-research"])
 
@@ -116,10 +117,18 @@ def get_lead_research(lead_id: int, user: dict = Depends(require_user)):
     return row
 
 
+@router.post("/leads/{lead_id}/research/streetview")
+async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_user)):
+    try:
+        return await refresh_lead_streetview(lead_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+
 @router.get("/leads/{lead_id}/research/image/{name}")
 def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(require_user)):
-    """One product / project photo collected during research (JPEG thumbnail)."""
-    if not re.fullmatch(r"[cpg]\d{1,3}\.jpg", name):
+    """One product / project / Google Street View photo collected during research (JPEG thumbnail)."""
+    if not re.fullmatch(r"(?:[cpg]|sv|gp|gm)\d{1,3}\.jpg", name):
         raise HTTPException(status_code=404, detail="Image not found")
     path = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}" / name
     if not path.is_file():

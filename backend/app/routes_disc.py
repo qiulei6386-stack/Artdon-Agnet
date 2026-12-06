@@ -111,6 +111,14 @@ def set_youtube_key(body: dict[str, str], user: dict = Depends(require_user)):
     return {"ok": True, "configured": bool(key)}
 
 
+@router.put("/discovery/channels/google_maps/credential")
+def set_google_maps_key(body: dict[str, str], user: dict = Depends(require_user)):
+    key = (body.get("api_key") or "").strip()
+    q("""INSERT INTO discovery_credentials (channel, api_key) VALUES ('google_maps', %s)
+         ON CONFLICT (channel) DO UPDATE SET api_key=EXCLUDED.api_key, updated_at=NOW() RETURNING channel""", (key,), one=True)
+    return {"ok": True, "configured": bool(key)}
+
+
 @router.get("/discovery/presets")
 def list_presets(user: dict = Depends(require_user)):
     return [{"id": r["id"], "name": r["name"], "config": r["config_json"]} for r in q("SELECT * FROM discovery_presets ORDER BY id")]

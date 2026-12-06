@@ -13,6 +13,7 @@ from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
 from .llm_service import run_task
+from .streetview_service import fetch_lead_streetview
 
 
 def _extract_json_obj(text: str) -> dict[str, Any] | None:
@@ -229,10 +230,16 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
     await emit_event("lead", "research", lead_id, "run", f"开始深度背调：{lead['name']}（抓取官网产品/案例 + 全网检索）")
     try:
         site_url = lead["domain"] or (lead.get("profile_json") or {}).get("site", {}).get("v") or ""
-        crawled = await deep_crawl_company_site(site_url, Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}")
+        img_dir = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}"
+        crawled = await deep_crawl_company_site(site_url, img_dir)
         ext_text, web_sources = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
         matched = pick_matching_products(lead, limit=3)
         research = await synthesize_dossier_with_llm(lead, crawled, ext_text, web_sources, matched)
+        sv = await fetch_lead_streetview(lead, (research.get("company_profile") or {}).get("headquarters_address") or "", img_dir)
+        research["streetview"] = sv
+        cp_obj = research.setdefault("company_profile", {})
+        if not cp_obj.get("headquarters_address") and sv.get("formatted_address"):
+            cp_obj["headquarters_address"] = sv["formatted_address"]
         pdf_path = generate_lead_dossier_pdf(lead, research)
 
         cv = research["contacts_verified"]

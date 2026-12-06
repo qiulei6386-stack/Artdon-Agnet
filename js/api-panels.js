@@ -35,7 +35,7 @@ function photoWall(l,items,keys,empty,cls){
   return (w.length?`<div class="phs ${cls||''}">${w.map(x=>card(l.id,x.image,x.name,st(x))).join('')}</div>`:'')
     +(rest.length?`<ul class="plain">${rest.map(x=>`<li><b data-notr>${esc(x.name)}</b>${st(x)?' — '+esc(st(x)):''}</li>`).join('')}</ul>`:'')||`<div class="note">${empty}</div>`;
 }
-const allPhotos=l=>{const rj=l.research_json||{};return [...(rj.project_cases||[]),...(rj.website_products||[])].filter(x=>x.image).map(x=>[x.image,x.name]).concat((rj.gallery||[]).map(g=>[g.file,'']));};
+const allPhotos=l=>{const rj=l.research_json||{};return [...(rj.project_cases||[]),...(rj.website_products||[])].filter(x=>x.image).map(x=>[x.image,x.name]).concat((rj.gallery||[]).map(g=>[g.file,''])).concat(((rj.streetview||{}).photos||[]).map(p=>[p.file,p.label||'']));};
 
 /* 折叠分区（js/pfold.js）；没有加载时退回普通分区 */
 const fold=(k,title,sum,body,def)=>typeof PFOLD!=='undefined'?PFOLD.fold(k,title,sum,body,def):sec(title,typeof body==='function'?body():body);
@@ -104,14 +104,25 @@ function rsBox(l){
 }
 const backBar=()=>{const rb=window.RC&&window.RC.back;if(rb&&rb.reportId)return `<div class="agback">从背调报告过来<span class="sp"></span>${sm('← 返回报告','rcBack',null,1)}</div>`;const b=window.AG&&window.AG.back;return b?`<div class="agback">从运行 #${b.runId} 的结果过来<span class="sp"></span>${sm('← 返回这次运行','agBack',null,1)}</div>`:'';};
 
-/* ② 深度背调：背调报告各部分分区折叠，默认只展开项目案例实拍 */
+/* ② 深度背调：Google 街景 + 展厅实拍 + 官网产品/案例分区折叠 */
+function streetviewFold(l,prefix){
+  const sv=(l.research_json||{}).streetview||{},ph=sv.photos||[];
+  const sum=ph.length?`${ph.length} 张${sv.pano_date?' · '+esc(sv.pano_date):''}${sv.rating!=null?' · '+sv.rating+'★':''}`:(sv.status==='no_key'?'未配置 Google Maps Key':'点击抓取街景与展厅图');
+  return fold(prefix+'-sv','Google 街景与展厅实景',sum,()=>{
+    const info=[sv.place_name?`<b>${esc(sv.place_name)}</b>`:'',sv.formatted_address?esc(sv.formatted_address):'',sv.rating!=null?`评分 ${sv.rating}★（${sv.user_rating_count||0}）`:'',sv.pano_date?`街景 ${esc(sv.pano_date)}`:''].filter(Boolean).join(' · ');
+    const pics=ph.length?`<div class="phs small">${ph.map(p=>card(l.id,p.file,p.label||'',p.date||'')).join('')}</div>`:`<div class="note">${esc(sv.error||'暂未抓取 Google 街景/展厅实拍图')}</div>`;
+    const acts=`<div class="frow plinks">${sm(ph.length?'刷新街景':'抓取 Google 街景与展厅图','discStreetview',l.id,!ph.length)}${sv.streetview_url?ext(sv.streetview_url,'打开 Google 街景 ↗'):''}${sv.maps_url?ext(sv.maps_url,'Google Maps ↗'):''}</div>`;
+    return (info?`<div class="note" style="margin-bottom:6px">${info}</div>`:'')+pics+acts;
+  },true);
+}
 function report(l){
   const rj=l.research_json||{},cp=rj.company_profile||{},cv=rj.contacts_verified||{},opp=rj.artdon_opportunity||{},ex=rj.external_intel||{};
   const prods=rj.website_products||[],cases=rj.project_cases||[],matched=opp.matched_artdon_products||[],gal=rj.gallery||[],kf=ex.key_findings||[];
   const socials=(cv.socials||[]).map(s=>`${esc(s.platform)} ${ext(s.url,'链接')}`).join(' · ');
   const old=!('gallery' in rj)?'<div class="warnbox">这份背调是旧版生成的，没有实拍图。点击「重新背调」即可补上案例与产品照片。</div>':'';
   const has=v=>v?'✓':'✗',em=(cv.emails||[]).join(', ')||l.email,ph=(cv.phones||[]).concat(cv.whatsapp||[]).join(', ')||l.phone;
-  return old+fold('enr-cases','项目案例实拍',`${cases.length} 项 · 图片取自客户官网`,()=>photoWall(l,cases,['sector','details'],'官网没有公开项目案例'),true)
+  return old+streetviewFold(l,'enr')
+    +fold('enr-cases','项目案例实拍',`${cases.length} 项 · 图片取自客户官网`,()=>photoWall(l,cases,['sector','details'],'官网没有公开项目案例'),false)
     +fold('enr-prods','产品实拍',`${prods.length} 项`,()=>photoWall(l,prods,['category','highlights'],'官网没有直接列出产品','fit'),false)
     +(gal.length?fold('enr-gal','官网其余实拍图',`${gal.length} 张`,()=>`<div class="phs small">${gal.map(g=>card(l.id,g.file,'',({project:'案例页',product:'产品页',home:'首页'})[g.kind]||'')).join('')}</div>`,false):'')
     +fold('enr-contact','联系方式与公司概况',`官网 ${has(cv.website||l.domain)} · 邮箱 ${has(em)} · 电话 ${has(ph)}${cp.business_type?' · '+esc(cp.business_type):''}`,()=>`<dl class="kvg"><dt>官网</dt><dd>${ext(cv.website||l.domain)}</dd><dt>邮箱</dt><dd>${val(em)}</dd>
@@ -127,7 +138,7 @@ function scoreBox(l){const rj=l.research_json||{},g=rj.fit_grade||'·',full=type
 const rsDone=l=>!!((B.rsStates||{})[String(l.id)]||{}).report_id;
 function pEnr(l){
   const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},ns=(B.rsStates||{})[String(l.id)]||{};
-  const m=meta([l.researched_at?'最近背调 '+esc(fmtTime(l.researched_at)):'',allPhotos(l).length?`官网实拍 ${allPhotos(l).length} 张 + PDF`:'']);
+  const m=meta([l.researched_at?'最近背调 '+esc(fmtTime(l.researched_at)):'',allPhotos(l).length?`实景与产品图 ${allPhotos(l).length} 张 + PDF`:'']);
   if(rsDone(l)){const d=rsData(l),r=d&&d.report,R=window.RC;
     const top=hero('done',`背调报告${r?' v'+r.version:''}已生成${r&&!r.read?' · 未读':''}`,(rj.fit_score?scoreBox(l):'')+(r?`<div>${R?R.t2(R.REC,r.recommendation):esc(r.recommendation)} ${esc((r.conclusion||{}).reason||'')}</div>`:'')+m,
       btn('打开背调报告','rcReport',ns.report_id,1)+(l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm'))+btn('重新背调','rcStart',`${l.id}:rerun`));
@@ -146,7 +157,7 @@ function crmBody(l){
   const rj=l.research_json||{},cv=rj.contacts_verified||{},unk=(rj.artdon_opportunity||{}).risks_and_unknowns||[];
   const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]],miss=chk.filter(c=>!c[1]);
   const ph=allPhotos(l);
-  const body=(ph.length?fold('crm-photos','一眼看客户',`案例与产品实拍 ${ph.length} 张`,()=>`<div class="phs tiny">${ph.slice(0,8).map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`,true):'')
+  const body=streetviewFold(l,'crm')+(ph.length?fold('crm-photos','一眼看客户',`实景与产品实拍 ${ph.length} 张`,()=>`<div class="phs tiny">${ph.slice(0,8).map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`,false):'')
     +fold('crm-check','联系方式与待核实',chk.map(c=>`${c[0]} ${c[1]?'✓':'✗'}`).join(' · ')+(unk.length?` · ${unk.length} 项待核实`:''),()=>`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul>`
       +(miss.length?`<ul class="chk" style="margin-top:3px">${miss.map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`:'')
       +(unk.length?`<div class="note" style="margin-top:6px">仍需人工核实</div><ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`:''),false)
