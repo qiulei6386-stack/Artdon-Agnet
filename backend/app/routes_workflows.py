@@ -57,19 +57,49 @@ class WorkflowCreateReq(BaseModel):
     title: str
     template_key: str = ""
     agent_ids: list[str]
-    edges: list[list[str]] = []
+    edges: list[list[str]] | None = None
     layout: dict[str, dict[str, float | int]] = {}
 
 
-def _auto_grid(agent_ids: list[str], existing_edges: list[list[str]]) -> tuple[dict[str, dict[str, float]], list[list[str]]]:
+def _clean_edges(agent_ids: list[str], raw: list[list[str]]) -> list[list[str]]:
+    """去掉无效、自连、重复的连线；连线形成循环时拒绝（循环会让下游永远等不到上游完成）。"""
+    out: list[list[str]] = []
+    for e in raw:
+        if len(e) == 2 and e[0] in agent_ids and e[1] in agent_ids and e[0] != e[1] and [e[0], e[1]] not in out:
+            out.append([e[0], e[1]])
+    nxt: dict[str, list[str]] = {a: [] for a in agent_ids}
+    indeg = {a: 0 for a in agent_ids}
+    for a, b in out:
+        nxt[a].append(b)
+        indeg[b] += 1
+    queue = [a for a in agent_ids if indeg[a] == 0]
+    seen = 0
+    while queue:
+        a = queue.pop()
+        seen += 1
+        for b in nxt[a]:
+            indeg[b] -= 1
+            if indeg[b] == 0:
+                queue.append(b)
+    if seen != len(agent_ids):
+        raise HTTPException(status_code=400, detail="连线形成了循环，请删除其中一条再保存")
+    return out
+
+
+def _auto_grid(agent_ids: list[str], existing_edges: list[list[str]] | None) -> tuple[dict[str, dict[str, float]], list[list[str]]]:
+    """edges 为 None（旧版只勾选 AGENT）时按顺序自动串联；显式传入（包括空列表）则完全按用户连线保存。"""
     lay: dict[str, dict[str, float]] = {}
     for idx, aid in enumerate(agent_ids):
         col, row = idx % 5, idx // 5
         lay[aid] = {"x": col * 320, "y": 40 + row * 220, "s": 1}
-    edges = [e for e in existing_edges if len(e) == 2 and e[0] in agent_ids and e[1] in agent_ids]
-    if not edges:
-        edges = [[agent_ids[i], agent_ids[i + 1]] for i in range(len(agent_ids) - 1)]
-    return lay, edges
+    if existing_edges is None:
+        return lay, [[agent_ids[i], agent_ids[i + 1]] for i in range(len(agent_ids) - 1)]
+    return lay, _clean_edges(agent_ids, existing_edges)
+
+
+def _clean_layout(aids: list[str], lay: dict[str, dict[str, float | int]]) -> dict[str, dict[str, float]]:
+    return {k: {"x": round(float(v.get("x", 0))), "y": round(float(v.get("y", 0))), "s": max(0.75, min(1.85, float(v.get("s", 1))))}
+            for k, v in lay.items() if k in aids}
 
 
 @router.get("/catalog")
@@ -95,8 +125,8 @@ def create_workflow(req: WorkflowCreateReq, user: dict = Depends(require_perm("c
         raise HTTPException(status_code=400, detail="工作流名称不能为空")
     raw_key = re.sub(r"[^a-zA-Z0-9_]+", "_", req.wf_key.strip()).strip("_") or ""
     tpl_edges = next((t.get("agents_edges", []) for t in WORKFLOW_TEMPLATES if t["key"] == req.template_key), [])
-    auto_lay, edges = _auto_grid(aids, req.edges or tpl_edges)
-    lay = {k: v for k, v in (req.layout or auto_lay).items() if k in aids}
+    auto_lay, edges = _auto_grid(aids, req.edges if req.edges is not None else (tpl_edges or None))
+    lay = _clean_layout(aids, req.layout or auto_lay)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if not raw_key or raw_key in ("lead", "quote", "doc"):
@@ -123,15 +153,18 @@ def update_workflow(wf_key: str, req: WorkflowCreateReq, user: dict = Depends(re
     aids = [a for a in dict.fromkeys(req.agent_ids) if a in VALID_AGENT_IDS]
     if not aids:
         raise HTTPException(status_code=400, detail="请至少选择 1 个预设 AGENT")
+    title = req.title.strip()[:40]
+    if not title:
+        raise HTTPException(status_code=400, detail="工作流名称不能为空")
     auto_lay, edges = _auto_grid(aids, req.edges)
-    lay = {k: v for k, v in (req.layout or auto_lay).items() if k in aids}
+    lay = _clean_layout(aids, req.layout or auto_lay)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """UPDATE user_workflows SET title=%s, agent_ids_json=%s::jsonb, edges_json=%s::jsonb, layout_json=%s::jsonb, updated_at=NOW()
                    WHERE user_id=%s AND wf_key=%s
                    RETURNING wf_key, title, base_scene, is_builtin, agent_ids_json, edges_json, layout_json""",
-                (req.title.strip()[:40], json.dumps(aids), json.dumps(edges), json.dumps(lay), user["uid"], wf_key),
+                (title, json.dumps(aids), json.dumps(edges), json.dumps(lay), user["uid"], wf_key),
             )
             row = cur.fetchone()
             if not row:
