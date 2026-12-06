@@ -83,15 +83,17 @@ function renderPop(sc,f,vs){
     setHTML(Bd,`<div class="kv"><div>${esc(d.desc)}</div></div>`+(id==='r1'?renderResR1():''));
     setHTML(X,'');setHTML(AC,'');setHTML(E,'');
   }else{
-    const n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w);
+    const n=w.n,c=w.c,pc=Math.round(n.progress*100),why=whyLine(w),mi=window.AGENT_RECS?window.AGENT_RECS.modelInfo(id,d):null;
     const nav=sc.order.filter(x=>sc.defs[x].kind!=='res').map(x=>`<button class="s-${vs[x].cls}${x===id?' on':''}" data-act="sel" data-v="${x}">${stepNo(sc,x)} ${esc(sc.lay[x].name)}</button>`).join('');
     setHTML(H,`<h3><span class="rbw st-${w.cls}${w.held?' held':''}">${robotSVG(sc.id,id)}</span><span class="t">${stepNo(sc,id)} · ${esc(l.name)}</span><span class="badge s-${w.cls}">${esc(w.txt)}</span>${tools}</h3>
-      <div class="meta">机器人：${robotMood(w)} · ${TYPE[d.type][1]}${d.agg?'':' · <b data-notr>'+esc(f.label)+'</b>'}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div><div class="nav">${nav}</div>`);
+      <div class="meta">${mi?`<span class="mtag m-${mi.cls}" title="${esc(mi.full)}">${esc(mi.label)}</span> · `:''}机器人：${robotMood(w)}${d.agg?'':' · <b data-notr>'+esc(f.label)+'</b>'}${n.attempt>1?' · 第 '+n.attempt+' 次执行':''}</div><div class="nav">${nav}</div>`);
     if(H._nav!==id){H._nav=id;const on=H.querySelector('.nav .on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});}
-    if(live){setHTML(P,'');setSecs(LV,live);setHTML(Bd,'');setHTML(X,'');setHTML(AC,'');}
+    const rec=(w.cls!=='run'&&window.AGENT_RECS)?window.AGENT_RECS.renderBox(sc,f,id,w):'';
+    if(live){setHTML(P,rec);setSecs(LV,live);setHTML(Bd,'');setHTML(X,'');setHTML(AC,'');}
     else{
       setSecs(LV,[]);
-      setHTML(P,n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'');
+      const prog=n.status==='running'&&!w.held?`<div class="pg"><i style="width:${pc}%"></i></div><div class="pgt">进度 ${pc}%${n.pending?' · 等待模型返回':''}</div>`:n.status==='queued'?`<div class="pgt">排队中，预计 ${Math.ceil(n.timer)} 秒后开始（模拟）</div>`:'';
+      setHTML(P,rec+prog);
       const acts=(d.acts?d.acts(c):[]).slice();if(n.status==='failed'){acts.unshift(B('重试','retry',id,1));if(n.aiErr)acts.push(B('改用演示输出','useDemo',id),B('模型设置','work','cfg'));}
       else if(d.ai&&T(d.ai,c))acts.push(B('模型设置','work','cfg'));
       setHTML(AC,acts.length?`<div class="hero h-${w.cls}"><div class="ht">${esc(taskLine(w))}</div>${why?`<div class="hd">${esc(why)}</div>`:''}<div class="acts">${acts.map(a=>btn(esc(a.t),a.a,a.v,a.p)).join('')}</div></div>`:'');

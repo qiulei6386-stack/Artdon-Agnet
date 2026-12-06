@@ -27,7 +27,7 @@ document.addEventListener('change',e=>{
 });
 let ptr=null;
 stage.addEventListener('pointerdown',e=>{
-  if(e.button!==0||e.target.closest('.ui'))return;
+  if(e.button!==0||e.target.closest('.ui, button'))return;
   const rz=e.target.closest('.n-rz'),ne=e.target.closest('.node'),sc=cur();
   if(rz&&ne){
     const nid=ne.dataset.id,lay=sc.lay[nid];

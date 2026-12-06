@@ -153,3 +153,31 @@ html[data-theme=light] #pCustList{background:#f1f4fb}
 html[data-theme=light] .nsz{background:#f1f5f9}
 .nsz button{padding:1px 6px!important;font-size:11.5px;border-radius:0;line-height:18px}
 .nsz .nsz-v{font:600 11px var(--mono);min-width:38px;color:var(--fg)}
+
+/* —— 模型短标、卡片一键「▶ 派活」与智能推荐派活框 —— */
+.node .ty.m-ai,.mtag.m-ai{color:#93c5fd;border-color:rgba(56,189,248,.42);background:rgba(56,189,248,.12)}
+.node .ty.m-r,.mtag.m-r{color:#a5b4fc;border-color:rgba(129,140,248,.35);background:rgba(129,140,248,.1)}
+.node .ty.m-a,.mtag.m-a{color:#6ee7b7;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.09)}
+.node .ty.m-m,.mtag.m-m{color:#fcd34d;border-color:rgba(245,158,11,.42);background:rgba(245,158,11,.1)}
+.mtag{display:inline-block;padding:0 6px;border-radius:5px;border:1px solid;font:600 11px var(--mono)}
+.node .nf .badge{max-width:118px}
+.n-go{
+  flex:none;margin-left:auto;margin-right:12px;padding:1px 7px;font-size:10.5px;font-weight:600;border-radius:999px;
+  border:1px solid rgba(56,189,248,.45);background:rgba(56,189,248,.12);color:#bae6fd;line-height:17px;
+}
+.n-go:hover{background:rgba(56,189,248,.24);border-color:#38bdf8;color:#fff}
+html[data-theme=light] .n-go{background:#eff6ff;color:#1d4ed8;border-color:rgba(37,99,235,.4)}
+.rec-box{
+  border:1px solid rgba(56,189,248,.35);background:linear-gradient(160deg,rgba(15,28,50,.88),rgba(12,19,35,.92));
+  border-radius:10px;padding:9px 10px;margin:0 0 10px;
+}
+html[data-theme=light] .rec-box{background:#f5f9ff;border-color:rgba(37,99,235,.28)}
+.rec-hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.rec-list{display:flex;flex-direction:column;gap:5px}
+.rec-it{display:block;width:100%;text-align:left;white-space:normal;padding:7px 9px;border-radius:8px;border:1px solid rgba(148,163,184,.22);background:rgba(30,41,59,.45)}
+.rec-it.pri{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.14)}
+.rec-it:hover{border-color:#38bdf8}
+.rec-it b{display:block;font-size:12.5px;font-weight:600}
+.rec-it small{display:block;font-size:11px;color:var(--mut);margin-top:1px}
+html[data-theme=light] .rec-it{background:#fff}
+html[data-theme=light] .rec-it.pri{background:#eff6ff;border-color:rgba(37,99,235,.5);color:#0f172a}

@@ -10,8 +10,8 @@ function build(){
   for(const e of sc.edges){const b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(b,f);els.e.push({e,b,f});}
   for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
-    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
-      els.n[id]={el,nm:el.querySelector('.nm'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),bar:el.querySelector('.bar i')};
+    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span><button class="n-go" data-act="agentWorkOpen" data-v="${id}" title="手动派活 · 查看智能推荐">▶ 派活</button></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
+      els.n[id]={el,nm:el.querySelector('.nm'),ty:el.querySelector('.ty'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),go:el.querySelector('.n-go'),bar:el.querySelector('.bar i')};
       el.querySelector('.ic').innerHTML=robotSVG(sc.id,id);el.style.height=d.h+'px';}
     el.style.width=d.w+'px';nodesEl.append(el);}
   pop._edit=null;
@@ -100,8 +100,11 @@ function render(){
     if(d.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+dg;}continue;}
     const w=vs[id]=vw(sc,f,id),n=w.n,c='node st-'+w.cls+(w.held?' held':'')+(sel?' sel':'');
     if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+w.cls;}
+    const mi=window.AGENT_RECS?window.AGENT_RECS.modelInfo(id,d):null;
+    if(mi){setText(r.ty,mi.label);if(r.ty._tt!==mi.full){r.ty._tt=mi.full;r.ty.title=mi.full;}const tc='ty m-'+mi.cls;if(r.ty._cl!==tc){r.ty._cl=tc;r.ty.className=tc;}}
     setText(r.bd,w.txt);setText(r.tk,taskLine(w));if(r.tk._tt!==r.tk._t){r.tk._tt=r.tk._t;r.tk.title=r.tk._t;}
     const pc=Math.round(n.progress*100);setText(r.pc,(n.status==='running'&&!w.held?pc+'%':'')+(n.attempt>1?' 第'+n.attempt+'次':''));
+    r.go.hidden=(w.cls==='run');
     const bw=(n.status==='idle'||n.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
     /* 其他客户停在此节点的提示点 */
     let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.slice(0,4).map(x=>`<i class="s-${x.cls}"></i>`).join('')+(ot.length>4?`<small>+${ot.length-4}</small>`:'');const ott=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}

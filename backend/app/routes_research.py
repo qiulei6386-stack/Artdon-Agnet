@@ -4,10 +4,12 @@ from pathlib import Path
 import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from .auth import require_user
 from .config import settings
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
+from .events import emit_event
 from .lead_research import run_batch_research, run_deep_research
 
 router = APIRouter(prefix="/api/v1", tags=["lead-research"])
@@ -43,6 +45,57 @@ async def trigger_pending_research(user: dict = Depends(require_user)):
     if ids:
         asyncio.create_task(run_batch_research(ids))
     return {"queued": len(ids), "lead_ids": ids}
+
+
+class ScoreResearchReq(BaseModel):
+    min_score: int = 75
+    include_unscored: bool = False
+    rerun_stale: bool = False
+    limit: int = 8
+
+
+@router.post("/leads/research-by-score")
+async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(require_user)):
+    min_score = max(0, min(100, int(req.min_score)))
+    lim = max(1, min(15, int(req.limit)))
+    score_expr = """GREATEST(
+        COALESCE(sc.score, 0),
+        COALESCE(
+            NULLIF(l.research_json->>'fit_score','')::int,
+            NULLIF(l.profile_json->'fit_score'->>'v','')::int,
+            CASE WHEN l.profile_json->'fit_grade'->>'v' = 'A' THEN 88 ELSE 0 END
+        )
+    )"""
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            if req.rerun_stale:
+                cur.execute(
+                    f"""SELECT l.id FROM crm_leads l
+                        LEFT JOIN LATERAL (SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1) sc ON TRUE
+                        WHERE l.research_status = 'done' AND l.status <> 'dropped'
+                          AND {score_expr} >= %s
+                          AND (NOT (l.research_json ? 'gallery') OR l.researched_at IS NULL OR l.researched_at < NOW() - INTERVAL '7 days')
+                        ORDER BY {score_expr} DESC, l.id ASC LIMIT %s""",
+                    (min_score, lim),
+                )
+            else:
+                cur.execute(
+                    f"""SELECT l.id FROM crm_leads l
+                        LEFT JOIN LATERAL (SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1) sc ON TRUE
+                        WHERE l.research_status IN ('pending', 'failed') AND l.status <> 'dropped'
+                          AND ({score_expr} >= %s OR (%s AND {score_expr} = 0))
+                        ORDER BY {score_expr} DESC, l.id ASC LIMIT %s""",
+                    (min_score, req.include_unscored, lim),
+                )
+            ids = [int(r["id"]) for r in cur.fetchall()]
+            if ids:
+                cur.execute("UPDATE crm_leads SET research_status = 'running', updated_at = NOW() WHERE id = ANY(%s)", (ids,))
+        conn.commit()
+    if ids:
+        asyncio.create_task(run_batch_research(ids))
+        label = f"重跑 ≥{min_score} 分旧报告" if req.rerun_stale else f"手动触发 ≥{min_score} 分背调"
+        await emit_event("lead", "research", "manual", "run", f"{label}：已启动 {len(ids)} 家客户深度背调")
+    return {"queued": len(ids), "lead_ids": ids, "min_score": min_score}
 
 
 @router.get("/leads/{lead_id}/research")
