@@ -15,6 +15,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from local_login import login  # noqa: E402
+
 BASE = os.environ.get("BASE", "http://127.0.0.1:8100") + "/api/v1"
 TOK: dict[str, str] = {}
 results: list[tuple[str, bool, str]] = []
@@ -69,8 +72,8 @@ LOCKED = ["TL-20-3K-24", "20W", "3000K", "Ra>90", "USD 18.50/pc", "500 pcs", "EX
 def main():
     from PIL import Image
     import numpy as np
-    TOK["admin"] = call("POST", "/auth/login", {"username": "admin", "password": "local-admin"})["token"]
-    TOK["sales2"] = call("POST", "/auth/login", {"username": "sales2", "password": "local-sales2"})["token"]
+    TOK["admin"] = login(BASE, "admin", "local-admin")
+    TOK["sales2"] = login(BASE, "sales2", "local-sales2")
     call("POST", "/agent/dev/state", {"search_timeout": False, "site_down": False})
     files = {f["name"]: f["id"] for f in call("POST", "/agent/dev/samples")}
     img, spec, prop, quote = files["lumeo-tl20-photo.jpg"], files["lumeo-tl20-spec.pdf"], files["hotel-lobby-proposal.docx"], files["quote-two-sheets.xlsx"]
@@ -147,7 +150,7 @@ def main():
     r = call("POST", "/agent/tasks", payload)
     dup = call("POST", "/agent/tasks", payload)
     check("同一派单重复投递不建第二个任务", dup["task_id"] == r["task_id"] and dup["duplicate"], f"任务 #{r['task_id']}")
-    TOK["admin"] = call("POST", "/auth/login", {"username": "admin", "password": "local-admin"})["token"]  # 关掉页面后重新登录
+    TOK["admin"] = login(BASE, "admin", "local-admin")  # 关掉页面后重新登录
     dt = wait_task(r["task_id"])
     dl = {x["key"]: x for x in dt["task"]["result_json"]["deliverables"]}
     check("超时后部分完成：去背图可取回，外部核验列为待办", dt["task"]["status"] == "partial" and dl["cutout"]["status"] == "ok" and dl["verify"]["status"] == "pending",

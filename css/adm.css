@@ -70,6 +70,8 @@
 .adm-mx .y{color:var(--done)} .adm-mx .n{color:var(--dim)}
 .adm-split{display:flex;gap:14px;align-items:flex-start}
 .adm-list{flex:1;min-width:0;overflow:auto;max-height:calc(100vh - 250px)}
+.adm-list .adm-t{min-width:620px} .adm-list .adm-t td:first-child,.adm-list .adm-t td:last-child{white-space:nowrap}
+.adm-scrim{display:none}
 .adm-drawer{flex:none;width:400px;max-width:46%;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px 16px;position:sticky;top:0;max-height:calc(100vh - 250px);overflow:auto;font-size:13px;animation:admSlide .22s cubic-bezier(.2,.8,.3,1)}
 @keyframes admSlide{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
 .adm-dh{display:flex;align-items:flex-start;gap:8px;margin-bottom:10px} .adm-dh>div{flex:1;min-width:0}
@@ -127,7 +129,8 @@
 @keyframes admPop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 .au-done h3{margin:6px 0 0} .au-done p{margin:0 0 10px;color:var(--mut);font-size:13px;max-width:320px}
 @media (max-width:980px){.adm-two{grid-template-columns:1fr}.adm-split{flex-direction:column}.adm-drawer{width:100%;max-width:none;position:static;max-height:none;order:-1}.adm-list{max-height:none;width:100%}.adm-form.three{grid-template-columns:1fr}}
-@media (max-width:760px){.adm-nav{position:absolute;z-index:3;top:0;bottom:0;left:0;transform:translateX(-100%);transition:transform .2s;box-shadow:6px 0 24px rgba(0,0,0,.3)}#adm.navopen .adm-nav{transform:none}.adm-burger{display:inline-block}.adm-body{padding:12px}.adm-head{padding:8px 12px}
+@media (max-width:760px){#adm.navopen .adm-scrim{display:block;position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.4)}.adm-pipe{flex-wrap:wrap}.adm-pipe>div{min-width:calc(50% - 4px)}.au-card{min-height:0}.adm-kv{grid-template-columns:80px 1fr}.adm-price{grid-template-columns:1fr 1fr}.adm-price>div:first-child{grid-column:1/-1}.adm-req,.adm-temp{flex-direction:column;align-items:stretch}
+  .adm-nav{position:absolute;z-index:3;top:0;bottom:0;left:0;transform:translateX(-100%);transition:transform .2s;box-shadow:6px 0 24px rgba(0,0,0,.3)}#adm.navopen .adm-nav{transform:none}.adm-burger{display:inline-block}.adm-body{padding:12px}.adm-head{padding:8px 12px}
   .au-side{display:none}.au-main{padding:26px 20px}.adm-form.two{grid-template-columns:1fr}.adm-t th,.adm-t td{padding:8px 9px}.adm-search{width:100%;margin-left:0}}
 @media (prefers-reduced-motion:reduce){#adm,#authx,.adm-drawer,.adm-body.in>.ag-b,.au-done i{animation:none}}
 /* 2FA：二维码、密钥、恢复码；账号页补充 */

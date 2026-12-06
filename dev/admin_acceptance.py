@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Acceptance checks for accounts, 2FA login and role limits against the LOCAL stack (dev/run_local.sh, fresh dev/reset_local_db.py).
   python3 dev/admin_acceptance.py
-The built-in admin must pass Google Authenticator; this script binds a TOTP secret for the LOCAL admin and computes codes itself."""
-import base64
-import hashlib
-import hmac
+The built-in admin must pass Google Authenticator: dev/local_login.py binds it for the LOCAL admin and computes the codes."""
 import json
 import os
-import struct
+import sys
 import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from local_login import login  # noqa: E402
+
 BASE = os.environ.get("BASE", "http://127.0.0.1:8100") + "/api/v1"
-SECRET_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".data", "local-admin-totp.txt")
 res: list[tuple[str, bool]] = []
 
 
@@ -27,36 +26,18 @@ def call(method, path, body=None, tok=None, headers=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
-def totp(secret: str, at: float | None = None) -> str:
-    key = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
-    d = hmac.new(key, struct.pack(">Q", int((at or time.time()) // 30)), hashlib.sha1).digest()
-    o = d[-1] & 15
-    return f"{(struct.unpack('>I', d[o:o + 4])[0] & 0x7FFFFFFF) % 1000000:06d}"
-
-
 def ok(name, cond, detail=""):
     res.append((name, bool(cond)))
     print(("PASS " if cond else "FAIL ") + name + (" — " + str(detail)[:150] if detail else ""))
 
 
 def admin_login() -> str:
-    """Password + TOTP for the local admin; binds the authenticator on first use and keeps the LOCAL secret in dev/.data/."""
+    """Password, then Google Authenticator for the local admin (binds it on first use; see dev/local_login.py)."""
     s, r = call("POST", "/auth/login", {"username": "admin", "password": os.environ.get("ADMIN_PASSWORD", "local-admin")})
     ok("管理员密码通过后要求 Google 验证，不直接发放令牌", s == 200 and r.get("mfa_required") and "token" not in r)
-    mt = r["mfa_token"]
-    if r["mfa_setup_required"]:
-        secret = call("POST", "/auth/2fa/setup", {"mfa_token": mt}, headers={"X-MFA-Token": mt})[1]["secret_manual"]
-        os.makedirs(os.path.dirname(SECRET_FILE), exist_ok=True)
-        open(SECRET_FILE, "w").write(secret)
-    else:
-        secret = open(SECRET_FILE).read().strip()
-    ok("错误的验证码被拒绝", call("POST", "/auth/2fa/verify", {"mfa_token": mt, "code": "000000"}, headers={"X-MFA-Token": mt})[0] == 401)
-    s, r = call("POST", "/auth/2fa/verify", {"mfa_token": mt, "code": totp(secret)}, headers={"X-MFA-Token": mt})
-    if s != 200:      # the 30-second step was already used by an earlier login: wait for the next one
-        time.sleep(31 - time.time() % 30)
-        s, r = call("POST", "/auth/2fa/verify", {"mfa_token": mt, "code": totp(secret)}, headers={"X-MFA-Token": mt})
-    ok("验证码正确后登录成功", s == 200 and r.get("token"), r.get("detail"))
-    return r["token"]
+    tok = login(BASE, "admin", os.environ.get("ADMIN_PASSWORD", "local-admin"), wrong_code_check=lambda st: ok("错误的验证码被拒绝", st == 401))
+    ok("验证码正确后登录成功", bool(tok))
+    return tok
 
 
 def main():
@@ -92,6 +73,22 @@ def main():
     ok("管理员能过审批的权限检查（400 = 报价不存在）", call("POST", "/quotes/999999/approve", {}, admin)[0] == 400)
     rl = call("GET", "/auth/roles", tok=sales)[1]
     ok("权限表可读，含 6 种角色", len(rl["roles"]) == 6 and any(p["key"] == "can_approve_quote" and "manager" in p["roles"] and "sales" not in p["roles"] for p in rl["perms"]))
+
+    print("\n3b. 只读访客：能看不能改")
+    viewer = login(BASE, "viewer2", "local-viewer2")
+    ok("只读访客能看报价与客户", call("GET", "/quotes", tok=viewer)[0] == 200 and call("GET", "/leads", tok=viewer)[0] == 200)
+    s, r = call("POST", "/quotes/parse", {"command": "给 X 做报价：20W 导轨射灯，500 套"}, viewer)
+    ok("只读访客不能创建 / 解析报价", s == 403, r.get("detail"))
+    ok("只读访客不能录入线索、上传资料、发起搜客或背调", all(call("POST", p, b, viewer)[0] == 403 for p, b in
+       (("/leads", {"name": "x"}), ("/discovery/run", {}), ("/research/tasks", {}), ("/agent/tasks", {"goal": "x"}), ("/ppt/generate", {}))))
+    ok("只读访客可以使用自己的 GPT 会话、保存自己的布局", call("POST", "/agent/conversations", {"title": "只读访客"}, viewer)[0] == 200
+       and call("PUT", "/workflows/lead/layout", {"layout": {}}, viewer)[0] != 403)
+    ok("只读访客可以改自己的密码（接口可达）", call("POST", "/auth/change-password", {"old_password": "wrong", "new_password": "x"}, viewer)[0] == 400)
+    vid = next(x["id"] for x in users if x["username"] == "viewer2")
+    call("PATCH", f"/users/{vid}", {"role": "sales"}, admin)
+    ok("改成外贸业务后，同一个登录立刻可以写", call("POST", "/leads", {"name": "Viewer Upgrade Test Co"}, viewer)[0] == 200)
+    call("PATCH", f"/users/{vid}", {"role": "viewer"}, admin)
+    ok("改回只读访客后立刻不能写", call("POST", "/leads", {"name": "Viewer Downgrade Test Co"}, viewer)[0] == 403)
 
     print("\n4. 改角色、停用立即生效")
     ok("改为主管", call("PATCH", f"/users/{uid}", {"role": "manager"}, admin)[0] == 200)
