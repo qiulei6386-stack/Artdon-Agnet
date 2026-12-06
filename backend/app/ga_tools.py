@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 import httpx
 from . import ga_files as F
 from .ga_image import alpha_of, check_cutout, remove_background, white_version
-from .ga_llm import CapError, image_part, mode_of, chat, web_search
+from .ga_llm import CapError, image_part, mode_of, chat, q, web_search
 from .ga_writer import facts_from, locked_values, missing_locked, write
 
 TOOLS: dict[str, dict[str, Any]] = {
@@ -178,8 +178,37 @@ async def t_sheet_sum(c: Ctx, a: dict) -> dict:
             "note": f"工作表「{sheet}」：{len(lines)} 行，{head[qi]} × {head[pi]}，合计 {cur} {total:,.2f}"}
 
 
+def _task_context_source(c: Ctx) -> str:
+    """Gather grounded lead dossier, Artdon catalog, and pipeline summary when write_text runs without uploaded files."""
+    parts: list[str] = []
+    goal = str(c.task.get("goal") or "").strip()
+    refs = c.task.get("record_refs") or []
+    src_json = c.task.get("source_json") or {}
+    lead_id = next((r.get("id") for r in refs if r.get("type") == "lead" and r.get("id")), None) or src_json.get("lead_id")
+    if lead_id:
+        lead = q("SELECT id, name, country, domain, email, phone, ai_note, research_json FROM crm_leads WHERE id=%s", (int(lead_id),), one=True)
+        if lead:
+            rj = lead.get("research_json") or {}
+            parts.append("【客户档案】\n" + json.dumps({
+                "name": lead["name"], "country": lead["country"], "domain": lead["domain"],
+                "fit_score": rj.get("fit_score"), "summary": rj.get("executive_summary") or lead.get("ai_note"),
+                "profile": rj.get("company_profile"), "opportunity": rj.get("artdon_opportunity"),
+            }, ensure_ascii=False)[:3000])
+    cat = q("SELECT name, sku, category, url FROM product_catalog LIMIT 8", many=True) or []
+    if cat:
+        parts.append("【Artdon 官网产品库】\n" + "\n".join(f"- {x['name']} ({x['category'] or ''}) {x['url'] or ''}".strip() for x in cat))
+    if not lead_id or any(k in goal for k in ("简报", "汇总", "CRM", "跟进")):
+        rows = q("SELECT name, country, status, research_status, in_crm, gz_customer_code, draft_status FROM crm_leads ORDER BY id DESC LIMIT 10", many=True) or []
+        if rows:
+            parts.append("【最近客户推进】\n" + "\n".join(f"- {r['name']} ({r['country'] or ''}): research={r['research_status']}, in_crm={r['in_crm']}, gz={r['gz_customer_code'] or '未同步'}, draft={r['draft_status']}" for r in rows))
+    note = (c.task.get("constraints_json") or {}).get("note") or ""
+    if goal:
+        parts.append(f"【任务要求】\n{goal}" + (f"\n限制：{note}" if note else ""))
+    return "\n\n".join(parts)
+
+
 async def t_write_text(c: Ctx, a: dict) -> dict:
-    source = "\n".join(c.text_of(s) for s in a.get("from", []) if c.text_of(s)) or a.get("source", "")
+    source = "\n".join(c.text_of(s) for s in a.get("from", []) if c.text_of(s)) or a.get("source", "") or _task_context_source(c)
     if not source:
         raise ToolFailed("missing_input", "没有可写稿的材料（规格书或方案）", False)
     extra = ""
@@ -188,7 +217,8 @@ async def t_write_text(c: Ctx, a: dict) -> dict:
         extra = ("Model and key specs were checked against the brand's official page: " + ver["source"]["url"]) if ver.get("all_ok") else "Some specs could not be matched on the official page; see verification notes."
     elif a.get("verify_pending"):
         extra = "External verification against the brand website is pending; values are taken from the supplied spec sheet."
-    res = await write(c.owner, a["kind"], source, instruction=a.get("instruction", ""), extra=extra, task=c.task["id"])
+    instr = a.get("instruction", "") or str(c.task.get("goal") or "")
+    res = await write(c.owner, a["kind"], source, instruction=instr, extra=extra, task=c.task["id"])
     key = a.get("key", a["kind"])
     art = c.artifact(f"{key}.txt", res["text"].encode("utf-8"), key, "text/plain", meta={k: res[k] for k in ("missing", "removed_claims", "writer")})
     return {**res, "file_id": art["id"], "files": [art["id"]], "note": f"{res['writer']} 写出 {key}；锁定值缺失：{'无' if not res['missing'] else '、'.join(res['missing'])}"}
