@@ -42,6 +42,13 @@ def is_blocked_directory(domain: str) -> bool:
     return any(d.startswith(p) or ("." + p) in d for p in BLOCKED_PREFIXES)
 
 
+def page_text(html: str) -> str:
+    """Readable body text of one page: no head / nav, and headings or paragraphs end with a sentence break."""
+    body = re.sub(r"<(head|nav)\b.*?</\1>", " ", html, flags=re.I | re.S)
+    body = re.sub(r"</(h[1-6]|p|li|tr|div)>", ". ", body, flags=re.I)
+    return re.sub(r"(\.\s*){2,}", ". ", _strip_html(body)).strip(" .")
+
+
 def _strip_html(html: str) -> str:
     cleaned = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", html, flags=re.I | re.S)
     cleaned = re.sub(r"<[^>]+>", " ", cleaned)
@@ -80,7 +87,10 @@ async def _fetch_html(client: httpx.AsyncClient, url: str) -> tuple[str, str]:
     return str(resp.url), resp.text[:400_000]
 
 
-async def crawl_company_site(url: str) -> dict[str, Any]:
+SOCIAL_LINK_RE = re.compile(r'href=["\'](https?://(?:[a-z0-9-]+\.)?(?:linkedin\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com)/[^"\'#\s]+)', re.I)
+
+
+async def crawl_company_site(url: str, transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
     target = url.strip()
     if not target:
         return {"reachable": False, "error": "empty_url"}
@@ -88,7 +98,7 @@ async def crawl_company_site(url: str) -> dict[str, Any]:
         target = "https://" + target
 
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0, headers={"User-Agent": UA}) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0, headers={"User-Agent": UA}, transport=transport) as client:
             final_url, home_html = await _fetch_html(client, target)
             dom = normalize_domain(final_url)
             if is_blocked_directory(dom):
@@ -125,6 +135,10 @@ async def crawl_company_site(url: str) -> dict[str, Any]:
             "phones": phones,
             "whatsapp": whatsapps,
             "evidence_urls": [u for u, _ in pages],
+            "pages": [{"url": u, "title": (re.search(r"<title[^>]*>(.*?)</title>", h, re.I | re.S) or [None, ""])[1].strip()[:200],
+                       "text": page_text(h)[:5000],
+                       "published": (re.search(r"article:published_time['\"]\s+content=['\"]([^'\"]+)", h) or [None, ""])[1][:10]} for u, h in pages],
+            "socials": list(dict.fromkeys(unescape(u).split("?")[0].rstrip("/") for u in SOCIAL_LINK_RE.findall(all_html)))[:12],
             "text_snippet": all_text[:2800],
         }
     except Exception as exc:

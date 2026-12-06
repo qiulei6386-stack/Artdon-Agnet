@@ -1,0 +1,94 @@
+/* GPT 通用 Agent：会话侧栏 + 主对话区 + 任务详情 + 能力矩阵；画布节点工作区共用 .ga-* 小部件 */
+#gaw{position:fixed;left:0;right:0;top:50px;bottom:0;z-index:70;background:var(--bg);display:flex;flex-direction:column;border-top:1px solid var(--line);animation:gaIn .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes gaIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#gaw.drop::after{content:'松开即可加入附件';position:absolute;inset:60px 16px 16px;border:2px dashed var(--acc);border-radius:14px;display:grid;place-items:center;font-size:16px;color:var(--fg);background:rgba(125,139,255,.10);pointer-events:none}
+#gaw .ga-wrap{flex:1;display:flex;min-height:0}
+#gaw .ga-side{flex:none;width:260px;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--panel);border-right:1px solid var(--line);min-height:0;transition:margin .2s}
+#gaw.noside .ga-side{margin-left:-260px}
+#gaw .ga-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
+#gaw .ga-main>[data-k=msgs]{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#gaw .ga-main>[data-k=msgs] .ga-msgs{flex:1;min-height:0}
+#gaw .ga-side>[data-k=s-list]{flex:1;min-height:0;display:flex;flex-direction:column}
+#bGa.on,#bGa:hover{border-color:var(--acc)}
+.ga-st{display:flex;flex-direction:column;gap:6px}
+.ga-st input{width:100%}
+.ga-cl{overflow:auto;display:flex;flex-direction:column;gap:3px;min-height:0}
+.ga-ci{display:flex;align-items:center;border:1px solid transparent;border-radius:8px}
+.ga-ci>button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:0;background:none;padding:6px 8px;text-align:left}
+.ga-ci b{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ga-ci small{font-size:11px;color:var(--dim)}
+.ga-ci.on{border-color:var(--acc);background:rgba(125,139,255,.12)}
+.ga-ci .ga-ops{display:none;flex:none}
+.ga-ci:hover .ga-ops,.ga-ci.on .ga-ops{display:flex}
+.ga-ops button{padding:1px 5px;font-size:12px}
+.ga-refs{padding:6px 18px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+.ga-msgs{flex:1;overflow:auto;padding:16px 18px 8px;display:flex;flex-direction:column;gap:12px;max-width:920px;width:100%;margin:0 auto;box-sizing:border-box}
+.ga-intro{border:1px dashed var(--line);border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.7;color:var(--fg)}
+.ga-dev{margin-top:8px}
+.ga-m{display:flex;flex-direction:column;gap:3px;animation:gaIn .18s ease-out}
+.ga-m.u{align-items:flex-end}
+.ga-b{max-width:82%;padding:9px 13px;border-radius:13px;font-size:13.5px;line-height:1.65;border:1px solid var(--line);background:var(--panel);word-break:break-word}
+.ga-m.u .ga-b{background:rgba(125,139,255,.16);border-color:rgba(125,139,255,.35)}
+.ga-m.a .ga-b{max-width:92%}
+.ga-src{margin-bottom:4px;font-size:12px}
+.ga-act{display:flex;gap:4px;align-items:center;opacity:.55;transition:opacity .15s}
+.ga-m:hover .ga-act{opacity:1}
+.ga-act button{padding:1px 7px;font-size:11.5px}
+.ga-typing{display:inline-block;animation:gaBlink 1s infinite}
+@keyframes gaBlink{50%{opacity:.25}}
+.ga-cites{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:12.5px}
+.ga-cites ol{margin:4px 0 0 18px;padding:0}
+.ga-cites a{color:var(--acc)}
+.ga-att{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px;max-width:920px;width:100%;margin:0 auto;box-sizing:border-box}
+.ga-att:empty{display:none}
+.ga-fs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ga-fc{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:9px;padding:3px 7px;font-size:12px;background:var(--panel2);max-width:220px}
+.ga-fc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ga-fc img{height:38px;width:38px;object-fit:contain;border-radius:5px}
+.ga-fc.img{padding:3px}
+.ga-ph{display:inline-block;width:38px;height:38px;border-radius:5px;background:var(--panel2);animation:gaBlink 1.2s infinite}
+.ga-modes{display:flex;gap:5px;align-items:center;padding:8px 18px 4px;max-width:920px;width:100%;margin:0 auto;box-sizing:border-box;flex-wrap:wrap}
+.ga-modes button{padding:2px 11px;border-radius:14px;font-size:12.5px;color:var(--mut)}
+.ga-modes button.on{border-color:var(--acc);color:var(--fg);background:rgba(125,139,255,.16)}
+.ga-comp{display:flex;gap:8px;align-items:flex-end;padding:4px 18px 14px;max-width:920px;width:100%;margin:0 auto;box-sizing:border-box}
+.ga-comp textarea{flex:1;resize:vertical;min-height:44px;max-height:220px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:11px}
+.ga-task{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.ga-steps{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+.ga-step{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
+.ga-step.s-done{color:var(--done);border-color:rgba(79,196,139,.5)}
+.ga-step.s-running{color:var(--run);border-color:var(--run);animation:gaBlink 1.2s infinite}
+.ga-step.s-failed{color:var(--fail,#e5675f);border-color:rgba(229,103,95,.5)}
+.ga-step.s-skipped{text-decoration:line-through}
+.ga-dl{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.ga-di{border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+.ga-di .ag-h{margin-bottom:2px}
+.ga-chk{background-color:#fff;background-image:linear-gradient(45deg,#ddd 25%,transparent 25%,transparent 75%,#ddd 75%),linear-gradient(45deg,#ddd 25%,transparent 25%,transparent 75%,#ddd 75%);background-size:16px 16px;background-position:0 0,8px 8px;border-radius:6px}
+.ga-cmp{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+.ga-cmp figure{margin:0;flex:1;min-width:160px;max-width:300px}
+.ga-cmp figcaption{font-size:11.5px;color:var(--mut);margin-bottom:3px}
+.ga-cmp img{width:100%;display:block;border-radius:6px}
+.ga-pre{white-space:pre-wrap;font:12.5px/1.6 var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:260px;overflow:auto;margin:6px 0}
+.ga-pad{padding:12px 20px;max-width:980px;width:100%;margin:0 auto;box-sizing:border-box}
+.ga-pad h3{margin:0}
+.ga-pad h4{margin:10px 0 6px;font-size:13px;color:var(--mut)}
+.ga-sl{display:flex;flex-direction:column;gap:3px}
+.ga-sr{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12.5px;background:var(--panel);text-align:left}
+.ga-sr small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+.ga-tl{list-style:none;margin:0;padding:0;font-size:12.5px}
+.ga-tl li{padding:4px 0 4px 12px;border-left:2px solid var(--line);margin-left:4px}
+.ga-tl li.k-failed,.ga-tl li.k-error{border-color:#e5675f}
+.ga-tl li.k-finished{border-color:var(--done)}
+.ga-cap{width:100%;border-collapse:collapse;font-size:12.5px}
+.ga-cap th,.ga-cap td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.ga-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ga-pad label.ga-chkl{display:flex;grid-template-columns:none;gap:6px;align-items:center;font-size:13px}
+/* 画布节点工作区 */
+#pop .ga-srcb{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:6px 9px;border:1px dashed var(--line);border-radius:8px;margin:8px 0}
+#pop textarea#gpGoal{width:100%;box-sizing:border-box;font:inherit;font-size:13px;resize:vertical}
+#pop #gpCons{width:100%;box-sizing:border-box;margin-top:6px}
+#pop .ga-att{padding:0;margin:4px 0}
+.ga-pt{border:1px solid var(--line);border-radius:9px;padding:7px 9px;margin:6px 0}
+.ga-pt .ag-h{margin-bottom:3px}
+.ga-pt .mut{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+#pHead .ga-handb{font-size:12px;padding:2px 8px;margin-left:auto;margin-right:4px;border-color:var(--acc);color:var(--acc)}
+@media (max-width:760px){#gaw .ga-side{position:absolute;z-index:3;top:46px;bottom:0;box-shadow:4px 0 18px rgba(0,0,0,.25)}.ga-b{max-width:94%}}

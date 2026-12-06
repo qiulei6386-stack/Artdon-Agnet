@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},runDet:{},runDetLoad:{},health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -22,6 +22,7 @@ function connectWS(){
     const ws=new WebSocket(proto+'//'+location.host+'/ws/events');B.ws=ws;
     ws.onmessage=ev=>{try{const d=JSON.parse(ev.data);B.events.unshift(d);B.events=B.events.slice(0,20);
       if(typeof S!=='undefined'&&S.log){S.log.push({t:S.anim||S.clock||0,sc:d.scene||'lead',f:'',fl:'实时系统',id:d.entity_type==='discovery'?'src':d.entity_type==='research'?'enr':'crm',type:d.event_type==='fail'?'fail':d.event_type==='done'?'done':d.event_type==='rev'?'rev':'run',text:d.message});if(S.log.length>200)S.log.shift();}
+      if(window.__slApi&&window.__slApi.onEvent)window.__slApi.onEvent(d);
       rr();clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(rr),400);
     }catch(_){}};
     ws.onclose=()=>{B.ws=null;if(B.tok)setTimeout(connectWS,5000);};
@@ -30,11 +31,13 @@ function connectWS(){
 async function refreshData(){
   B.health=await fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
   if(!B.tok)return injectBtn();
+  B.dhistLoading={};B.rsLoading={};B.runDetLoad={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
   try{
     const me=await api('/auth/me');B.user=me.username;connectWS();
     [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog,B.settings]=await Promise.all([
       api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products'),api('/discovery/settings').catch(()=>null)
     ]);
+    B.rsStates=await api('/research/lead-states').catch(()=>({}));
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
   }catch(_){}
   injectBtn();
@@ -120,7 +123,7 @@ Object.assign(A,{
   realTab(v){B.tab=v;renderReal();},
   async realRefresh(){await refreshData();rr();toast('已刷新数据');},
   async realLogin(){try{const res=await api('/auth/login',{method:'POST',json:{username:$('#ra-u').value.trim(),password:$('#ra-p').value}});
-    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();closeModal();toast('登录成功：左侧选择客户，或点击「＋ 找客户」');}catch(e){toast(e.message);}},
+    B.tok=res.token;localStorage.setItem('sl_jwt',B.tok);await refreshData();closeModal();toast('登录成功：可在右侧工作区切换客户或打开各 Agent');}catch(e){toast(e.message);}},
   realLogout(){B.tok='';B.user='';B.tab='status';localStorage.removeItem('sl_jwt');injectBtn();renderReal();},
   async realCreateQuote(){try{const cmd=$('#ra-cmd').value.trim();const pr=await api('/quotes/parse',{method:'POST',json:{command:cmd}});const p=pr.parsed;
     if(!p.customer||!p.product||!p.power||!p.chip||!p.driver||!p.qty||!p.currency)return toast('指令缺少必要字段');

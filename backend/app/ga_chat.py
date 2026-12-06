@@ -1,0 +1,195 @@
+"""Conversation turns for the GPT agent. A turn becomes one of:
+  chat        plain answer (streamed) from the configured GPT, with history, summary and attached images / file text;
+  web_search  Responses API search with clickable citations (never creates customers);
+  writing     润色 / 沟通 / 追问改写 with locked values taken from the original document;
+  task        tool work (去背 / 读表求和 / 查官网 / 复合目标) run by the task engine, tracked by task id.
+Each reply says which of these produced it."""
+import asyncio
+import re
+from typing import Any, AsyncIterator
+from . import ga_files as F
+from .ga_engine import create_task
+from .ga_llm import CapError, chat, chat_stream, image_part, mode_of, q, web_search
+from .ga_writer import write
+
+TOOL_WORDS = r"去背|抠图|透明|背景|白底|求和|合计|总额|乘以?单价|官网|核对|核实|规格书.*方案|background|cutout"
+MODE_HINT = {"去背": "remove the background", "润色": "polish", "沟通": "customer communication", "查资料": "web research", "读文件": "read the files"}
+
+
+def conv_of(owner: str, conv_id: int) -> dict[str, Any]:
+    c = q("SELECT * FROM agent_conversations WHERE id=%s AND NOT deleted", (conv_id,), one=True)
+    if not c or c["owner"] != owner:
+        raise PermissionError("会话不存在或无权访问")
+    return c
+
+
+def history(conv_id: int) -> list[dict[str, Any]]:
+    return q("SELECT * FROM agent_messages WHERE conversation_id=%s AND NOT superseded ORDER BY id", (conv_id,), many=True)
+
+
+def last_doc_text(owner: str, conv_id: int) -> str:
+    """Text of the most recent document in this conversation: locked values always come from the original."""
+    for m in reversed(history(conv_id)):
+        for fid in reversed(m["file_ids"] or []):
+            try:
+                row = F.get(owner, fid)
+                if not row["mime"].startswith("image/"):
+                    return "\n".join(p["text"] for p in F.read_document(row)["parts"])
+            except (PermissionError, F.FileProblem):
+                continue
+    return ""
+
+
+def last_task(conv_id: int) -> dict[str, Any] | None:
+    return q("SELECT * FROM agent_tasks WHERE conversation_id=%s ORDER BY id DESC LIMIT 1", (conv_id,), one=True)
+
+
+def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
+    text = content.lower()
+    if mode == "查资料" or (mode == "auto" and re.search(r"最新|latest|今天|news|官网资料", text) and not files):
+        return "web_search"
+    if mode == "去背" or re.search(TOOL_WORDS, content, re.I) and (files or re.search(r"白底|改白|阴影", content)):
+        return "task"
+    if any(f["name"].lower().endswith((".xlsx", ".csv")) for f in files) and re.search(r"求和|合计|sum|total|乘", content, re.I):
+        return "task"
+    if mode in ("润色", "沟通") or re.search(r"润色|改写|缩成|三句|whatsapp|邮件|英文客户版|polish|shorten", content, re.I):
+        return "writing"
+    return "chat"
+
+
+async def _context(owner: str, c: dict[str, Any], files: list[dict]) -> list[dict[str, Any]]:
+    prefs = q("SELECT * FROM agent_prefs WHERE owner=%s AND enabled", (owner,), one=True)
+    sys = "You are the Soulighting / Artdon lighting team's assistant. Be accurate; say when something is unknown; never invent prices, certifications or dates."
+    if prefs:
+        sys += f" User preference (enabled by the user): tone={prefs['tone'] or 'default'}, language={prefs['language'] or 'same as user'}."
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": sys}]
+    if c["summary"]:
+        msgs.append({"role": "system", "content": "Summary of earlier conversation: " + c["summary"]})
+    for m in history(c["id"])[-12:]:
+        if m["status"] == "done" and m["content"]:
+            msgs.append({"role": m["role"], "content": m["content"][:4000]})
+    parts: list[dict[str, Any]] = []
+    for f in files:
+        if f["mime"].startswith("image/"):
+            parts.append(image_part(F.data(f), f["mime"]))
+        else:
+            try:
+                doc = F.read_document(f)
+                parts.append({"type": "text", "text": f"[File {f['name']}]\n" + "\n".join(f"({p['ref']}) {p['text']}" for p in doc["parts"])[:8000]})
+            except F.FileProblem as exc:
+                parts.append({"type": "text", "text": f"[File problem] {exc}"})
+    if parts and msgs[-1]["role"] == "user":
+        msgs[-1] = {"role": "user", "content": [{"type": "text", "text": msgs[-1]["content"]}] + parts}
+    return msgs
+
+
+async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id: int) -> AsyncIterator[dict[str, Any]]:
+    """Runs one assistant reply and yields stream events: status / delta / done (all saved to the message row)."""
+    c = conv_of(owner, conv_id)
+    files = [F.get(owner, fid) for fid in user_msg["file_ids"] or []]
+    kind = route(user_msg["content"], user_msg["mode"], files, conv_id)
+    text, cites, note, task_id, status = "", [], "", None, "done"
+
+    def save(**kw: Any) -> None:
+        sets = ", ".join(f"{k}=%s" for k in kw)
+        q(f"UPDATE agent_messages SET {sets} WHERE id=%s", (*kw.values(), assistant_id))
+
+    try:
+        if kind == "task":
+            lt = last_task(conv_id)
+            goal = user_msg["content"] or MODE_HINT.get(user_msg["mode"], "")
+            payload: dict[str, Any] = {"goal": goal, "input_file_ids": [f["id"] for f in files], "conversation_id": conv_id, "message_id": assistant_id,
+                                       "source": {"kind": "chat", "label": "聊天", "conversation_id": conv_id}, "idem_key": f"msg:{user_msg['id']}"}
+            cut = q("SELECT output_json FROM agent_steps WHERE task_id=%s AND key='cutout' AND status='done'", (lt["id"],), one=True) if lt and not files else None
+            if cut and re.search(r"白底|改白|white", goal, re.I):
+                orig = q("SELECT parent_file_id FROM agent_files WHERE id=%s", (cut["output_json"]["file_id"],), one=True)["parent_file_id"]
+                payload.update(input_file_ids=[orig, cut["output_json"]["file_id"]], parent_task_id=lt["id"],
+                               plan=[{"key": "white", "tool": "white_background", "args": {"file_id": orig, "cutout_file_id": cut["output_json"]["file_id"],
+                                      "keep_shadow": not re.search(r"不要阴影|无阴影", goal)}, "deps": []},
+                                     {"key": "check", "tool": "check_deliverables", "args": {}, "deps": ["white"], "soft": True, "final": True}])
+            task, _ = await create_task(owner, payload)
+            task_id = task["id"]
+            yield {"type": "status", "text": f"已交给 GPT Agent 执行（任务 #{task_id}），进度见下方"}
+            text, note = f"任务 #{task_id} 已开始：{goal[:120]}", "工具任务"
+            status = "task"
+        elif kind == "web_search":
+            yield {"type": "status", "text": "正在联网检索…"}
+            from .ga_engine import _transport
+            res = await web_search(owner, user_msg["content"], conv=conv_id, transport=_transport())
+            text, cites = res["text"], res["citations"] or [{"url": s["url"], "title": s["title"]} for s in res["sources"]]
+            note = "联网检索（Responses web_search）" + ("·本地测试样例" if mode_of("web_search") == "sample" else "") + f" · 查询：{'、'.join(res['queries']) or user_msg['content']}"
+            for i in range(0, len(text), 40):
+                yield {"type": "delta", "text": text[i:i + 40]}
+        elif kind == "writing":
+            source = last_doc_text(owner, conv_id)
+            prev = next((m["content"] for m in reversed(history(conv_id)) if m["role"] == "assistant" and m["status"] == "done" and m["content"]), "")
+            content = user_msg["content"]
+            k = "shorten3" if re.search(r"三句|three", content, re.I) else "whatsapp" if re.search(r"whatsapp", content, re.I) else "email" if re.search(r"邮件|email", content, re.I) \
+                else "communication" if user_msg["mode"] == "沟通" else "proposal_en"
+            if not source and not prev and not files:
+                raise CapError("missing_input", "请先上传方案或粘贴要润色的文字")
+            src = (source or prev) + ("\n" + "\n".join(p["text"] for f in files if not f["mime"].startswith("image/") for p in F.read_document(f)["parts"]) if files else "")
+            if k == "communication":
+                outs = [(lbl, await write(owner, kk, src, instruction=content, conv=conv_id)) for lbl, kk in (("正式邮件", "email"), ("简短消息", "whatsapp"), ("内部说明", "internal"))]
+                text = "\n\n".join(f"【{lbl}】\n{o['text']}" for lbl, o in outs)
+                res = outs[0][1]
+            else:
+                res = await write(owner, k, src, instruction=content, conv=conv_id)
+                text = res["text"]
+            extra = []
+            if res["missing"]:
+                extra.append("锁定值缺失：" + "、".join(res["missing"]))
+            if res["removed_claims"]:
+                extra.append("已删除无依据的承诺（待核实）：" + "、".join(res["removed_claims"]))
+            text += ("\n\n—— " + "；".join(extra)) if extra else ""
+            text += "\n\n（草稿：不会自动发送；发送与 CRM 写入请走原有审批流程）"
+            note = f"写作 · {res['writer']} · 锁定值 {len(res['locked'])} 个"
+            for i in range(0, len(text), 40):
+                yield {"type": "delta", "text": text[i:i + 40]}
+        else:
+            m = mode_of("stream") if mode_of("text") == "real" else "sample"
+            if m == "sample":
+                text = ("【本地测试模型，不是 GPT 输出】网站尚未在本地配置 GPT 凭据，普通聊天无法生成真实回答。"
+                        "可以使用去背、读表计算、查资料（样例）和锁定数值的润色模板；配置 API Key 后此处为 GPT 流式回答。")
+                note = "本地测试模型"
+                yield {"type": "delta", "text": text}
+            else:
+                msgs = await _context(owner, c, files)
+                note = "普通聊天（未使用外部搜索）"
+                async for d in chat_stream(owner, msgs, conv=conv_id):
+                    if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
+                        status = "stopped"
+                        break
+                    text += d
+                    yield {"type": "delta", "text": d}
+    except CapError as exc:
+        status, text, note = "failed", f"没有完成：{exc}", "错误"
+    except (PermissionError, F.FileProblem) as exc:
+        status, text, note = "failed", f"没有完成：{exc}", "错误"
+    if status == "failed":
+        yield {"type": "delta", "text": text}
+    save(content=text, status=status, citations_json=__import__("json").dumps(cites, ensure_ascii=False), model_note=note, task_id=task_id, source_kind=kind)
+    q("UPDATE agent_conversations SET updated_at=NOW() WHERE id=%s", (conv_id,))
+    await maybe_summarize(owner, conv_id)
+    yield {"type": "done", "status": status, "task_id": task_id, "kind": kind, "note": note, "citations": cites}
+
+
+async def maybe_summarize(owner: str, conv_id: int, keep: int = 16) -> None:
+    """Long conversations: older turns are folded into a summary (sources and file versions stay attached to their messages)."""
+    msgs = history(conv_id)
+    if len(msgs) <= keep + 8:
+        return
+    old = msgs[:-keep]
+    upto = old[-1]["id"]
+    c = q("SELECT summary_upto FROM agent_conversations WHERE id=%s", (conv_id,), one=True)
+    if c["summary_upto"] >= upto:
+        return
+    plain = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in old)
+    try:
+        if mode_of("text") == "real":
+            s = (await chat(owner, [{"role": "user", "content": "Summarize this conversation in 6 bullet points, keep numbers and file names:\n" + plain[:12000]}], conv=conv_id))["text"]
+        else:
+            s = "（本地摘要）" + " / ".join(m["content"][:60] for m in old if m["role"] == "user")[:1500]
+    except CapError:
+        return
+    q("UPDATE agent_conversations SET summary=%s, summary_upto=%s WHERE id=%s", (s, upto, conv_id))

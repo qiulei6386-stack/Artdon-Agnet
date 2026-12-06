@@ -74,7 +74,8 @@ function renderPop(sc,f,vs){
   pop.hidden=false;if(rz)rz.hidden=false;if(ro)ro.hidden=true;
   const l=sc.lay[id],H=$('#pHead'),P=$('#pProg'),LV=$('#pLive'),Bd=$('#pBody'),X=$('#pX'),AC=$('#pAct'),E=$('#pEv'),ED=$('#pEdit');
   const api=window.__slApi,w=vs[id],live=d.kind!=='res'&&sc.id==='lead'&&isLive()&&api.panel?api.panel(id,w.c,w):null;
-  const tools=`<button class="ghost" data-act="popWide" title="快速切换宽/窄（也可拖动左边缘任意调宽）">↔</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
+  const gh=window.GA&&GA.HAND&&GA.HAND[id]&&isLive()?`<button class="ghost ga-handb" data-act="gaHand" data-v="${id}" title="把这个节点的记录交给 GPT Agent">交给 GPT</button>`:'';
+  const tools=gh+`<button class="ghost" data-act="popWide" title="快速切换宽/窄（也可拖动左边缘任意调宽）">↔</button><button class="ghost" data-act="close" aria-label="关闭工作区">✕</button>`;
   if(d.kind==='res'){
     setHTML(H,`<h3><span class="t">${esc(l.name)}</span>${tools}</h3><div class="meta">关联系统资源 · 点击下方可切换</div>`);
     setHTML(P,'');setSecs(LV,[]);

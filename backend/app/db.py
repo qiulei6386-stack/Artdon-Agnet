@@ -136,3 +136,11 @@ def init_db() -> None:
                         camp,
                     )
         conn.commit()
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            from .disc_store import migrate  # 客户搜索 Agent 的表与旧计划迁移（只做加法）
+            migrate(cur)
+            from .rs_store import migrate as rs_migrate  # 企业深度背调（只做加法；迁移本身不跑评分、不查外部）
+            rs_migrate(cur)
+            cur.execute((Path(__file__).parent / "ga_schema.sql").read_text(encoding="utf-8"))  # GPT 通用 Agent（只做加法）
+        conn.commit()

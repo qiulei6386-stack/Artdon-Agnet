@@ -53,7 +53,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   task:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok)return `已核验 ${B.leads.length} 家真实客户 · 官网产品 ${B.catalog.length} 款`;return '等待连接真实后端';},
   inp:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`每日自动搜客计划 ${B.campaigns.filter(x=>x.enabled).length} 条启用（东南亚）`:'登录后同步真实搜客计划';},proc:'Gemini Google Search 联网搜客 + 官网实时抓取核验',
   out:c=>{const B=window.__slApi&&window.__slApi.B;return B&&B.tok?`累计真实客户 ${B.leads.length} 家`:'尚未加载';},
-  extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="discCampRun" data-v="${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
+  extra:c=>{const B=window.__slApi&&window.__slApi.B;if(B&&B.tok&&B.campaigns.length)return '<span class="sec">每日自动搜客计划</span><div class="opt">'+B.campaigns.map(cp=>`<button class="${cp.enabled?'on':''}" data-act="agOpen" data-v="plans:${cp.id}">${cp.enabled?'✓':'○'} ${esc(cp.name)}<small>${esc(cp.country)} · ${esc(cp.keywords)}</small></button>`).join('')+'</div>';return '';},
   acts:()=>[B('登录系统后台','realOpen',null,1)],
   params:[{k:'market',label:'目标市场',v:'东南亚'},{k:'platform',label:'搜索引擎',v:'Gemini Google Search'},{k:'kw',label:'关键词',v:'commercial lighting distributor'}]}),
  N('enr','析','深度背调',320,30,{deps:['src'],dur:8,ai:'enr',
@@ -112,6 +112,9 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
   out:c=>`推荐 ${model(c.D.p)} 系列 · ${cfgS(c.D.p)}`,
   extra:c=>c.n.status==='done'?matchHTML(c.D):''}),
  ...tail({cfg:[320,275],cost:[320,455],quo:[640,360],appr:[960,360],conf:[1280,360],ord:[1600,360]},'match'),
+ N('gpt','智','GPT 通用 Agent',1600,30,{agg:true,type:'ai',dur:6,
+  task:()=>'接收画布、聊天和各节点派来的任务',inp:'目标 + 图片 / 规格书 / 方案 / 表格 + 来源节点的记录',proc:'服务端工具循环：读文件、去背、联网检索、核对官网、写稿、生成文件、交付前检查',
+  out:()=>'带版本的产物 + 来源 + 待核实项；发送与审批走原有流程',acts:()=>[B('打开 GPT Agent','gaOpen','chat',1)]}),
  R('r1','广州真实 CRM（SUKIE）',685,-56,['crm'],'审阅确认入库后，会自动去重并同步写入广州正式 CRM（novlight.com · 归属 SUKIE），生成正式客户编号。',190),
  R('r2','邮件 / WhatsApp / 官网',1020,-56,['out','rep'],'对外通道。批准前不发送；WhatsApp 接入说明见左侧工具条。',190),
  R('r3','产品库',44,530,['match'],'artdonlighting.com 真实产品库（78 款，含图片、规格与 Catalogue PDF）。'),
@@ -119,6 +122,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  R('r5','报价系统',685,530,['quo'],'报价单、版本与审批记录管理。'),
  R('r6','易飞 ERP · 订单',1644,530,['ord'],'客户确认后建单。')
  ],init(sc){
+  sc.agg.gpt={status:'idle',label:'登录后可用',progress:0,attempt:1,err:''};
   sc.agg.src={status:'done',label:'已就绪',progress:1,attempt:1,err:'',idx:0,tasks:SRC.map(t=>({...t,on:true,runs:0,found:0}))};
   mkFlow(sc,'loading','等待加载真实客户…',{c:{name:'等待加载',country:'—',tz:7,src:'',unk:[],ids:[],msg:{ch:'email'}},prof:{},p:{customer:'',product:'导轨射灯',power:20,chip:'CREE',driver:'Tridonic',acc:'无',qty:500,currency:'USD'},ext:{},miss:[],thread:[],margin:.28,manual:{},ver:1,auto:true,plan:{lang:'英语',time:'09:30',gap:3,max:3},touches:[],letter:''});
   sc.fi=0;

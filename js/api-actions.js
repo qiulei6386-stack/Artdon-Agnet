@@ -30,13 +30,8 @@ async function openPdf(id){
 }
 Object.assign(A,{
   /* —— ① 客户搜寻 —— */
-  discRun(){
-    const [country,city,tz]=$('#ds-preset').value.split('|'),kw=$('#ds-kw').value.trim(),num=Math.max(1,Math.min(10,+$('#ds-num').value||5));
-    if(!kw)return toast('请填写英文关键词');
-    job('src','正在启动搜客',()=>api('/discovery/run',{method:'POST',json:{country,city,tz_offset:+tz,keywords:kw,max_results:num}}),'已开始联网搜客，找到的客户会出现在左侧列表');
-  },
-  discCampRun(id){go(null,'src');job('src','正在启动搜客',()=>api('/discovery/run',{method:'POST',json:{campaign_id:+id}}),'已按该计划开始搜客');},
-  discCampToggle(v){const [id,en]=v.split(':');job('camp','',()=>api(`/discovery/campaigns/${id}`,{method:'PATCH',json:{enabled:en==='1'}}),en==='1'?'已启用每日搜客':'已暂停每日搜客');},
+  discCampRun(id){A.agOpen('plans:'+id);},
+  discCampToggle(v){A.agOpen('plans:'+String(v).split(':')[0]);},
   discSyncCatalog(){job('src','正在同步官网产品库',()=>api('/catalog/sync',{method:'POST'}),r=>`已同步 ${r.synced} 款 Artdon 产品`);},
   discImportCsv(){const el=$('#ds-csv'),txt=el.value.trim();if(!txt)return toast('请先粘贴名单');
     job('src','正在导入名单',()=>api('/leads/import-csv',{method:'POST',json:{csv_text:txt}}),r=>{el.value='';return `新增 ${r.created} 家，重复跳过 ${r.skipped_duplicates} 家`;});},
