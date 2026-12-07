@@ -131,6 +131,58 @@ function renderCreateForm(ST){
   </div></div>`;
 }
 
+function parseTargetLines(text,defCtry,defCity,defSite){
+  const lines=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,30);
+  return lines.map((ln,i)=>{
+    let name=ln,ctry=defCtry,city=defCity,site='';
+    if(/[|\t]/.test(ln)){
+      const p=ln.split(/\s*[|\t]\s*/).map(x=>x.trim());
+      name=p[0]||'';
+      if(p.length>=3){ctry=p[1]||defCtry;city=p[2]||defCity;site=p[3]||'';}
+      else site=p[1]||'';
+    }else if(/[,，]/.test(ln)){
+      const idx=Math.max(ln.lastIndexOf(','),ln.lastIndexOf('，')),tail=ln.slice(idx+1).trim();
+      if(/^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(tail)){name=ln.slice(0,idx).trim();site=tail;}
+    }
+    if(!site&&i===0&&lines.length===1)site=defSite||'';
+    return {name,country:ctry,city,website:site};
+  }).filter(it=>it.name);
+}
+
+function formatExtractedLines(items){
+  return (items||[]).slice(0,30).map(it=>{
+    const site=it.domain||it.website||'';
+    if(it.country||it.city)return [it.name,it.country||'',it.city||'',site].join(' | ').replace(/(\s*\|\s*)+$/,'');
+    return site?`${it.name} | ${site}`:it.name;
+  }).join('\n');
+}
+
+function renderTargetImgZone(ST){
+  const img=ST.targetImg||{},items=img.items||[],s=img.summary||{};
+  const exCnt=(s.gz_existing||0)+(s.lead_existing||0);
+  const msg=img.busy?'⏳ 正在调用视觉 AI 识别名单并预检广州 CRM（1,868+ 家）…'
+    :img.error?`<span class="ds-img-err">⚠ ${esc(img.error)}</span>`
+    :items.length?`✅ 已识别 <b>${items.length}</b> 家公司（待建档新增 <b>${s.new||0}</b> · 广州CRM已有 <b>${s.gz_existing||0}</b> · 本地已有 <b>${s.lead_existing||0}</b>${img.model?` · ${esc(img.model)}`:''}），已自动填入下方名单`
+    :'📷 上传 / 拖入 / <b>⌘V</b> 粘贴客户名单图片（Excel 表格、名片、展会名录、网页截图，最多 30 家）';
+  const chips=items.length?`<div class="ds-ext-list">${items.map(it=>{
+    const cls=it.pre_status==='gz_existing'?'m':it.pre_status==='lead_existing'?'i':'f';
+    const lbl=it.pre_status==='gz_existing'?`CRM已有${it.gz_crm&&it.gz_crm.code?' '+it.gz_crm.code:''}`:it.pre_status==='lead_existing'?'库内已有':'新客户';
+    return `<span class="ds-ext-chip"><b>${esc(it.name)}</b>${it.country?`<em>${esc(it.country)}</em>`:''}${tag(cls,lbl)}</span>`;
+  }).join('')}</div>`:'';
+  return `<div class="ds-imgdrop${img.busy?' busy':''}" data-ds-drop="1">
+    <input type="file" id="ds-timg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <div class="ds-imgrow">
+      ${img.preview?`<img class="ds-imgprev" src="${esc(img.preview)}" alt="名单预览">`:'<div class="ds-imgico">📷</div>'}
+      <div class="ds-imginfo"><div class="ds-imgtxt">${msg}</div><div class="mut" style="font-size:11px">识别后可直接在下方微调公司名、国家或官网，再一键精准查与深度背调</div></div>
+      <div class="ds-imgacts">
+        <label class="sm pri ds-lblbtn" for="ds-timg">${img.busy?'识别中…':(img.preview?'重新选图':'选择图片')}</label>
+        ${items.length&&exCnt?`<button type="button" class="sm" data-ds="keepNewOnly">仅保留未建档 (${s.new||0})</button>`:''}
+        ${img.preview||items.length||img.error?'<button type="button" class="sm" data-ds="clearImg">清空</button>':''}
+      </div>
+    </div>${chips}
+  </div>`;
+}
+
 function renderTargetForm(ST){
   const mkts=(ST.meta&&ST.meta.markets)||[],d=ST.targetDraft||{},res=ST.targetResults||[];
   const mOpts=mkts.map(m=>`<option value="${esc(m.country)}|${esc(m.city)}">${esc(m.label)} (${esc(m.country)})</option>`).join('');
@@ -144,23 +196,23 @@ function renderTargetForm(ST){
       ${r.lead_id?`<div class="ds-co-acts"><button class="sm pri" data-ds="openRv:${r.lead_id}">📥 去审核入库</button><button class="sm" data-ds="openCv:${r.lead_id}">画布看背调 ↗</button></div>`:''}
     </div>`;
   }).join('');
-  return `<div class="ds-form"><div class="ds-fgrid">
-    <div class="ds-field"><label>快速国家预设</label><select id="ds-tmk"><option value="">自定义国家…</option>${mOpts}</select></div>
-    <div class="ds-field"><label>目标国家（建议英文）</label><input id="ds-tctry" value="${esc(d.ctry??'Vietnam')}" placeholder="Vietnam / Thailand / Germany / USA"></div>
+  return `<div class="ds-form">${renderTargetImgZone(ST)}<div class="ds-fgrid">
+    <div class="ds-field"><label>快速国家预设（未识别到国家时作默认国家）</label><select id="ds-tmk"><option value="">自定义国家…</option>${mOpts}</select></div>
+    <div class="ds-field"><label>默认目标国家（建议英文）</label><input id="ds-tctry" value="${esc(d.ctry??'Vietnam')}" placeholder="Vietnam / Thailand / Germany / USA"></div>
     <div class="ds-field"><label>所在城市（可选）</label><input id="ds-tcity" value="${esc(d.city??'')}" placeholder="如 Ho Chi Minh City"></div>
-    <div class="ds-field"><label>已知官网域名（可选，留空自动搜索定位）</label><input id="ds-tsite" value="${esc(d.site??'')}" placeholder="如 cara.com.vn"></div>
-    <div class="ds-field full"><label>公司名称（支持单家，或每行一家批量查，格式：公司名 或 公司名, 官网，最多 10 家）</label>
-      <textarea id="ds-tname" rows="3" placeholder="例如：\nVCN Lighting\nHoàng Phát Lighting, hoangphatlighting.vn">${esc(d.nameText??'')}</textarea></div>
+    <div class="ds-field"><label>已知官网域名（单家时可选，留空自动搜索定位）</label><input id="ds-tsite" value="${esc(d.site??'')}" placeholder="如 cara.com.vn"></div>
+    <div class="ds-field full"><label>公司名单（每行一家，最多 30 家；支持「公司名」「公司名, 官网」或图片识别填入的「公司名 | 国家 | 城市 | 官网」）</label>
+      <textarea id="ds-tname" rows="5" placeholder="可上方直接传图/粘贴截图自动填入，也可手动输入，例如：\nVCN Lighting\nHoàng Phát Lighting | Vietnam | Ho Chi Minh City | hoangphatlighting.vn">${esc(d.nameText??'')}</textarea></div>
     <div class="ds-field full" style="display:flex;gap:16px;flex-wrap:wrap">
       <label><input type="checkbox" id="ds-tauto"${d.autoRes!==false?' checked':''}> 找到新客户后立即全自动深度背调 + 生成 10 章 A4 PDF</label>
       <label><input type="checkbox" id="ds-tforce"${d.forceEx?' checked':''}> 即使广州 CRM 已有也强行建档并背调</label>
     </div>
     <div class="ds-field full" style="display:flex;gap:10px;justify-content:flex-end;align-items:center">
       <span class="mut" style="font-size:11.5px;margin-right:auto">自动先查广州 CRM（1,868 家）与本地库，已有客户直接标出；新客户自动定位官网并建档。</span>
-      <button class="pri" data-ds="runTarget"${ST.busy?' disabled':''}>${ST.busy?'⏳ 正在精准查找与核验…':'🎯 开始指定精准查'}</button>
+      <button class="pri" data-ds="runTarget"${ST.busy||(ST.targetImg&&ST.targetImg.busy)?' disabled':''}>${ST.busy?'⏳ 正在精准查找与核验…':'🎯 开始指定精准查'}</button>
     </div>
   </div>${cards?`<div style="margin-top:14px"><h4 style="margin:0 0 8px;font-size:13px">精准查找结果（${res.length} 家）</h4><div style="display:flex;flex-direction:column;gap:8px">${cards}</div></div>`:''}</div>`;
 }
 
-window.__dsUI={ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm};
+window.__dsUI={ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm,parseTargetLines,formatExtractedLines};
 })();

@@ -3,11 +3,11 @@
 (function(){
 const SAPI=window.__slApi,UI=window.__dsUI;if(!SAPI||!UI)return;
 const {B,api,refreshData}=SAPI;
-const {ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm}=UI;
+const {ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm,parseTargetLines,formatExtractedLines}=UI;
 
 const ST={
   open:false,tab:'pipeline',shellTab:'',range:'today',stFlt:'all',country:'',q:'',
-  resFlt:'all',coQ:'',selRunId:null,lastRightId:null,targetResults:[],targetDraft:null,
+  resFlt:'all',coQ:'',selRunId:null,lastRightId:null,targetResults:[],targetDraft:null,targetImg:null,
   checkedPlans:new Set(),checkedRuns:new Set(),plans:[],runs:[],runDet:{},meta:null,busy:false,poll:null,
 };
 let modal=null;
@@ -20,6 +20,9 @@ function ensureModal(){
   modal.addEventListener('click',e=>{if(e.target===modal)close();else onClick(e);});
   modal.addEventListener('change',onChange);
   modal.addEventListener('input',onInput);
+  modal.addEventListener('dragover',e=>{const z=e.target.closest&&e.target.closest('[data-ds-drop]');if(z){e.preventDefault();z.classList.add('over');}});
+  modal.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('[data-ds-drop]');if(z&&!z.contains(e.relatedTarget))z.classList.remove('over');});
+  modal.addEventListener('drop',e=>{const z=e.target.closest&&e.target.closest('[data-ds-drop]');if(!z)return;e.preventDefault();z.classList.remove('over');const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)uploadTargetImage(f);});
   return modal;
 }
 
@@ -204,6 +207,7 @@ function onChange(e){
   if(e.target.id==='dsCtry'){ST.country=e.target.value;renderBody();return;}
   if(e.target.id==='ds-mk'&&e.target.value){const [c,ct]=e.target.value.split('|');$('#ds-ctry').value=c;$('#ds-city').value=ct;return;}
   if(e.target.id==='ds-tmk'&&e.target.value){const [c,ct]=e.target.value.split('|');$('#ds-tctry').value=c;$('#ds-tcity').value=ct;return;}
+  if(e.target.id==='ds-timg'){const f=e.target.files&&e.target.files[0];if(f)uploadTargetImage(f);e.target.value='';return;}
   if(e.target.dataset.dsquota){savePlanQuota(e.target);return;}
   const v=e.target.dataset.dschk;if(!v)return;
   const [kind,rawId]=v.split(':'),id=+rawId,set=kind==='p'?ST.checkedPlans:ST.checkedRuns;
@@ -233,20 +237,33 @@ async function createTask(saveDaily){
   }catch(err){toast(err.message);}finally{ST.busy=false;render(true);}
 }
 
+function saveTargetDraft(){
+  if(!$('#ds-tname'))return ST.targetDraft||{};
+  ST.targetDraft={ctry:($('#ds-tctry').value||'').trim(),city:($('#ds-tcity').value||'').trim(),nameText:$('#ds-tname').value||'',site:($('#ds-tsite').value||'').trim(),autoRes:!!($('#ds-tauto')&&$('#ds-tauto').checked),forceEx:!!($('#ds-tforce')&&$('#ds-tforce').checked)};
+  return ST.targetDraft;
+}
+async function uploadTargetImage(file){
+  if(!file||!file.type.startsWith('image/'))return toast('请上传 PNG / JPG / WebP / GIF 图片');
+  if(file.size>10*1024*1024)return toast('图片大小不能超过 10MB');
+  if(ST.targetImg&&ST.targetImg.preview)URL.revokeObjectURL(ST.targetImg.preview);
+  const d=saveTargetDraft(),preview=URL.createObjectURL(file);
+  ST.targetImg={busy:true,preview,name:file.name,items:[],summary:{}};render(true);
+  try{
+    const fd=new FormData();fd.append('file',file,file.name||'list.png');fd.append('country',d.ctry||'');
+    const r=await api('/discovery/target-search/extract-image',{method:'POST',body:fd}),items=r.items||[];
+    ST.targetImg={busy:false,preview,name:file.name,items,summary:r.summary||{},provider:r.provider,model:r.model};
+    if(!items.length){toast('未从图片中识别到公司名称，请更换清晰图片');return render(true);}
+    ST.targetDraft=Object.assign({},ST.targetDraft||{},{nameText:formatExtractedLines(items)});
+    toast(`已识别 ${items.length} 家公司（待建档 ${(r.summary&&r.summary.new)||0} 家），已填入下方名单`);
+  }catch(err){ST.targetImg={busy:false,preview,name:file.name,error:err.message};toast(err.message);}
+  render(true);
+}
 async function runTargetSearch(){
-  const ctry=($('#ds-tctry').value||'').trim(),city=($('#ds-tcity').value||'').trim();
-  const nameText=$('#ds-tname').value||'',site=($('#ds-tsite').value||'').trim();
-  const autoRes=!!($('#ds-tauto')&&$('#ds-tauto').checked),forceEx=!!($('#ds-tforce')&&$('#ds-tforce').checked);
-  const lines=nameText.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,10);
-  if(!lines.length)return toast('请填写至少一家公司名称');
-  const items=lines.map((ln,i)=>{
-    const parts=ln.split(/[,，\t]+/).map(x=>x.trim());
-    return {name:parts[0]||'',country:ctry,city,website:parts[1]||(i===0&&lines.length===1?site:'')};
-  }).filter(it=>it.name);
-  ST.targetDraft={ctry,city,nameText,site,autoRes,forceEx};
+  const d=saveTargetDraft(),items=parseTargetLines(d.nameText,d.ctry,d.city,d.site);
+  if(!items.length)return toast('请填写至少一家公司名称（或先上传名单图片）');
   ST.busy=true;render(true);
   try{
-    const r=await api('/discovery/target-search',{method:'POST',json:{items,auto_research:autoRes,allow_existing_research:forceEx}});
+    const r=await api('/discovery/target-search',{method:'POST',json:{items,auto_research:d.autoRes,allow_existing_research:d.forceEx}});
     ST.targetResults=r.results||[];const c=r.counts||{};
     toast(`精准查找完成：新建 ${c.created||0} 家 · 广州CRM已有 ${c.gz_existing||0} 家 · 库内已有 ${c.lead_existing||0} 家`);
     refreshData();
@@ -262,6 +279,8 @@ async function onClick(e){
   if(v==='openAdv'){close();if(A.agOpen)A.agOpen('channels');return;}
   if(v==='createNow'||v==='createPlan')return createTask(v==='createPlan');
   if(v==='runTarget')return runTargetSearch();
+  if(v==='clearImg'){saveTargetDraft();if(ST.targetImg&&ST.targetImg.preview)URL.revokeObjectURL(ST.targetImg.preview);ST.targetImg=null;render(true);return;}
+  if(v==='keepNewOnly'){const img=ST.targetImg||{};const nw=(img.items||[]).filter(x=>x.pre_status==='new');saveTargetDraft();ST.targetDraft.nameText=formatExtractedLines(nw);toast(`已仅保留 ${nw.length} 家未建档新客户到下方名单`);render(true);return;}
   if(v==='resetFlt'){ST.country='';ST.q='';ST.stFlt='all';const q=$('#dsQ');if(q)q.value='';renderBody();return;}
   if(v.startsWith('tab:')){ST.tab=v.slice(4);render(true);return;}
   if(v.startsWith('rng:')){ST.range=v.slice(4);renderBody();return;}
@@ -297,6 +316,7 @@ async function onClick(e){
 }
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ST.open&&!S.modal)close();});
+document.addEventListener('paste',e=>{if(!ST.open||ST.tab!=='target')return;const item=[...((e.clipboardData&&e.clipboardData.items)||[])].find(x=>x.type&&x.type.startsWith('image/'));if(item){const f=item.getAsFile();if(f){e.preventDefault();uploadTargetImage(f);}}});
 window.DS={open,close,reload:()=>loadAll(false)};
 Object.assign(A,{dsOpen:tab=>open(tab),dsClose:close});
 })();

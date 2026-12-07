@@ -222,7 +222,7 @@ async def lookup_target_companies(items: list[dict[str, Any]], auto_research: bo
                 website=str(it.get("website") or ""), auto_research=auto_research, allow_existing_research=allow_existing_research,
             )
 
-    clean = [it for it in items if str(it.get("name") or "").strip()][:10]
+    clean = [it for it in items if str(it.get("name") or "").strip()][:30]
     results = await asyncio.gather(*(_one(it) for it in clean))
     counts = {
         "total": len(results),
