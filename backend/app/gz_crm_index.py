@@ -158,7 +158,7 @@ def tag_existing_crm_leads(cur: Any) -> list[int]:
     return newly_tagged
 
 
-def sync_gz_customers_snapshot(items: list[dict[str, Any]]) -> dict[str, Any]:
+def sync_gz_customers_snapshot(items: list[dict[str, Any]], prune: bool = True, active_ids: list[int] | None = None) -> dict[str, Any]:
     rows, ids, with_dom = [], [], 0
     for c in items:
         gid = int(c.get("gz_id") or 0)
@@ -178,6 +178,7 @@ def sync_gz_customers_snapshot(items: list[dict[str, Any]]) -> dict[str, Any]:
             dom[:120], str(c.get("grade") or "")[:8], str(c.get("owner_name") or "").strip()[:60],
             str(c.get("status") or "")[:24], json.dumps(em_list, ensure_ascii=False), json.dumps(ph_list, ensure_ascii=False),
         ))
+    newly: list[int] = []
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if rows:
@@ -194,13 +195,24 @@ def sync_gz_customers_snapshot(items: list[dict[str, Any]]) -> dict[str, Any]:
                          emails_json=EXCLUDED.emails_json, phones_json=EXCLUDED.phones_json, synced_at=NOW()""",
                     rows,
                 )
-            if len(ids) >= 10:
-                cur.execute("DELETE FROM gz_crm_customers WHERE NOT (gz_id = ANY(%s))", (ids,))
-            newly = tag_existing_crm_leads(cur)
+            if prune:
+                keep_ids = [int(x) for x in (active_ids or ids) if int(x) > 0]
+                if len(keep_ids) >= 10:
+                    cur.execute("DELETE FROM gz_crm_customers WHERE NOT (gz_id = ANY(%s))", (keep_ids,))
+                newly = tag_existing_crm_leads(cur)
+            cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE domain <> '') AS wd FROM gz_crm_customers")
+            st = cur.fetchone() or {}
             cur.execute("SELECT COUNT(*) AS n FROM crm_leads WHERE gz_sync_status IN ('synced', 'linked_existing')")
             matched = int((cur.fetchone() or {}).get("n") or 0)
         conn.commit()
-    return {"ok": True, "synced": len(ids), "with_domain": with_dom, "matched_leads": matched, "newly_tagged_ids": newly}
+    return {
+        "ok": True,
+        "synced": int(st.get("total") or len(ids)),
+        "chunk": len(ids),
+        "with_domain": int(st.get("wd") or with_dom),
+        "matched_leads": matched,
+        "newly_tagged_ids": newly,
+    }
 
 
 def load_gz_lookup(country: str = "") -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[str], list[str]]:

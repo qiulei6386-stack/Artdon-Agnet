@@ -38,7 +38,17 @@ def sync_customer_index() -> None:
         err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
         raise RuntimeError(err[:200])
     payload = json.loads(proc.stdout.strip().splitlines()[-1])
-    res = api_call("/sync/erp/customers-index", "POST", payload, timeout=45)
+    customers = payload.get("customers") or []
+    all_ids = [int(c["gz_id"]) for c in customers if int(c.get("gz_id") or 0) > 0]
+    if not customers:
+        return
+    res = {}
+    batch_size = 800
+    for start in range(0, len(customers), batch_size):
+        chunk = customers[start:start + batch_size]
+        is_last = (start + batch_size) >= len(customers)
+        body = {"customers": chunk, "prune": is_last, "active_ids": all_ids if is_last else None}
+        res = api_call("/erp/customers-index", "POST", body, timeout=45)
     print(
         f"[gz-crm-sync] customer-index synced: total={res.get('synced', 0)} with_domain={res.get('with_domain', 0)} matched_leads={res.get('matched_leads', 0)}",
         flush=True,

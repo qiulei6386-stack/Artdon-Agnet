@@ -52,6 +52,8 @@ class CustomerIndexItem(BaseModel):
 
 class CustomersSyncReq(BaseModel):
     customers: list[CustomerIndexItem]
+    prune: bool = True
+    active_ids: list[int] | None = None
 
 
 class ManualCostReq(BaseModel):
@@ -122,10 +124,11 @@ async def sync_fx_rates(req: FxSyncReq, _tok: str = Depends(require_sync_token))
     return {"ok": True, "as_of": as_of_val, "rates_usd_base": {k: usd_rates.get(k) for k in ("USD", "CNY", "EUR") if k in usd_rates}}
 
 
+@router.post("/erp/customers-index")
 @router.post("/sync/erp/customers-index")
 async def sync_customers_index(req: CustomersSyncReq, _tok: str = Depends(require_sync_token)):
-    res = sync_gz_customers_snapshot([c.model_dump() for c in req.customers])
-    if res.get("synced"):
+    res = sync_gz_customers_snapshot([c.model_dump() for c in req.customers], prune=req.prune, active_ids=req.active_ids)
+    if req.prune and res.get("synced"):
         await emit_event("sync", "erp_customers", "batch", "info",
                          f"已同步广州 CRM {res['synced']} 家客户索引（匹配已有 {res['matched_leads']} 家）")
     return res
