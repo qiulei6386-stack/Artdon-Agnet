@@ -48,30 +48,26 @@ function renderStrip(GZQ){
 }
 
 function renderAiBar(GZQ){
-  const img=GZQ.img||{},un=(GZQ.uncertainties||[]).map(u=>`<span>⚠ 待核对：${esc(u)}</span>`).join('');
+  const img=GZQ.img||{},un=(GZQ.uncertainties||[]).map(u=>`<span>⚠ ${esc(u)}</span>`).join('');
   const stdOpts=(GZQ.stdConfigs||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.power_range||s.dimming_tag||'')})</option>`).join('');
-  const imgMsg=img.busy?'⏳ 正在视觉识别图片参数并匹配广州 BOM / 易飞物料…'
+  const imgMsg=img.busy?'⏳ 识图匹配中…'
     :img.error?`<span style="color:#f87171">⚠ ${esc(img.error)}</span>`
-    :img.preview?`✅ 已识图并填入下方工作台（${esc(img.name||'图片')}），所有配置与规格均可直接改`
-    :'📷 上传 / 拖入 / <b>⌘V</b> 粘贴询价图片（参数表、灯具照片、聊天/邮件截图）';
+    :img.preview?`✅ 已识图（${esc(img.name||'图片')}）`
+    :'📷 拖入 / 选择 / <b>⌘V</b> 粘贴询价图或产品图';
   return `<div class="qz-aibar">
     <div class="qz-cmdbox">
       <div class="qz-cmdrow">
-        <textarea id="qzCmd" placeholder="一句话报价：如 SPECTRUM 55大 四线轨道灯 配F90 V10A芯片 伊戈尔电源 15W 黑色 200套">${esc(GZQ.cmdText||'')}</textarea>
-        <button type="button" class="pri" data-qz="parseCmd"${GZQ.busy?' disabled':''}>${GZQ.busy?'⏳ 拆解中…':'🤖 AI 拆解报价'}</button>
-      </div>
-      <div class="qz-exrow">
-        <button type="button" class="sm" data-qz="ex1">⚡ SPECTRUM 55 四线轨道灯</button>
-        <button type="button" class="sm" data-qz="ex2">⚡ 52.08516 + CREE 1820</button>
-        <select id="qzStdSel" data-qz-f="stdCfg"><option value="">🧩 套用广州标准配置 (${(GZQ.stdConfigs||[]).length})…</option>${stdOpts}</select>
+        <textarea id="qzCmd" placeholder="输入型号或产品描述…">${esc(GZQ.cmdText||'')}</textarea>
+        <select id="qzStdSel" data-qz-f="stdCfg"><option value="">🧩 标准配置 (${(GZQ.stdConfigs||[]).length})</option>${stdOpts}</select>
+        <button type="button" class="pri" data-qz="parseCmd"${GZQ.busy?' disabled':''}>${GZQ.busy?'⏳ 拆解中…':'🤖 AI 拆解'}</button>
       </div>
     </div>
     <div class="qz-imgdrop" data-qz-drop="1">
       <input type="file" id="qzImgIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       <div class="qz-imgrow">
         ${img.preview?`<img class="qz-imgprev" src="${esc(img.preview)}" alt="询价图">`:'<div class="qz-imgico">📷</div>'}
-        <div class="qz-imginfo"><div>${imgMsg}</div><div class="mut" style="font-size:11px">识别后可直接在三栏内换 BOM、换芯片/电源/光学、改 9 项标准规格</div></div>
-        <label class="sm pri qz-lblbtn" for="qzImgIn">${img.busy?'识图中…':'选择图片'}</label>
+        <div class="qz-imginfo"><div>${imgMsg}</div></div>
+        <label class="sm pri qz-lblbtn" for="qzImgIn">${img.busy?'识图中…':'选图'}</label>
         ${img.preview?'<button type="button" class="sm" data-qz="clearImg">清图</button>':''}
       </div>
       ${un?`<div class="qz-unc">${un}</div>`:''}
