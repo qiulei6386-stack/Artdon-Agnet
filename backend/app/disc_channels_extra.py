@@ -1,12 +1,15 @@
 """Extra channel adapters and credential helpers (Instagram public search, Apollo, Hunter)."""
 import os
+import time
 from typing import Any
 from urllib.parse import urlparse
+import httpx
 from .crawler import normalize_domain
 from .db import pool
 from .disc_config import location_text, queries_for
 
 IG_SKIP = {"p", "reel", "reels", "explore", "stories", "tv", "accounts", "directory", "about"}
+_HUNTER_Q_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
 
 def cred_key(channel: str, env_name: str = "") -> str:
@@ -24,6 +27,33 @@ def apollo_key() -> str:
 
 def hunter_key() -> str:
     return cred_key("hunter", "HUNTER_API_KEY")
+
+
+def hunter_quota() -> dict[str, Any] | None:
+    """Return cached Hunter monthly search credits from GET /v2/account (60s TTL)."""
+    key = hunter_key()
+    if not key:
+        return None
+    now = time.time()
+    if _HUNTER_Q_CACHE["data"] is not None and now - _HUNTER_Q_CACHE["ts"] < 60:
+        return _HUNTER_Q_CACHE["data"]
+    try:
+        r = httpx.get("https://api.hunter.io/v2/account", params={"api_key": key}, timeout=5.0)
+        if r.status_code != 200:
+            return _HUNTER_Q_CACHE["data"]
+        d = (r.json() or {}).get("data") or {}
+        cr = ((d.get("requests") or {}).get("credits")) or ((d.get("requests") or {}).get("searches")) or {}
+        out = {
+            "plan": d.get("plan_name") or "Free",
+            "used": cr.get("used", 0),
+            "available": cr.get("available", 0),
+            "remaining": cr.get("remaining", 0),
+            "reset_date": d.get("reset_date") or "",
+        }
+        _HUNTER_Q_CACHE["ts"], _HUNTER_Q_CACHE["data"] = now, out
+        return out
+    except Exception:
+        return _HUNTER_Q_CACHE["data"]
 
 
 async def run_instagram_web(cfg: dict[str, Any], ctx: Any) -> Any:

@@ -16,6 +16,7 @@ from .events import emit_event
 GENERIC_WORDS = {"lighting", "light", "lights", "led", "company", "group", "ltd", "pte", "sdn", "bhd", "jsc", "corp", "inc", "commercial", "trading", "service", "solutions", "engineering"}
 IG_SKIP = {"p", "reel", "reels", "explore", "stories", "tv", "accounts", "directory", "about"}
 EXEC_RE = re.compile(r"ceo|founder|owner|director|manager|head|president|vp|procure|purchas|buyer|project|sales", re.I)
+GENERIC_EMAIL_RE = re.compile(r"^(info|sales|contact|hello|support|admin|office|marketing|enquiry|inquiry|service|mail|hr|jobs|careers)@", re.I)
 
 
 def _clean_ig(url: str) -> str:
@@ -72,7 +73,9 @@ async def _fetch_apollo(domain: str) -> dict[str, Any]:
         return {"status": "error", "error": str(exc)[:120]}
 
 
-async def _fetch_hunter(domain: str, enabled: bool) -> dict[str, Any]:
+async def _fetch_hunter(domain: str, enabled: bool, existing_hunter: dict[str, Any] | None = None) -> dict[str, Any]:
+    if existing_hunter and existing_hunter.get("status") == "ok":
+        return {**existing_hunter, "cached": True}
     key = hunter_key()
     if not key:
         return {"status": "no_key", "contacts": []}
@@ -82,7 +85,7 @@ async def _fetch_hunter(domain: str, enabled: bool) -> dict[str, Any]:
         return {"status": "no_domain", "contacts": []}
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            r = await client.get("https://api.hunter.io/v2/domain-search", params={"domain": domain, "limit": 8, "api_key": key})
+            r = await client.get("https://api.hunter.io/v2/domain-search", params={"domain": domain, "type": "personal", "limit": 3, "api_key": key})
         if r.status_code != 200:
             return {"status": "error", "code": r.status_code, "contacts": []}
         body = r.json() or {}
@@ -207,10 +210,11 @@ async def _fetch_gemini_socials(name: str, domain: str, country: str, missing: l
         return {}
 
 
-async def fetch_lead_social_intel(lead: dict[str, Any], crawled_socials: list[dict[str, str]] | None = None, *, include_hunter: bool = True) -> dict[str, Any]:
+async def fetch_lead_social_intel(lead: dict[str, Any], crawled_socials: list[dict[str, str]] | None = None, *,
+                                  include_hunter: bool = True, existing_hunter: dict[str, Any] | None = None) -> dict[str, Any]:
     dom = normalize_domain(lead.get("domain") or (lead.get("profile_json") or {}).get("site", {}).get("v") or "")
     name, ctry = lead.get("name") or dom, lead.get("country") or ""
-    ap, hn, yt = await asyncio.gather(_fetch_apollo(dom), _fetch_hunter(dom, include_hunter), _fetch_youtube(name, dom, ctry))
+    ap, hn, yt = await asyncio.gather(_fetch_apollo(dom), _fetch_hunter(dom, include_hunter, existing_hunter), _fetch_youtube(name, dom, ctry))
     profs: dict[str, str] = {}
     for s in crawled_socials or []:
         u = str(s.get("url") or "") if isinstance(s, dict) else str(s or "")
@@ -282,6 +286,21 @@ def merge_social_intel(research: dict[str, Any], intel: dict[str, Any]) -> None:
         cp["scale_and_showrooms"] = f"Apollo 估算员工约 {ap['employees']} 人" + (f"（{ap['industry']}）" if ap.get("industry") else "")
 
 
+def pick_best_email_and_contact(lead: dict[str, Any], research: dict[str, Any], intel: dict[str, Any]) -> tuple[str, str]:
+    """Prefer high-confidence personal decision-maker email over generic info@/sales@, and return clean person name."""
+    cv = research.get("contacts_verified") or {}
+    h_cts = (intel.get("hunter") or {}).get("contacts") or []
+    best_dm = next((c for c in h_cts if c.get("email") and c.get("type") == "personal" and int(c.get("confidence") or 0) >= 70), None)
+    cur_email = (lead.get("email") or "").strip().lower()
+    if best_dm and (not cur_email or GENERIC_EMAIL_RE.match(cur_email)):
+        new_email = best_dm["email"].lower()
+    else:
+        new_email = cur_email or ((cv.get("emails") or [""])[0])
+    named = [c for c in h_cts if (c.get("name") or "").strip()]
+    new_contact = (lead.get("contact") or "").strip() or (named[0]["name"].strip()[:80] if named else "")
+    return new_email, new_contact
+
+
 async def refresh_lead_social_intel(lead_id: int) -> dict[str, Any]:
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -291,15 +310,12 @@ async def refresh_lead_social_intel(lead_id: int) -> dict[str, Any]:
         raise ValueError("Lead not found")
     research = dict(lead.get("research_json") or {})
     crawled_soc = ((research.get("contacts_verified") or {}).get("socials")) or []
-    intel = await fetch_lead_social_intel(lead, crawled_soc, include_hunter=True)
+    old_hunter = (research.get("social_intel") or {}).get("hunter")
+    intel = await fetch_lead_social_intel(lead, crawled_soc, include_hunter=True, existing_hunter=old_hunter)
     merge_social_intel(research, intel)
     pdf_path = generate_lead_dossier_pdf(lead, research) if research.get("executive_summary") else (lead.get("dossier_pdf_path") or "")
 
-    cv, cp = research.get("contacts_verified") or {}, research.get("company_profile") or {}
-    new_email = lead.get("email") or ((cv.get("emails") or [""])[0])
-    named = [c for c in ((intel.get("hunter") or {}).get("contacts") or []) if c.get("name")]
-    top_ct = f"{named[0]['name']} ({named[0]['position']})" if named and named[0].get("position") else (named[0]["name"] if named else "")
-    new_contact = lead.get("contact") or top_ct[:80]
+    new_email, new_contact = pick_best_email_and_contact(lead, research, intel)
     prof = dict(lead.get("profile_json") or {})
     if new_email:
         prof["email"] = {"v": new_email, "c": "f"}

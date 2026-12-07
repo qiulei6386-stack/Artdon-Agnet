@@ -9,8 +9,9 @@ const EXT=[['行业展会','部分可用','目前通过「网页」渠道的「�
   ['经销商名录','部分可用','同上，通过「网页」渠道的「经销商名录」来源词检索；指定公开名录可另行接入']];
 
 function methodRow(c){
-  const last=c.last;
-  return `<div class="ag-ch"><div class="ag-chh"><b>${esc(c.label)}</b>${AG.st(c.state)}</div>
+  const last=c.last,q=c.quota;
+  const qBadge=q?` ${tag(q.remaining>5?'f':'i',`剩余 ${q.remaining}/${q.available} credits`)}${q.reset_date?` <small class="mut">(${esc(q.plan||'Free')} · ${esc(q.reset_date)} 重置)</small>`:''}`:'';
+  return `<div class="ag-ch"><div class="ag-chh"><b>${esc(c.label)}</b>${AG.st(c.state)}${qBadge}</div>
     <dl class="kvg"><dt>实际方式</dt><dd>${esc(c.label)}</dd><dt>所需配置</dt><dd>${esc(c.needs)}</dd>
     <dt>最近执行</dt><dd>${last?`${AG.st(last.status)} 命中 ${last.hit_count} 条 · ${esc(AG.fmtIn(last.finished_at))} · <a href="#" data-act="agRun" data-v="${last.run_id}">运行 #${last.run_id}</a>${last.sample?' <span class="tag tg-u">本地样例</span>':''}${last.error?`<br><span class="bad">${esc(last.error)}</span>`:''}`:'<span class="mut">还没有执行记录</span>'}</dd></dl></div>`;
 }
