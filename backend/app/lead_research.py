@@ -13,6 +13,7 @@ from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
 from .llm_service import run_task
+from .social_intel_service import fetch_lead_social_intel, merge_social_intel
 from .streetview_service import fetch_lead_streetview
 
 
@@ -240,16 +241,22 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
         cp_obj = research.setdefault("company_profile", {})
         if not cp_obj.get("headquarters_address") and sv.get("formatted_address"):
             cp_obj["headquarters_address"] = sv["formatted_address"]
+        intel = await fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85)
+        merge_social_intel(research, intel)
         pdf_path = generate_lead_dossier_pdf(lead, research)
 
         cv = research["contacts_verified"]
         cp = research["company_profile"]
         new_email = lead["email"] or (cv["emails"][0] if cv["emails"] else "")
         new_phone = lead["phone"] or (cv["phones"][0] if cv["phones"] else "")
+        named_h = [c for c in ((intel.get("hunter") or {}).get("contacts") or []) if c.get("name")]
+        top_ct = f"{named_h[0]['name']} ({named_h[0]['position']})" if named_h and named_h[0].get("position") else (named_h[0]["name"] if named_h else "")
+        new_contact = lead.get("contact") or top_ct[:80]
         prof = dict(lead.get("profile_json") or {})
         prof.update({
             "email": {"v": new_email, "c": "f" if new_email else "u"},
             "phone": {"v": new_phone, "c": "f" if new_phone else "u"},
+            "contact": {"v": new_contact, "c": "f" if new_contact else "u"},
             "fit_grade": {"v": research["fit_grade"], "c": "i"},
             "fit": {"v": research["fit_reason"], "c": "i"},
             "biz": {"v": cp.get("business_type") or research["executive_summary"][:80], "c": "i"},
@@ -271,9 +278,9 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
                 cur.execute(
                     """UPDATE crm_leads
                        SET research_status='done', research_json=%s::jsonb, dossier_pdf_path=%s, researched_at=NOW(),
-                           email=%s, phone=%s, profile_json=%s::jsonb, ai_note=%s, updated_at=NOW()
+                           email=%s, phone=%s, contact=%s, profile_json=%s::jsonb, ai_note=%s, updated_at=NOW()
                        WHERE id=%s RETURNING *""",
-                    (json.dumps(research, ensure_ascii=False), pdf_path, new_email, new_phone, json.dumps(prof, ensure_ascii=False), ai_note, lead_id),
+                    (json.dumps(research, ensure_ascii=False), pdf_path, new_email, new_phone, new_contact, json.dumps(prof, ensure_ascii=False), ai_note, lead_id),
                 )
                 updated = cur.fetchone()
             conn.commit()

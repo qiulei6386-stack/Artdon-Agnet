@@ -101,6 +101,48 @@ def _streetview_section(research: dict[str, Any]) -> str:
     return f'{info}<div class="mut">{reason}</div>'
 
 
+def _social_intel_section(research: dict[str, Any]) -> str:
+    """Multi-channel social profiles (LinkedIn/IG/YouTube) + Apollo company profile + Hunter decision-maker emails."""
+    si = research.get("social_intel") or {}
+    if not si:
+        return '<div class="mut">尚未执行多渠道社媒与决策人补查（点击工作台「补查社媒/决策人」即可补充）</div>'
+    profs, ap, hn, yt = si.get("profiles") or {}, si.get("apollo") or {}, si.get("hunter") or {}, si.get("youtube") or {}
+    ap_meta = []
+    if ap.get("industry"):
+        ap_meta.append(f"行业：{escape(str(ap['industry']))}")
+    if ap.get("employees"):
+        ap_meta.append(f"估算员工：约 {ap['employees']} 人")
+    if ap.get("founded_year"):
+        ap_meta.append(f"成立：{escape(str(ap['founded_year']))}")
+    ap_str = " · ".join(ap_meta) if ap_meta else ("Apollo 未命中该域名" if ap.get("status") != "ok" else "已核验")
+    ap_desc = f'<br><span style="color:#4c5570">{escape(str(ap["description"]))}</span>' if ap.get("description") else ""
+    yt_ch = profs.get("youtube") or ((yt.get("channels") or [{}])[0].get("url", "") if yt.get("channels") else "")
+    soc_rows = (
+        f'<table><tr><th style="width:20%">LinkedIn 企业页</th><td style="width:30%">{_link(profs.get("linkedin",""))}</td>'
+        f'<th style="width:20%">Instagram 主页</th><td style="width:30%">{_link(profs.get("instagram",""))}</td></tr>'
+        f'<tr><th>YouTube 频道</th><td>{_link(yt_ch)}</td><th>Facebook / X</th><td>{_link(profs.get("facebook",""))}{(" / " + _link(profs.get("twitter",""))) if profs.get("twitter") else ""}</td></tr>'
+        f'<tr><th>Apollo 企业画像</th><td colspan="3">{ap_str}{ap_desc}</td></tr></table>'
+    )
+    vids = yt.get("videos") or []
+    vid_li = "".join(f'<li>{_link(v.get("url", ""), v.get("title", ""))} <span class="mut">({escape(str(v.get("published_at", "")))})</span></li>' for v in vids[:3])
+    vid_html = f'<div><b>YouTube 关联视频：</b><ul>{vid_li}</ul></div>' if vids else ""
+
+    contacts = hn.get("contacts") or []
+    pat = f' · 邮箱命名规律：<code>{escape(str(hn["pattern"]))}</code>' if hn.get("pattern") else ""
+    if contacts:
+        dm_rows = "".join(
+            f'<tr><td><b>{escape(str(c.get("name") or "未署名"))}</b></td><td>{escape(str(c.get("position") or c.get("department") or "商务"))}</td>'
+            f'<td>{escape(str(c.get("email") or ""))}</td><td>{c.get("confidence", 0)}%</td>'
+            f'<td>{_link(c.get("linkedin",""), "LinkedIn") if c.get("linkedin") else _val(c.get("phone"))}</td></tr>'
+            for c in contacts[:8]
+        )
+        dm_html = f'<div style="margin:6px 0 3px"><b>关键决策人与核验邮箱（Hunter.io 共 {hn.get("total", len(contacts))} 条{pat}）：</b></div><table><tr><th style="width:16%">姓名</th><th style="width:24%">职务 / 部门</th><th style="width:28%">核验邮箱</th><th style="width:10%">置信度</th><th style="width:22%">LinkedIn / 电话</th></tr>{dm_rows}</table>'
+    else:
+        note = hn.get("note") or ("Hunter 暂未检索到该域名的公开联系人邮箱" if hn.get("status") == "ok" else "未配置或暂未调用 Hunter 决策人查询")
+        dm_html = f'<div class="mut">Hunter 决策人查询：{escape(str(note))}{pat}</div>'
+    return soc_rows + vid_html + dm_html
+
+
 def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
 
     grade = str(research.get("fit_grade") or "B")
@@ -120,6 +162,7 @@ def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
 
     prods = research.get("website_products") or []
     cases = research.get("project_cases") or []
+    si_html = _social_intel_section(research)
     sv_html = _streetview_section(research)
     case_html = _photo_section(cases, ("sector", "details"), "官网未公开项目案例，需后续跟进核实")
     prod_html = _photo_section(prods, ("category", "highlights"), "官网未直接列出产品", fit=True)
@@ -182,27 +225,30 @@ def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
       <tr><th>WhatsApp</th><td>{wa_html}</td><th>社交媒体账号</th><td>{social_html}</td></tr>
     </table>
 
-    <h2>三、Google 街景与展厅实景核验</h2>
+    <h2>三、多渠道社媒与关键决策人核验（Apollo / Hunter / LinkedIn / Instagram / YouTube）</h2>
+    {si_html}
+
+    <h2>四、Google 街景与展厅实景核验</h2>
     {sv_html}
 
-    <h2>四、客户项目案例实拍（共 {len(cases)} 项，图片取自客户官网）</h2>
+    <h2>五、客户项目案例实拍（共 {len(cases)} 项，图片取自客户官网）</h2>
     {case_html}
 
-    <h2>五、客户产品实拍（共 {len(prods)} 项，图片取自客户官网）</h2>
+    <h2>六、客户产品实拍（共 {len(prods)} 项，图片取自客户官网）</h2>
     {prod_html}
     {f'<h2>官网其余实拍图（{len(gallery)} 张）</h2><div class="cards small">{gallery_html}</div>' if gallery_html else ''}
 
-    <h2>六、全网公开信息检索发现（Gemini Google Search）</h2>
+    <h2>七、全网公开信息检索发现（Gemini Google Search）</h2>
     <ul>{findings_html}</ul>
 
-    <h2>七、Artdon 官网匹配产品与人工核实清单</h2>
+    <h2>八、Artdon 官网匹配产品与人工核实清单</h2>
     <table><tr><th style="width:22%">Artdon 产品</th><th style="width:16%">分类</th><th style="width:34%">匹配理由</th><th style="width:28%">artdonlighting.com 链接</th></tr>{matched_rows}</table>
     <div><b>需负责人关注 / 待核实点：</b></div><ul>{unknown_html}</ul>
 
-    <h2>八、溯源证据页面与引用来源</h2>
+    <h2>九、溯源证据页面与引用来源</h2>
     <div style="font-size:9.5px"><b>抓取官网页面：</b><ul>{ev_html}</ul><b>全网检索来源：</b><ul>{src_html or '<li class="mut">无额外链接</li>'}</ul></div>
 
-    <div class="foot">Artdon Lighting AI Workflow Center · raxlio.com · 本报告所有联系方式与链接均来自官网实时抓取及公开检索核验，人工确认后方可入库 CRM。</div>
+    <div class="foot">Artdon Lighting AI Workflow Center · raxlio.com · 本报告所有联系方式与链接均来自官网实时抓取、Google Maps、Apollo、Hunter 及公开社媒检索核验，人工确认后方可入库 CRM。</div>
     </body></html>"""
     return html
 

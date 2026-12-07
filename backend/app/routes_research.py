@@ -11,6 +11,7 @@ from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
 from .lead_research import run_batch_research, run_deep_research
+from .social_intel_service import refresh_lead_social_intel
 from .streetview_service import refresh_lead_streetview
 
 router = APIRouter(prefix="/api/v1", tags=["lead-research"])
@@ -121,6 +122,14 @@ def get_lead_research(lead_id: int, user: dict = Depends(require_user)):
 async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_user)):
     try:
         return await refresh_lead_streetview(lead_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+
+@router.post("/leads/{lead_id}/research/enrich-intel")
+async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_user)):
+    try:
+        return await refresh_lead_social_intel(lead_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Lead not found")
 
