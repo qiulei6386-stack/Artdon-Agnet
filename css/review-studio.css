@@ -33,6 +33,7 @@ html[data-theme=light] #bReview{background:#ecfdf5;border-color:#6ee7b7;color:#0
 .rv-flt button.on{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.55);color:#bae6fd}
 
 .rv-list{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.rv-list>*,.rv-dc>*{flex-shrink:0}
 .rv-it{
   display:grid;grid-template-columns:22px minmax(0,1fr);gap:7px;align-items:start;
   width:100%;min-width:0;padding:8px 9px;border-radius:10px;cursor:pointer;
