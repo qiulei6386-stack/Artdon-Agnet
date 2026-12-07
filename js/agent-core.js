@@ -6,14 +6,14 @@ const {B,api}=SAPI;
 /* 唯一状态：tab=plans|channels|timeline|run；数据按需加载，编辑草稿与筛选只在这里，刷新数据不会覆盖 */
 const AG=window.AG={open:false,tab:'plans',runId:null,planId:null,hitId:null,draft:null,draftVer:0,confirm:null,filters:{range:'14',ahead:'2',country:'',channel:'',plan:'',trigger:'',status:''},
   data:{meta:null,plans:[],presets:[],channels:[],timeline:[],runs:{},history:{}},back:null,busy:{},loadedAt:0,resFilter:'all'};
-const CH_ZH={web:'网页',linkedin:'LinkedIn',youtube:'YouTube'};
+const CH_ZH={web:'网页',linkedin:'LinkedIn',instagram:'Instagram',youtube:'YouTube'};
 const ST_ZH={queued:'排队中',running:'运行中',done:'完成',partial:'部分成功',failed:'失败',missed:'错过执行',planned:'预计',interrupted:'中断',
   ok:'成功',zero:'成功 · 零结果',quota:'配额不足',unauthorized:'授权不足',not_configured:'未配置',not_connected:'未接入'};
 const ST_CLS={queued:'i',running:'m',done:'f',partial:'i',failed:'x',missed:'u',planned:'u',interrupted:'i',ok:'f',zero:'u',quota:'x',unauthorized:'x',not_configured:'u',not_connected:'u'};
 const TRIG_ZH={manual:'手动',schedule:'定时',retry:'重试',import:'人工导入',legacy:'历史未记录','历史未记录':'历史未记录'};
 const OUT_ZH={new:'新增待确认',existing:'已有客户',pending_review:'待人工确认',unverified:'未核验',skipped:'跳过',irrelevant:'不相关',pending:'处理中'};
 const OUT_CLS={new:'f',existing:'m',pending_review:'i',unverified:'u',skipped:'u',irrelevant:'u',pending:'m'};
-const KIND_ZH={company_site:'公司官网',trade_show:'展会名录',association:'行业协会',directory:'经销商名录',linkedin_company:'LinkedIn 企业页',youtube_channel:'YouTube 频道',youtube_video:'YouTube 视频'};
+const KIND_ZH={company_site:'公司官网',trade_show:'展会名录',association:'行业协会',directory:'经销商名录',linkedin_company:'LinkedIn 企业页',instagram_profile:'Instagram 商业主页',youtube_channel:'YouTube 频道',youtube_video:'YouTube 视频'};
 const st=(s)=>tag(ST_CLS[s]||'u',ST_ZH[s]||s);
 const fmtIn=(iso,tz)=>{if(!iso)return '—';try{return new Intl.DateTimeFormat('sv-SE',{timeZone:tz||'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch(_){return iso;}};
 const when=w=>w?`<span data-notr>${esc(w.local)}</span> <small class="mut">当地（${esc(w.local_tz)}）· 北京 ${esc(w.bjt)}</small>`:'<span class="mut">—</span>';

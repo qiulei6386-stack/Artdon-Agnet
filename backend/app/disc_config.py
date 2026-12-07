@@ -35,6 +35,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "channels": {
         "web": {"enabled": True, "sources": ["company_site"]},
         "linkedin": {"enabled": False, "modes": ["web_search"]},
+        "instagram": {"enabled": False},
         "youtube": {"enabled": False},
     },
     "min_new": 5,
@@ -75,10 +76,12 @@ def normalize(cfg: dict[str, Any] | None) -> dict[str, Any]:
     ch = src.get("channels") or {}
     web = ch.get("web") or {}
     li = ch.get("linkedin") or {}
+    ig = ch.get("instagram") or {}
     yt = ch.get("youtube") or {}
     out["channels"] = {
         "web": {"enabled": bool(web.get("enabled")), "sources": [s for s in (web.get("sources") or ["company_site"]) if s in WEB_SOURCES] or ["company_site"]},
         "linkedin": {"enabled": bool(li.get("enabled")), "modes": [x for x in (li.get("modes") or ["web_search"]) if x in ("web_search", "manual_import")] or ["web_search"]},
+        "instagram": {"enabled": bool(ig.get("enabled"))},
         "youtube": {"enabled": bool(yt.get("enabled"))},
     }
     if not any(v["enabled"] for v in out["channels"].values()):
@@ -118,7 +121,7 @@ def from_legacy_campaign(row: dict[str, Any]) -> dict[str, Any]:
         "product_terms": row.get("keywords") or "",
         "local_synonyms": "",
         "exclude_terms": "",
-        "channels": {"web": {"enabled": True, "sources": ["company_site"]}, "linkedin": {"enabled": False, "modes": ["web_search"]}, "youtube": {"enabled": False}},
+        "channels": {"web": {"enabled": True, "sources": ["company_site"]}, "linkedin": {"enabled": False, "modes": ["web_search"]}, "instagram": {"enabled": False}, "youtube": {"enabled": False}},
         "min_new": 5,
         "target_new": max(int(row.get("max_results") or 8), 8),
         "max_rounds": 3,
@@ -166,6 +169,11 @@ def queries_for(cfg: dict[str, Any], channel: str, source: str = "") -> list[str
     elif channel == "linkedin":
         for t in types:
             qs.append(f"site:linkedin.com/company {products[0]} {t} {country}")
+    elif channel == "instagram":
+        for t in types:
+            qs.append(f"site:instagram.com {products[0]} {t} {place}")
+        if local:
+            qs.append(f"site:instagram.com {local[0]} {place}")
     elif channel == "youtube":
         for p in products[:2]:
             qs.append(f"{p} {place}")
@@ -182,6 +190,8 @@ def summary_lines(cfg: dict[str, Any]) -> list[str]:
         chans.append("网页（" + "、".join(WEB_SOURCES[s] for s in ch["web"]["sources"]) + "）")
     if ch["linkedin"]["enabled"]:
         chans.append("LinkedIn（网页检索 · 企业页）")
+    if (ch.get("instagram") or {}).get("enabled"):
+        chans.append("Instagram（公开商业主页检索）")
     if ch["youtube"]["enabled"]:
         chans.append("YouTube（Data API）")
     return [

@@ -14,7 +14,7 @@ from .rs_store import lead_evidence, latest_screening, q, settings
 REC = {"follow": "建议跟进", "verify": "先核验主体再跟进", "hold": "暂缓", "mismatch": "初筛可能误判（主体不符）"}
 PITCH = {"track": "防眩导轨射灯 10–40W（零售、酒店重点照明）", "downlight": "嵌入式筒灯（办公、商业通道）", "magnetic": "48V 磁吸轨道系统（展厅陈列、灵活布光）"}
 TYPE_ZH = {"site_page": "企业官网", "company_site": "搜索结果 · 官网", "trade_show": "展会目录", "association": "行业协会", "directory": "经销商名录",
-           "youtube_video": "YouTube 视频", "youtube_channel": "YouTube 频道", "linkedin_company": "网页检索发现的 LinkedIn 企业页"}
+           "youtube_video": "YouTube 视频", "youtube_channel": "YouTube 频道", "linkedin_company": "网页检索发现的 LinkedIn 企业页", "instagram_profile": "Instagram 商业主页"}
 LEGAL = re.compile(r"\b(JSC|Joint Stock Company|Co\.?,? Ltd\.?|Company Limited|Sdn\.? Bhd\.?|Pte\.? Ltd\.?|PT|LLC|Corporation)\b", re.I)
 BRANDS = re.compile(r"brands? (?:including|such as|:)\s*([A-Z][\w&\- ]+(?:,\s*[A-Z][\w&\- ]+)*(?:\s+and\s+[A-Z][\w&\-]+)?)")
 

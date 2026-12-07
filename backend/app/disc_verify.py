@@ -21,7 +21,7 @@ TLD_COUNTRY = {"vn": "Vietnam", "th": "Thailand", "sg": "Singapore", "my": "Mala
                "kh": "Cambodia", "la": "Laos", "mm": "Myanmar", "au": "Australia", "ae": "United Arab Emirates", "de": "Germany", "uk": "United Kingdom"}
 PHONE_COUNTRY = {"84": "Vietnam", "66": "Thailand", "65": "Singapore", "60": "Malaysia", "62": "Indonesia", "63": "Philippines",
                  "855": "Cambodia", "856": "Laos", "95": "Myanmar", "61": "Australia", "971": "United Arab Emirates", "49": "Germany", "44": "United Kingdom"}
-PLATFORM_KINDS = ("linkedin_company", "youtube_channel", "youtube_video")
+PLATFORM_KINDS = ("linkedin_company", "youtube_channel", "youtube_video", "instagram_profile")
 
 
 def locate(crawled: dict[str, Any]) -> dict[str, Any]:
@@ -54,9 +54,10 @@ def platform_evidence(hit: dict[str, Any], crawled: dict[str, Any]) -> tuple[str
     ev: list[dict[str, str]] = []
     target = _norm_url(hit["url"])
     channel_id = (hit.get("review_json") or {}).get("extra", {}).get("channel_id", "")
+    handle = (hit.get("platform_id") or "").strip().lower()
     for s in crawled.get("socials") or []:
         ns = _norm_url(s)
-        if ns == target or (channel_id and channel_id.lower() in ns):
+        if ns == target or (channel_id and channel_id.lower() in ns) or (hit["source_kind"] == "instagram_profile" and handle and f"instagram.com/{handle}" in ns):
             ev.append({"by": "官网页面链接到该平台主页", "detail": s, "url": crawled.get("final_url", "")})
     extra = (hit.get("review_json") or {}).get("extra") or {}
     if extra.get("website_from") == "频道简介中的链接":

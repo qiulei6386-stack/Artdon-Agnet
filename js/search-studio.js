@@ -208,12 +208,14 @@ function onChange(e){
 
 async function createTask(saveDaily){
   const ctry=($('#ds-ctry').value||'').trim(),city=($('#ds-city').value||'').trim(),kw=($('#ds-kw').value||'').trim();
-  const types=[...modal.querySelectorAll('.ds-ct:checked')].map(x=>x.value);
+  const types=[...modal.querySelectorAll('.ds-ct:checked')].map(x=>x.value),chs=[...modal.querySelectorAll('.ds-ch:checked')].map(x=>x.value);
   let min=Math.max(0,Math.min(30,+($('#ds-min')&&$('#ds-min').value||5)));
   const max=Math.max(1,Math.min(30,+($('#ds-max')&&$('#ds-max').value||8))),rnd=Math.max(1,Math.min(5,+($('#ds-rnd')&&$('#ds-rnd').value||3)));
   if(min>max)min=max;
   if(!ctry||!kw)return toast('请填写目标国家和搜索词');
-  const cfg={market:{country:ctry,city,timezone:'Asia/Shanghai'},customer_types:types.length?types:['distributor','contractor'],product_terms:kw,channels:{web:{enabled:true}},min_new:min,target_new:max,max_rounds:rnd};
+  if(!chs.length)return toast('请至少选择一个搜索渠道');
+  const channels={web:{enabled:chs.includes('web'),sources:['company_site']},linkedin:{enabled:chs.includes('linkedin'),modes:['web_search']},instagram:{enabled:chs.includes('instagram')},youtube:{enabled:chs.includes('youtube')}};
+  const cfg={market:{country:ctry,city,timezone:'Asia/Shanghai'},customer_types:types.length?types:['distributor','contractor'],product_terms:kw,channels,min_new:min,target_new:max,max_rounds:rnd};
   ST.busy=true;renderBody();
   try{
     let runId=null;
@@ -245,6 +247,9 @@ async function onClick(e){
   if(v==='selClear'){ST.checkedPlans.clear();ST.checkedRuns.clear();renderBody();return;}
   if(v.startsWith('openRv:')){close();if(A.rvOpen)A.rvOpen(+v.slice(7));return;}
   if(v.startsWith('openCv:')){const id=+v.slice(7);close();if(A.discViewResearch)A.discViewResearch(id);return;}
+  if(v.startsWith('togCh:')){const [,pid,chKey]=v.split(':'),p=ST.plans.find(x=>x.id===+pid);if(!p)return;
+    const curCh=(p.config&&p.config.channels)||{},isOn=k=>!!((curCh[k]&&curCh[k].enabled)||(Array.isArray(p.channels)&&p.channels.includes(k)));
+    const next=!isOn(chKey);if(!next&&['web','linkedin','instagram','youtube'].filter(isOn).length<=1)return toast('至少保留一个搜索渠道');}
 
   ST.busy=true;renderBody();
   try{
@@ -256,6 +261,11 @@ async function onClick(e){
       ST.checkedPlans.clear();ST.checkedRuns.clear();if(r.run_ids[0])ST.selRunId=r.run_ids[0];toast(`已批量启动 ${r.started} 个搜索任务`);}
     else if(v.startsWith('retryRun:')){await api(`/discovery/runs/${+v.slice(9)}/retry`,{method:'POST'});toast('已重试失败渠道');}
     else if(v.startsWith('togglePlan:')){const [,id,en]=v.split(':');await api(`/discovery/campaigns/${id}`,{method:'PATCH',json:{enabled:en==='1'}});toast(en==='1'?'已启用定时计划':'已暂停计划');}
+    else if(v.startsWith('togCh:')){const [,pid,chKey]=v.split(':'),p=ST.plans.find(x=>x.id===+pid),curCh=(p.config&&p.config.channels)||{};
+      const next=!((curCh[chKey]&&curCh[chKey].enabled)||(Array.isArray(p.channels)&&p.channels.includes(chKey)));
+      const patchCh={[chKey]:chKey==='web'?{enabled:next,sources:(curCh.web&&curCh.web.sources)||['company_site']}:chKey==='linkedin'?{enabled:next,modes:(curCh.linkedin&&curCh.linkedin.modes)||['web_search']}:{enabled:next}};
+      await api(`/discovery/campaigns/${pid}`,{method:'PATCH',json:{channels:patchCh}});
+      toast(`${({web:'网页',linkedin:'LinkedIn',instagram:'Instagram',youtube:'YouTube'})[chKey]||chKey} 已${next?'开启':'关闭'}`);}
     await loadAll(true);refreshData();
   }catch(err){toast(err.message);}finally{ST.busy=false;renderBody();}
 }

@@ -6,7 +6,7 @@ from .disc_verify import Verifier, create_lead, find_by_domain, similar_for_revi
 from .events import emit_event
 
 FAILED = ("failed", "quota", "unauthorized", "not_configured", "interrupted")
-CHANNEL_ZH = {"web": "网页", "linkedin": "LinkedIn", "youtube": "YouTube"}
+CHANNEL_ZH = {"web": "网页", "linkedin": "LinkedIn", "youtube": "YouTube", "instagram": "Instagram"}
 
 
 def _q(sql: str, args: tuple = (), one: bool = False, many: bool = False) -> Any:
@@ -108,7 +108,7 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
                                 outcome, reason = "skipped", f"已达本次新增上限 {target} 家，留待下次"
                             else:
                                 lead_id, outcome, reason = create_lead(cur, run, h, v), "new", "新公司，已进入待确认"
-                elif h["source_kind"] in ("linkedin_company", "youtube_channel", "youtube_video") and h.get("claimed_name"):
+                elif h["source_kind"] in ("linkedin_company", "youtube_channel", "youtube_video", "instagram_profile") and h.get("claimed_name"):
                     cand = similar_for_review(cur, h, v)
                     if cand:
                         outcome, reason, review = "pending_review", v["verify_reason"] + "；有名称相近的客户，需人工判断", {"candidates": cand}
