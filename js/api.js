@@ -29,16 +29,22 @@ function connectWS(){
   }catch(_){}
 }
 async function refreshData(){
-  B.health=await fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
-  if(!B.tok)return injectBtn();
+  const hP=fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
+  if(!B.tok){B.health=await hP;return injectBtn();}
   B.dhistLoading={};B.rsLoading={};B.runDetLoad={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
   try{
-    const me=await api('/auth/me');B.me=me;B.user=me.sub||me.username||'admin';connectWS();
-    const wfP=api('/workflows').catch(()=>null);wfP.then(l=>{if(l){B.workflows=l;if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();}}); /* 布局先到先用，不等其他数据 */
-    [B.sync,B.quotes,B.orders,B.leads,B.docs,B.inbox,B.provs,B.tasks,B.usage,B.campaigns,B.runs,B.catalog,B.settings,B.workflows,B.wfCatalog]=await Promise.all([
-      api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),api('/catalog/products'),api('/discovery/settings').catch(()=>null),wfP.then(l=>l||B.workflows||[]),api('/workflows/catalog').catch(()=>null)
+    const wfP=api('/workflows').catch(()=>null);
+    wfP.then(l=>{if(l){B.workflows=l;if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();}}); /* 布局先到先用，不等其他数据 */
+    const meP=api('/auth/me').then(me=>{B.me=me;B.user=me.sub||me.username||'admin';connectWS();return me;});
+    const [h,me,sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,wfs,wfCat,rsStates]=await Promise.all([
+      hP,meP.catch(()=>null),api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),
+      api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),
+      api('/catalog/products'),api('/discovery/settings').catch(()=>null),wfP,api('/workflows/catalog').catch(()=>null),
+      api('/research/lead-states').catch(()=>({}))
     ]);
-    B.rsStates=await api('/research/lead-states').catch(()=>({}));
+    B.health=h;
+    if(!me||!B.tok)return injectBtn();
+    Object.assign(B,{sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,workflows:wfs||B.workflows||[],wfCatalog:wfCat,rsStates});
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
     if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();
   }catch(_){}
