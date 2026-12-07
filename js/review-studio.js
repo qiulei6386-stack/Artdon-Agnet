@@ -166,6 +166,11 @@ function renderDetail(detEl,l,list){
     </button>`;}).join('')}</div>`:`<div class="note">暂无实景/官网图片${!done?'，请先点击右上角启动深度背调':''}</div>`;
 
   const matched=(opp.matched_artdon_products||[]).map(m=>typeof m==='string'?m:(m.name||m.slug||'')).filter(Boolean);
+  const si=rj.social_intel||{},profs=si.profiles||{},hCts=(si.hunter&&si.hunter.contacts)||[],ap=si.apollo||{},yt=si.youtube||{};
+  const socLinks=[['linkedin','💼 LinkedIn'],['instagram','📸 Instagram'],['youtube','▶ YouTube'],['facebook','📘 Facebook']].filter(([k])=>profs[k])
+    .map(([k,lb])=>`<a class="rv-slink" href="${esc(profs[k])}" target="_blank" rel="noopener">${lb}</a>`).join('')
+    +(yt.videos||[]).slice(0,2).map(v=>`<a class="rv-slink" href="${esc(v.url)}" target="_blank" rel="noopener">🎬 ${esc((v.title||'YouTube').slice(0,24))}</a>`).join('');
+  const dmHtml=hCts.slice(0,4).map(c=>`<div class="rv-dm-it"><b>${esc(c.name||'未署名')}</b><span>${esc(c.position||c.department||'商务联系')}</span><code>${esc(c.email)}</code><small>${c.confidence||0}%</small>${c.linkedin?`<a href="${esc(c.linkedin)}" target="_blank" rel="noopener">in ↗</a>`:''}</div>`).join('');
   detEl.innerHTML=`
     <div class="rv-dh">
       <div class="rv-dh-info">
@@ -205,14 +210,16 @@ function renderDetail(detEl,l,list){
           ${matched.length?`<div class="rv-tags">${matched.slice(0,6).map(x=>`<span class="rv-tag">${esc(x)}</span>`).join('')}</div>`:''}
         </div>
         <div class="rv-sec">
-          <div class="rv-sec-hd"><span>🏢 企业档案与联系核验</span></div>
+          <div class="rv-sec-hd"><span>🏢 企业档案与联系核验</span><span class="sp"></span><button class="sm" data-rv="intel:${l.id}"${ST.busy?' disabled':''}>🔎 补查社媒/决策人</button></div>
           <dl class="rv-kv">
             <dt>业务类型</dt><dd>${esc(cp.business_type||(pj.type&&pj.type.v)||'—')}</dd>
-            <dt>经营规模</dt><dd>${esc(cp.scale_and_showrooms||'—')}</dd>
+            <dt>经营规模</dt><dd>${esc(cp.scale_and_showrooms||(ap.employees?`约 ${ap.employees} 人`:'—'))}</dd>
             <dt>总部地址</dt><dd>${esc(cp.headquarters_address||sv.formatted_address||'—')}</dd>
             <dt>决策人/品牌</dt><dd>${esc([cp.decision_makers,cp.brands_carried].filter(Boolean).join(' · ')||'—')}</dd>
             <dt>待确认项</dt><dd>${esc((rj.unknowns||[]).slice(0,3).join('；')||'已核验核心资料')}</dd>
           </dl>
+          ${socLinks?`<div class="rv-slinks">${socLinks}</div>`:''}
+          ${dmHtml?`<div class="rv-dm"><small class="mut">Hunter.io 核验决策人邮箱（${hCts.length} 条）：</small>${dmHtml}</div>`:''}
         </div>
       </div>
     </div>`;
@@ -255,13 +262,14 @@ async function onClick(e){
     catch(err){toast(err.message);}finally{ST.busy=false;renderAll();}
     return;
   }
-  if(v.startsWith('confirmOne:')||v.startsWith('dropOne:')||v.startsWith('res:')||v.startsWith('sv:')){
+  if(v.startsWith('confirmOne:')||v.startsWith('dropOne:')||v.startsWith('res:')||v.startsWith('sv:')||v.startsWith('intel:')){
     const [act,rawId]=v.split(':'),id=+rawId;ST.busy=true;renderBody();
     try{
       if(act==='confirmOne'){await api(`/leads/${id}/confirm-crm`,{method:'POST'});ST.checked.delete(id);toast('已入库正式 CRM并推送广州');}
       else if(act==='dropOne'){await api(`/leads/${id}/drop`,{method:'POST'});ST.checked.delete(id);toast('已淘汰该线索');}
       else if(act==='res'){await api(`/leads/${id}/research`,{method:'POST'});toast('已启动深度背调');}
       else if(act==='sv'){await api(`/leads/${id}/research/streetview`,{method:'POST'});B.imgVer++;toast('已刷新 Google Maps 街景实拍');}
+      else if(act==='intel'){await api(`/leads/${id}/research/enrich-intel`,{method:'POST'});toast('已补查 Apollo/Hunter/LinkedIn/IG/YouTube 并更新 PDF');}
       await refreshData();
     }catch(err){toast(err.message);}finally{ST.busy=false;renderAll();}
   }
