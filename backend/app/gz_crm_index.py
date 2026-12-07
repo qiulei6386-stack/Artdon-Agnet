@@ -16,6 +16,7 @@ COUNTRY_TO_ISO = {
 FREE_MAIL_DOMAINS = frozenset({
     "gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com",
     "icloud.com", "qq.com", "163.com", "126.com", "foxmail.com", "protonmail.com", "ymail.com",
+    "linktr.ee", "beacons.ai", "taplink.cc", "bio.site", "carrd.co", "bit.ly", "tinyurl.com",
 })
 GENERIC_NAMES = frozenset({
     "lighting", "light", "lights", "led", "electric", "electrical",

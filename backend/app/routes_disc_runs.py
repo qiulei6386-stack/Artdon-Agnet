@@ -11,6 +11,7 @@ from .disc_config import CUSTOMER_TYPES, merge, normalize
 from .disc_engine import compute_stats, create_run, event, execute, retry_failed
 from .disc_samples import SAMPLES, samples_enabled, transport_for
 from .disc_store import lead_history, q, run_detail, timeline, _run_brief
+from .disc_target import lookup_target_companies
 from .disc_verify import Verifier, create_lead, find_by_domain
 
 router = APIRouter(tags=["lead-search-agent"])
@@ -47,6 +48,23 @@ class ImportReq(BaseModel):
     timezone: str = "UTC"
     items: list[dict[str, str]]
     client_token: str | None = None
+
+
+class TargetSearchItem(BaseModel):
+    name: str
+    country: str = ""
+    city: str = ""
+    website: str = ""
+
+
+class TargetSearchReq(BaseModel):
+    name: str = ""
+    country: str = ""
+    city: str = ""
+    website: str = ""
+    items: list[TargetSearchItem] = []
+    auto_research: bool = True
+    allow_existing_research: bool = False
 
 
 def _cfg(raw: dict[str, Any]) -> dict[str, Any]:
@@ -238,3 +256,13 @@ async def import_links(req: ImportReq, user: dict = Depends(require_user)):
 @router.get("/leads/{lead_id}/discovery-history")
 def discovery_history(lead_id: int, user: dict = Depends(require_user)):
     return lead_history(lead_id)
+
+
+@router.post("/discovery/target-search")
+async def target_search(req: TargetSearchReq, user: dict = Depends(require_user)):
+    items = [it.model_dump() for it in req.items if it.name.strip()]
+    if not items and req.name.strip():
+        items = [{"name": req.name, "country": req.country, "city": req.city, "website": req.website}]
+    if not items:
+        raise HTTPException(status_code=400, detail="请至少填写一家公司名称")
+    return await lookup_target_companies(items, auto_research=req.auto_research, allow_existing_research=req.allow_existing_research)

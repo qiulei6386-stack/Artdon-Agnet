@@ -60,7 +60,7 @@ function pSrc(){
   const top=live.length?hero('run',`正在搜索：运行 #${live.map(r=>r.id).join('、#')}`,`各渠道查询与官网核验会实时更新；命中 ≥${cfg.auto_research_min_score} 分将自动背调。`,live.map(r=>btn(`查看运行 #${r.id}`,'agOpen','run:'+r.id,1)).join(''),1)
     :busy?hero('run',esc(busy),'','',1)
     :hero('idle','最近运行 · '+lastAt,`${sum}${chips}${run&&run.error?'<span class="bad">'+esc(run.error)+'</span>':''}`,
-      btn('打开客户搜索 Agent','agOpen','plans',1)+btn('新建计划','agOpen','plans:new')+(run?btn('运行详情','agOpen','run:'+run.id):''));
+      btn('打开客户搜索 Agent','agOpen','plans',1)+btn('🎯 指定查公司','dsOpen','target')+btn('新建计划','agOpen','plans:new')+(run?btn('运行详情','agOpen','run:'+run.id):''));
   /* 两个最常用的入口：未读背调报告、待背调客户 */
   const need=B.leads.filter(l=>l.status!=='dropped'&&(!l.research_status||l.research_status==='pending'||l.research_status==='failed')).length,R=window.RC;
   const quick=`<div class="pquick">${R?`<button data-act="rcOpen" data-v="list"${R.unread?' class="hot"':''}><span>未读背调</span><b>${R.unread}</b></button>`:''}<button data-act="discResearchAll"${need?'':' disabled'} title="${need?'为全部待背调客户立即开始背调':'没有待背调客户'}"><span>待背调</span><b>${need}</b>${need?'<em>全部开始</em>':''}</button></div>`;
