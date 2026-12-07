@@ -1,4 +1,3 @@
-# 暂存位置：需要移动到 .github/workflows/mac-app.yml 才会生效（当前推送凭据缺少 workflow 权限，见 mac-app/README.md）
 # Artdon AI Workflow · macOS 应用打包
 # - 改动 mac-app/ 的 PR：在 GitHub 的 Mac 机器上构建，产物上传为 Actions artifact（只验证能打包）
 # - 推送 mac-v* 标签（必须打在已合并的 main 上）：构建并发布到 Releases，文件名固定为 Artdon-AI-Workflow-mac.dmg
