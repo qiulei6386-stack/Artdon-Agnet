@@ -131,5 +131,36 @@ function renderCreateForm(ST){
   </div></div>`;
 }
 
-window.__dsUI={ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm};
+function renderTargetForm(ST){
+  const mkts=(ST.meta&&ST.meta.markets)||[],d=ST.targetDraft||{},res=ST.targetResults||[];
+  const mOpts=mkts.map(m=>`<option value="${esc(m.country)}|${esc(m.city)}">${esc(m.label)} (${esc(m.country)})</option>`).join('');
+  const cards=res.map(r=>{
+    const gz=r.gz_crm,bTag=r.status==='gz_existing'&&gz?tag('m',`🏷️ CRM已有 · ${gz.code||''}${gz.owner_name?' · '+gz.owner_name:''}`)
+      :r.status==='created'?(r.research_started?tag('f','✓ 已建档并启动背调'):tag('i','✓ 已建档（待补官网）'))
+      :r.status==='lead_existing'?tag('m','库内已有')
+      :tag('x','未匹配');
+    return `<div class="ds-co"><div class="ds-co-top"><b>${esc(r.name||'')}</b>${r.country?`<span class="ds-ctry">${esc(r.country)}${r.city?' · '+esc(r.city):''}</span>`:''}${r.domain?`<a href="https://${esc(r.domain)}" target="_blank" rel="noopener">${esc(r.domain)}</a>`:''}${bTag}</div>
+      <div class="ds-co-meta">${esc(r.message||'')}</div>
+      ${r.lead_id?`<div class="ds-co-acts"><button class="sm pri" data-ds="openRv:${r.lead_id}">📥 去审核入库</button><button class="sm" data-ds="openCv:${r.lead_id}">画布看背调 ↗</button></div>`:''}
+    </div>`;
+  }).join('');
+  return `<div class="ds-form"><div class="ds-fgrid">
+    <div class="ds-field"><label>快速国家预设</label><select id="ds-tmk"><option value="">自定义国家…</option>${mOpts}</select></div>
+    <div class="ds-field"><label>目标国家（建议英文）</label><input id="ds-tctry" value="${esc(d.ctry??'Vietnam')}" placeholder="Vietnam / Thailand / Germany / USA"></div>
+    <div class="ds-field"><label>所在城市（可选）</label><input id="ds-tcity" value="${esc(d.city??'')}" placeholder="如 Ho Chi Minh City"></div>
+    <div class="ds-field"><label>已知官网域名（可选，留空自动搜索定位）</label><input id="ds-tsite" value="${esc(d.site??'')}" placeholder="如 cara.com.vn"></div>
+    <div class="ds-field full"><label>公司名称（支持单家，或每行一家批量查，格式：公司名 或 公司名, 官网，最多 10 家）</label>
+      <textarea id="ds-tname" rows="3" placeholder="例如：\nVCN Lighting\nHoàng Phát Lighting, hoangphatlighting.vn">${esc(d.nameText??'')}</textarea></div>
+    <div class="ds-field full" style="display:flex;gap:16px;flex-wrap:wrap">
+      <label><input type="checkbox" id="ds-tauto"${d.autoRes!==false?' checked':''}> 找到新客户后立即全自动深度背调 + 生成 10 章 A4 PDF</label>
+      <label><input type="checkbox" id="ds-tforce"${d.forceEx?' checked':''}> 即使广州 CRM 已有也强行建档并背调</label>
+    </div>
+    <div class="ds-field full" style="display:flex;gap:10px;justify-content:flex-end;align-items:center">
+      <span class="mut" style="font-size:11.5px;margin-right:auto">自动先查广州 CRM（1,868 家）与本地库，已有客户直接标出；新客户自动定位官网并建档。</span>
+      <button class="pri" data-ds="runTarget"${ST.busy?' disabled':''}>${ST.busy?'⏳ 正在精准查找与核验…':'🎯 开始指定精准查'}</button>
+    </div>
+  </div>${cards?`<div style="margin-top:14px"><h4 style="margin:0 0 8px;font-size:13px">精准查找结果（${res.length} 家）</h4><div style="display:flex;flex-direction:column;gap:8px">${cards}</div></div>`:''}</div>`;
+}
+
+window.__dsUI={ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm};
 })();

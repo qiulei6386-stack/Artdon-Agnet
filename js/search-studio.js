@@ -3,11 +3,11 @@
 (function(){
 const SAPI=window.__slApi,UI=window.__dsUI;if(!SAPI||!UI)return;
 const {B,api,refreshData}=SAPI;
-const {ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm}=UI;
+const {ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm}=UI;
 
 const ST={
   open:false,tab:'pipeline',shellTab:'',range:'today',stFlt:'all',country:'',q:'',
-  resFlt:'all',coQ:'',selRunId:null,lastRightId:null,
+  resFlt:'all',coQ:'',selRunId:null,lastRightId:null,targetResults:[],targetDraft:null,
   checkedPlans:new Set(),checkedRuns:new Set(),plans:[],runs:[],runDet:{},meta:null,busy:false,poll:null,
 };
 let modal=null;
@@ -100,7 +100,8 @@ function render(forceShell){
   const box=$('#dsBox');if(!box)return;
   if(ST.shellTab!==ST.tab||forceShell){
     ST.shellTab=ST.tab;ST.lastRightId=null;
-    const tabs=[['pipeline','流水线视图'],['all','全部计划与记录'],['create','＋ 新建搜索任务']];
+    const isForm=ST.tab==='create'||ST.tab==='target';
+    const tabs=[['pipeline','流水线视图'],['all','全部计划与记录'],['target','🎯 指定公司查'],['create','＋ 新建搜索任务']];
     const countries=[...new Set([...ST.plans.map(p=>p.country),...ST.runs.map(r=>r.country)].filter(Boolean))].sort();
     const rngBtns=[['today','今日'],['7d','近 7 天'],['all','全部时段']],stBtns=[['all','全部状态'],['pending','未执行'],['running','运行中'],['done','已完成'],['failed','失败/部分']];
     box.innerHTML=`
@@ -110,10 +111,10 @@ function render(forceShell){
         <button class="sm pri" id="dsRunPendingBtn" data-ds="runAllPending">▶ 执行今日未跑</button><button class="sm" id="dsRerunAllBtn" data-ds="rerunAllPlans">↻ 全部重新执行</button>
         <button class="sm" data-ds="openAdv">⚙ 高级渠道</button><button class="sm" data-ds="refresh">↻ 刷新</button><button class="ghost" data-ds="close" aria-label="关闭">✕</button>
       </div>
-      ${ST.tab==='create'?'':`<div class="ds-fbar"><div class="ds-seg">${rngBtns.map(([k,l])=>`<button data-ds="rng:${k}">${l}</button>`).join('')}</div><div class="ds-seg">${stBtns.map(([k,l])=>`<button data-ds="st:${k}">${l}</button>`).join('')}</div><select id="dsCtry"><option value="">全部国家</option>${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><input id="dsQ" type="search" name="ds_kw_filter" autocomplete="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" value="${esc(ST.q)}" placeholder="过滤计划名、关键词、国家…"><span class="sp"></span><button class="sm" data-ds="selPending">全选未执行</button><button class="sm" data-ds="selVisible">全选当前</button><button class="sm" data-ds="resetFlt">重置筛选</button></div>`}
-      <div class="ds-kpis" id="dsKpis"${ST.tab==='create'?' hidden':''}></div>
-      ${ST.tab==='create'?renderCreateForm(ST):`<div class="ds-main"><div class="ds-left" id="dsLeft"></div><div class="ds-right" id="dsRight"></div></div>`}
-      <div class="ds-foot" id="dsFoot"></div>`;
+      ${isForm?'':`<div class="ds-fbar"><div class="ds-seg">${rngBtns.map(([k,l])=>`<button data-ds="rng:${k}">${l}</button>`).join('')}</div><div class="ds-seg">${stBtns.map(([k,l])=>`<button data-ds="st:${k}">${l}</button>`).join('')}</div><select id="dsCtry"><option value="">全部国家</option>${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><input id="dsQ" type="search" name="ds_kw_filter" autocomplete="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" value="${esc(ST.q)}" placeholder="过滤计划名、关键词、国家…"><span class="sp"></span><button class="sm" data-ds="selPending">全选未执行</button><button class="sm" data-ds="selVisible">全选当前</button><button class="sm" data-ds="resetFlt">重置筛选</button></div>`}
+      <div class="ds-kpis" id="dsKpis"${isForm?' hidden':''}></div>
+      ${ST.tab==='create'?renderCreateForm(ST):ST.tab==='target'?renderTargetForm(ST):`<div class="ds-main"><div class="ds-left" id="dsLeft"></div><div class="ds-right" id="dsRight"></div></div>`}
+      <div class="ds-foot" id="dsFoot"${isForm?' hidden':''}></div>`;
   }
   renderBody();
 }
@@ -128,7 +129,8 @@ function renderBody(){
   const rpBtn=$('#dsRunPendingBtn');if(rpBtn){rpBtn.textContent=`▶ 执行今日未跑 (${pendingPlans.length})`;rpBtn.disabled=ST.busy||!pendingPlans.length;}
   const raBtn=$('#dsRerunAllBtn');if(raBtn){raBtn.textContent=`↻ 全部重新执行 (${enabledPlans.length})`;raBtn.disabled=ST.busy||!enabledPlans.length;}
 
-  if(ST.tab!=='create'){
+  const isForm=ST.tab==='create'||ST.tab==='target';
+  if(!isForm){
     modal.querySelectorAll('[data-ds^="rng:"]').forEach(b=>b.classList.toggle('on',b.dataset.ds.slice(4)===ST.range));
     modal.querySelectorAll('[data-ds^="st:"]').forEach(b=>b.classList.toggle('on',b.dataset.ds.slice(3)===ST.stFlt));
     const cSel=$('#dsCtry');if(cSel&&cSel.value!==ST.country)cSel.value=ST.country;
@@ -147,7 +149,7 @@ function renderBody(){
   const runningRuns=filtRuns.filter(r=>r.status==='running'||r.status==='queued'),doneRuns=filtRuns.filter(r=>r.status!=='running'&&r.status!=='queued');
   const hiddenCnt=(pendingPlans.length-filtPending.length)+(rangeRuns.length-filtRuns.length);
 
-  if(kpiEl&&ST.tab!=='create'){
+  if(kpiEl&&!isForm){
     const hits=rangeRuns.reduce((s,r)=>s+(r.hits||0),0),cands=rangeRuns.reduce((s,r)=>s+(r.candidates||0),0),news=rangeRuns.reduce((s,r)=>s+(r.new||0),0);
     kpiEl.innerHTML=`<div class="ds-kpi k-wait"><small>今日未执行计划</small><strong>${pendingPlans.length}</strong><span>总启用计划 ${enabledPlans.length} 个</span></div>
       <div class="ds-kpi k-run"><small>执行中 / 时段已执行</small><strong>${runningRuns.length} / ${doneRuns.length}</strong><span>当前范围运行 ${rangeRuns.length} 次</span></div>
@@ -201,6 +203,7 @@ async function savePlanQuota(el){
 function onChange(e){
   if(e.target.id==='dsCtry'){ST.country=e.target.value;renderBody();return;}
   if(e.target.id==='ds-mk'&&e.target.value){const [c,ct]=e.target.value.split('|');$('#ds-ctry').value=c;$('#ds-city').value=ct;return;}
+  if(e.target.id==='ds-tmk'&&e.target.value){const [c,ct]=e.target.value.split('|');$('#ds-tctry').value=c;$('#ds-tcity').value=ct;return;}
   if(e.target.dataset.dsquota){savePlanQuota(e.target);return;}
   const v=e.target.dataset.dschk;if(!v)return;
   const [kind,rawId]=v.split(':'),id=+rawId,set=kind==='p'?ST.checkedPlans:ST.checkedRuns;
@@ -230,6 +233,26 @@ async function createTask(saveDaily){
   }catch(err){toast(err.message);}finally{ST.busy=false;render(true);}
 }
 
+async function runTargetSearch(){
+  const ctry=($('#ds-tctry').value||'').trim(),city=($('#ds-tcity').value||'').trim();
+  const nameText=$('#ds-tname').value||'',site=($('#ds-tsite').value||'').trim();
+  const autoRes=!!($('#ds-tauto')&&$('#ds-tauto').checked),forceEx=!!($('#ds-tforce')&&$('#ds-tforce').checked);
+  const lines=nameText.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,10);
+  if(!lines.length)return toast('请填写至少一家公司名称');
+  const items=lines.map((ln,i)=>{
+    const parts=ln.split(/[,，\t]+/).map(x=>x.trim());
+    return {name:parts[0]||'',country:ctry,city,website:parts[1]||(i===0&&lines.length===1?site:'')};
+  }).filter(it=>it.name);
+  ST.targetDraft={ctry,city,nameText,site,autoRes,forceEx};
+  ST.busy=true;render(true);
+  try{
+    const r=await api('/discovery/target-search',{method:'POST',json:{items,auto_research:autoRes,allow_existing_research:forceEx}});
+    ST.targetResults=r.results||[];const c=r.counts||{};
+    toast(`精准查找完成：新建 ${c.created||0} 家 · 广州CRM已有 ${c.gz_existing||0} 家 · 库内已有 ${c.lead_existing||0} 家`);
+    refreshData();
+  }catch(err){toast(err.message);}finally{ST.busy=false;render(true);}
+}
+
 async function onClick(e){
   if(e.target.matches('[data-dschk],[data-dsquota]')){e.stopPropagation();return;}
   const b=e.target.closest('[data-ds]');if(!b)return;
@@ -238,6 +261,7 @@ async function onClick(e){
   if(v==='refresh'){await loadAll(false);return toast('已刷新搜索管理中心');}
   if(v==='openAdv'){close();if(A.agOpen)A.agOpen('channels');return;}
   if(v==='createNow'||v==='createPlan')return createTask(v==='createPlan');
+  if(v==='runTarget')return runTargetSearch();
   if(v==='resetFlt'){ST.country='';ST.q='';ST.stFlt='all';const q=$('#dsQ');if(q)q.value='';renderBody();return;}
   if(v.startsWith('tab:')){ST.tab=v.slice(4);render(true);return;}
   if(v.startsWith('rng:')){ST.range=v.slice(4);renderBody();return;}
