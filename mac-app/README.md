@@ -18,7 +18,9 @@
 >      `TAG=$(gh release list --repo qiulei6386-stack/Artdon-Agnet --limit 50 --json tagName -q '[.[]|select(.tagName|startswith("mac-v"))][0].tagName')`
 >      `gh release download "$TAG" --repo qiulei6386-stack/Artdon-Agnet --pattern 'Artdon-AI-Workflow-mac.dmg*' --dir ~/Downloads --clobber`
 >    - 没有 `gh` 时用 `curl` 调 `https://api.github.com/repos/qiulei6386-stack/Artdon-Agnet/releases` 找到同样的文件下载。
-> 2. 校验：`cd ~/Downloads && shasum -a 256 -c Artdon-AI-Workflow-mac.dmg.sha256`，必须显示 OK，否则停止并告诉我。
+> 2. 校验（只比对哈希值，不依赖 .sha256 文件里记录的路径）：
+>    `cd ~/Downloads && [ "$(shasum -a 256 Artdon-AI-Workflow-mac.dmg | cut -d' ' -f1)" = "$(cut -d' ' -f1 Artdon-AI-Workflow-mac.dmg.sha256)" ] && echo OK || echo MISMATCH`
+>    必须显示 OK，否则停止并告诉我。
 > 3. 如果 `/Applications/Artdon AI Workflow.app` 正在运行，先退出它。
 > 4. 挂载并复制：`hdiutil attach ~/Downloads/Artdon-AI-Workflow-mac.dmg -nobrowse -quiet`，把挂载卷（`/Volumes/Artdon*`）里的 `Artdon AI Workflow.app` 复制到 `/Applications/`（覆盖旧版），然后 `hdiutil detach` 卸载。
 > 5. 去掉下载隔离标记：`xattr -dr com.apple.quarantine "/Applications/Artdon AI Workflow.app"`
