@@ -61,7 +61,7 @@ async function loadMeta(force){
     if(dp.headers&&dp.headers[0]&&!dp.headers.some(x=>x.id===GZQ.headerId))GZQ.headerId=dp.headers[0].id;
     if(dp.terms&&dp.terms[0]&&!dp.terms.some(x=>x.id===GZQ.termsId))GZQ.termsId=dp.terms[0].id;
     if(dp.banks&&dp.banks[0]&&!dp.banks.some(x=>x.id===GZQ.bankId))GZQ.bankId=dp.banks[0].id;
-    if($('#cmd'))$('#cmd').placeholder='输入产品描述或型号，如：SPECTRUM 55大 四线轨道灯 配F90 V10A芯片 伊戈尔电源 15W 黑色';
+    if($('#cmd'))$('#cmd').placeholder='输入型号或产品描述，如 52.08516 / SPECTRUM 55 15W';
     syncQuoteNodes();if(typeof renderDock==='function')renderDock();renderDockReal();renderModal();
   }catch(_){}
 }
@@ -229,11 +229,10 @@ function onModalChange(e){
 function renderDockReal(){
   const dk=$('#dkBody');if(!dk)return;let host=$('#dkGzReal');
   if(!host){host=document.createElement('div');host.id='dkGzReal';dk.appendChild(host);}
+  const hb=$('#dkHistBtn');if(hb)hb.textContent=`历史 (${(GZQ.quotes||[]).length})`;
   if(!B.tok||!GZQ.status||!GZQ.status.bom_count){host.innerHTML='';return;}
-  const st=GZQ.status,r=GZQ.res,c=r&&r.calc,b=r&&r.bom,sp=GZQ.specs||{};
-  const sum=b&&c?`<div class="qz-docksum"><b data-notr>${esc(b.model)}</b><span>${esc([sp.power,sp.cct,sp.dimming,sp.finish].filter(Boolean).join(' · '))}</span><span class="sp"></span><b>${esc(c.currency)} ${c.net_unit_price.toFixed(2)}</b><small class="mut">×${c.qty}=${c.net_total.toLocaleString()} (${c.gross_margin_pct}%)</small><button type="button" class="sm pri" data-act="qzOpen">在工作台微调并推送 →</button></div>`:'';
-  setHTML(host,`<div class="gzq-bar"><span>🟢 <b>广州 ERP 实时核价</b> · ${st.bom_count} BOM · ${st.priced_components}/${st.component_count} 物料（USD=${st.usd_rate} / EUR=${st.eur_rate}）</span>
-    <span class="frow" style="margin:0"><label class="sm qz-lblbtn">📷 传图报价<input id="dkGzImg" type="file" accept="image/*" hidden></label>${sm('🖥️ 打开广州同款报价工作台','qzOpen',null,1)}${sm(`📋 历史 (${(GZQ.quotes||[]).length})`,'qzOpenHist')}</span></div>${sum}`);
+  const r=GZQ.res,c=r&&r.calc,b=r&&r.bom,sp=GZQ.specs||{};
+  setHTML(host,b&&c?`<div class="qz-docksum"><b data-notr>${esc(b.model)}</b><span>${esc([sp.power,sp.cct,sp.dimming,sp.finish].filter(Boolean).join(' · '))}</span><span class="sp"></span><b>${esc(c.currency)} ${c.net_unit_price.toFixed(2)}</b><small class="mut">×${c.qty}=${c.net_total.toLocaleString()} (${c.gross_margin_pct}%)</small><button type="button" class="sm pri" data-act="qzOpen">在工作台微调 →</button></div>`:'');
 }
 
 SAPI.gzQuotePanel=function(){
