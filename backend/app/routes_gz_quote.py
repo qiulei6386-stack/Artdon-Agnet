@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from .auth import require_user
 from .db import pool
 from .events import emit_event
 from .gz_quote_engine import calculate_gz_quote, parse_gz_command
+from .gz_quote_img import parse_gz_quote_image
 from .gz_quote_pdf import render_gz_quote_pdf
 from .gz_quote_store import (
     find_bom, get_component, get_doc_profiles, get_gz_customer, get_policy_and_fx,
@@ -37,6 +38,12 @@ class CalcReq(BaseModel):
     multiplier: float | None = None
     margin_pct: float | None = None
     manual_price: float | None = None
+    finish_color: str = "Matt Black"
+    dimensions: str = ""
+    moq: int = 100
+    discount_pct: float | None = None
+    specs: dict[str, str] | None = None
+    notes: str = ""
 
 
 class SaveQuoteReq(CalcReq):
@@ -46,9 +53,8 @@ class SaveQuoteReq(CalcReq):
     header_id: int = 1
     terms_id: int = 3
     bank_id: int = 3
-    finish_color: str = "Matt Black"
     customer_code: str = ""
-    notes: str = ""
+    valid_until: str = ""
     source_command: str = ""
     auto_push_gz: bool = True
     submit_gz_review: bool = False
@@ -104,9 +110,30 @@ def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, _user: dict
     return {"items": search_components(slot, q, limit=min(25, limit))}
 
 
+@router.get("/gz-quotes/std-configs")
+def gz_quote_std_configs(_user: dict = Depends(require_user)):
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, name, power_range, installation, dimming_tag, series, components_json, specs_json
+               FROM gz_quote_std_configs ORDER BY name ASC LIMIT 80"""
+        )
+        rows = cur.fetchall()
+    return {"items": rows}
+
+
 @router.post("/gz-quotes/parse")
 async def gz_quote_parse(req: ParseReq, _user: dict = Depends(require_user)):
     return await parse_gz_command(req.command)
+
+
+@router.post("/gz-quotes/parse-image")
+async def gz_quote_parse_image(
+    file: UploadFile = File(...),
+    note: str = Form(""),
+    _user: dict = Depends(require_user),
+):
+    data = await file.read()
+    return await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
 
 
 @router.post("/gz-quotes/calculate")
@@ -120,8 +147,10 @@ def gz_quote_calculate(req: CalcReq, _user: dict = Depends(require_user)):
     conn_comp = get_component(req.connector_code) if req.connector_code else None
     return calculate_gz_quote(
         bom, led=led, driver=drv, optic=opt, connector=conn_comp, exclude_driver=req.exclude_driver,
-        qty=req.qty, currency=req.currency, customer_level=req.customer_level,
-        pricing_mode=req.pricing_mode, multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
+        qty=req.qty, currency=req.currency, customer_level=req.customer_level, pricing_mode=req.pricing_mode,
+        multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
+        finish_color=req.finish_color, specs=req.specs, dimensions=req.dimensions,
+        moq=req.moq, discount_pct=req.discount_pct, notes=req.notes,
     )
 
 
@@ -136,8 +165,10 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
     conn_comp = get_component(req.connector_code) if req.connector_code else None
     bd = calculate_gz_quote(
         bom, led=led, driver=drv, optic=opt, connector=conn_comp, exclude_driver=req.exclude_driver,
-        qty=req.qty, currency=req.currency, customer_level=req.customer_level,
-        pricing_mode=req.pricing_mode, multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
+        qty=req.qty, currency=req.currency, customer_level=req.customer_level, pricing_mode=req.pricing_mode,
+        multiplier=req.multiplier, margin_pct=req.margin_pct, manual_price=req.manual_price,
+        finish_color=req.finish_color, specs=req.specs, dimensions=req.dimensions,
+        moq=req.moq, discount_pct=req.discount_pct, notes=req.notes,
     )
     cust_row = get_gz_customer(req.gz_customer_uuid) or ((search_gz_customers(req.customer, 1) or [None])[0] if req.customer.strip() else None)
     gz_uuid = (cust_row or {}).get("public_id") or req.gz_customer_uuid.strip()
@@ -147,6 +178,7 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
 
     profiles = get_doc_profiles()
     pay, trade, deliv, valid = _terms_defaults(req.terms_id, profiles)
+    valid_until = (req.valid_until or "").strip()[:32] or valid
     sync_st = "queued_submit" if req.submit_gz_review else ("queued_draft" if req.auto_push_gz else "local")
     ymd = datetime.now(timezone.utc).strftime("%Y%m%d")
 
@@ -162,7 +194,7 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb) RETURNING *""",
                 (qid, str(user["sub"]), req.lead_id, cust_name, gz_uuid, gz_code, cust_addr,
                  req.header_id, req.terms_id, req.bank_id, req.finish_color[:60], req.customer_code[:80], req.notes[:600],
-                 pay, trade, deliv, valid, sync_st, bom["model"], req.led_code, "" if req.exclude_driver else req.driver_code,
+                 pay, trade, deliv, valid_until, sync_st, bom["model"], req.led_code, "" if req.exclude_driver else req.driver_code,
                  req.optic_code, bd["qty"], bd["currency"], bd["customer_level"], bd["pricing_mode"],
                  bd["unit_cost_cny"], bd["list_unit_price"], bd["net_unit_price"], bd["net_total"],
                  bd["gross_margin_pct"], req.source_command, json.dumps(bd, ensure_ascii=False)),

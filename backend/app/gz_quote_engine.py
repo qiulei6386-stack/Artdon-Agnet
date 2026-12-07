@@ -4,6 +4,7 @@ import math
 import re
 from typing import Any
 from .gz_quote_match import smart_find_bom, smart_search_connector, smart_search_driver
+from .gz_quote_specs import extract_gz_specs, format_gz_spec_lines
 from .gz_quote_store import DEFAULT_POLICY, find_bom, get_policy_and_fx, search_components
 from .llm_service import run_task
 
@@ -68,6 +69,8 @@ def calculate_gz_quote(
     optic: dict[str, Any] | None = None, connector: dict[str, Any] | None = None,
     exclude_driver: bool = False, qty: int = 100, currency: str = "USD", customer_level: str = "P3",
     pricing_mode: str = "level", multiplier: float | None = None, margin_pct: float | None = None, manual_price: float | None = None,
+    finish_color: str = "Matt Black", specs: dict[str, Any] | None = None, dimensions: str = "",
+    moq: int = 100, discount_pct: float | None = None, notes: str = "", parsed: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute exact Guangzhou ERP unit cost, tier pricing, gross margin, and volume table."""
     cfg = get_policy_and_fx()
@@ -120,8 +123,8 @@ def calculate_gz_quote(
     min_margin = float(pol.get("minMarginPct") or 30.0)
     tiers = pol.get("tiers") or DEFAULT_POLICY["tiers"]
 
-    def price_for(q_val: int) -> dict[str, Any]:
-        disc = _tier_discount(q_val, tiers)
+    def price_for(q_val: int, override_disc: float | None = None) -> dict[str, Any]:
+        disc = max(0.0, min(90.0, float(override_disc))) if override_disc is not None else _tier_discount(q_val, tiers)
         if pricing_mode == "manual" and manual_price is not None and manual_price >= 0:
             up = round(float(manual_price), 2)
             net_up = _round_step(up * (1.0 - disc / 100.0), step) if disc > 0 else up
@@ -137,32 +140,37 @@ def calculate_gz_quote(
         return {"qty": q_val, "discount_pct": disc, "list_unit_price": up, "net_unit_price": net_up, "net_total": tot, "gross_margin_pct": gm}
 
     cur_q = max(1, int(qty))
-    cur_p = price_for(cur_q)
+    cur_p = price_for(cur_q, discount_pct)
     if cur_p["gross_margin_pct"] < min_margin:
         warnings.append(f"当前折后毛利率 {cur_p['gross_margin_pct']}% 低于广州 ERP 警戒线 {min_margin}%（{customer_level} 等级）")
     if float(bom.get("labor_cny") or 0) == 0 and float(bom.get("packaging_cny") or 0) == 0:
         warnings.append("BOM 快照未单独单列人工费/额外包装费，已按纸箱/包材子件成本计入")
 
     tier_table = [price_for(int(t.get("from", 1))) for t in sorted(tiers, key=lambda x: int(x.get("from", 0)))]
+    merged_specs = extract_gz_specs(bom, led=led, driver=None if exclude_driver else driver, optic=optic, connector=connector, finish_color=finish_color, parsed=parsed, overrides=specs)
+    dim_txt = str(dimensions or bom.get("dimensions") or "").strip()
+    moq_val = max(1, int(moq or 100))
+    spec_lines = format_gz_spec_lines(bom, {"components": chosen_comps}, merged_specs, notes=notes, dimensions=dim_txt)
     return {
-        "currency": cur, "rate_cny": rate, "qty": cur_q,
-        "customer_level": customer_level, "pricing_mode": pricing_mode, "multiplier": mult,
+        "currency": cur, "rate_cny": rate, "qty": cur_q, "moq": moq_val, "dimensions": dim_txt,
+        "exclude_driver": bool(exclude_driver), "customer_level": customer_level, "pricing_mode": pricing_mode, "multiplier": mult,
         "bom_base_cost_cny": round(base_cost_cny, 2), "replaced_cost_cny": round(replaced_cny, 2),
         "components_cost_cny": round(comp_cost_cny, 2), "unit_cost_cny": round(unit_cost_cny, 2),
         "unit_cost": round(unit_cost, 2), "discount_pct": cur_p["discount_pct"],
         "list_unit_price": cur_p["list_unit_price"], "net_unit_price": cur_p["net_unit_price"],
         "net_total": cur_p["net_total"], "gross_margin_pct": cur_p["gross_margin_pct"],
         "min_margin_pct": min_margin, "components": chosen_comps, "tier_table": tier_table,
-        "warnings": warnings, "bom_rows_count": len(rows),
+        "specs": merged_specs, "spec_lines": spec_lines, "warnings": warnings, "bom_rows_count": len(rows),
     }
 
 
 def _extract_regex(text: str) -> dict[str, Any]:
     out: dict[str, Any] = {
         "customer": "", "model_code": "", "model_query": "", "series_name": "", "fixture_type": "",
-        "diameter_mm": "", "cutout_mm": "", "track_wires": "", "finish_color": "Matt Black",
-        "power_w": None, "led_query": "", "cct": "", "driver_query": "", "dimming": "",
-        "connector_query": "", "optic_query": "", "qty": 100, "currency": "USD", "level": "P3",
+        "diameter_mm": "", "cutout_mm": "", "dimensions": "", "track_wires": "", "finish_color": "Matt Black",
+        "power_w": None, "led_query": "", "cct": "", "cri": "", "beam": "", "voltage": "", "ip": "",
+        "driver_query": "", "dimming": "", "optic_query": "", "connector_query": "", "notes": "",
+        "qty": 100, "currency": "USD", "level": "P3",
         "exclude_driver": bool(re.search(r"空壳|不含驱动|不配驱动|without driver", text, re.I)),
     }
     if m := MODEL_RE.search(text):
@@ -199,6 +207,15 @@ def _extract_regex(text: str) -> dict[str, Any]:
         out["level"] = ml.group(1).upper()
     if mcct := re.search(r"\b(2700|3000|3500|4000|5000|6000)\s*K?\b", text, re.I):
         out["cct"] = mcct.group(1) + "K"
+    if mcri := re.search(r"\b(?:CRI|Ra)\s*[≥>=:：]?\s*(\d{2,3}\+?)\b", text, re.I):
+        out["cri"] = "CRI" + mcri.group(1)
+    if mbeam := re.search(r"\b(\d{1,3})\s*(?:°|º|度)\b", text, re.I):
+        out["beam"] = mbeam.group(1) + "°"
+        out["optic_query"] = mbeam.group(1) + "°"
+    if mvolt := re.search(r"\b(\d{2,3}(?:\s*[-–~]\s*\d{2,3})?\s*V(?:AC|DC)?)\b", text, re.I):
+        out["voltage"] = re.sub(r"\s+", "", mvolt.group(1)).upper()
+    if mip := re.search(r"\b(IP\s*\d{2})\b", text, re.I):
+        out["ip"] = re.sub(r"\s+", "", mip.group(1).upper())
     if re.search(r"dali", text, re.I):
         out["dimming"] = "DALI"
     elif re.search(r"0[-–]10\s*v", text, re.I):
@@ -214,17 +231,91 @@ def _extract_regex(text: str) -> dict[str, Any]:
     return out
 
 
+async def match_and_calculate_parsed(
+    parsed: dict[str, Any], text: str, *, parsed_by: str = "rules+gz_erp",
+    ai_summary: str = "", uncertainties: list[str] | None = None, used_llm: bool = False,
+) -> dict[str, Any]:
+    parsed["led_query"] = _clean_q(parsed.get("led_query") or "")
+    parsed["driver_query"] = _clean_q(parsed.get("driver_query") or "")
+    if parsed.get("model_code") and not re.match(r"^[A-Z0-9]{1,3}\.\d{4,6}$", str(parsed["model_code"]), re.I):
+        if not parsed.get("series_name"):
+            parsed["series_name"] = parsed["model_code"]
+        parsed["model_code"] = ""
+    parsed["model_query"] = parsed.get("model_code") or parsed.get("series_name") or ""
+
+    bom, bom_cands = smart_find_bom(parsed, text)
+    match_reason = ""
+    if not parsed["model_code"] and len(bom_cands) >= 2 and used_llm:
+        c_lines = "\n".join(f"- {c['model']} | {c['name']} | {c.get('series','')} | {c.get('dimensions','')} | BOM ¥{c.get('base_cost_cny',0)}" for c in bom_cands[:8])
+        llm2 = await run_task(
+            "cmd", "你是照明 BOM 选型专家，从候选中选最符合请求的一款（优先有真实BOM成本的正式款），只输出JSON：{\"best_model\":\"\",\"match_reason\":\"\"}。",
+            f"客户描述：{text}\n拆解要素：系列={parsed.get('series_name','')} 直径={parsed.get('diameter_mm','')} 类型={parsed.get('fixture_type','')}\n候选BOM：\n{c_lines}",
+        )
+        if llm2.get("used_llm") and (m2 := re.search(r"\{[\s\S]*\}", llm2["text"])):
+            try:
+                j2 = json.loads(m2.group(0))
+                bm = str(j2.get("best_model") or "").strip()
+                match_reason = str(j2.get("match_reason") or "")[:160]
+                if bm and any(c["model"] == bm for c in bom_cands):
+                    picked, _ = find_bom(bm)
+                    if picked:
+                        bom = picked
+            except Exception:
+                pass
+
+    led_cands = search_components("led", parsed["led_query"], limit=12) if parsed["led_query"] else []
+    led = next((x for x in led_cands if not re.search(r"不备货|停用|作废", x.get("item_name", ""))), led_cands[0] if led_cands else None)
+    driver, drv_cands = (None, []) if parsed.get("exclude_driver") else smart_search_driver(parsed["driver_query"], parsed.get("power_w"), parsed.get("dimming") or "", led)
+    opt_q = _clean_q(parsed.get("optic_query") or parsed.get("beam") or "")
+    opt_cands = search_components("optic", opt_q, limit=12)
+    optic = opt_cands[0] if (opt_q and opt_cands) else None
+    is_track = parsed.get("fixture_type") == "track" or (bom and re.search(r"轨道|导轨|TRACK", f"{bom.get('name','')} {bom.get('category','')}", re.I))
+    conn, conn_cands = smart_search_connector(parsed.get("track_wires") or "", parsed.get("finish_color") or "Matt Black", parsed.get("connector_query") or "") if (parsed.get("track_wires") or parsed.get("connector_query") or is_track) else (None, [])
+    if is_track and not (parsed.get("track_wires") or parsed.get("connector_query")):
+        conn = None
+
+    assumptions: list[str] = []
+    if bom and not parsed["model_code"]:
+        assumptions.append(f"AI 拆解匹配到广州 BOM 型号「{bom['model']} · {bom['name']}」（左侧可切换同系列或 676 款 BOM）")
+    if parsed.get("exclude_driver"):
+        assumptions.append("按「不含驱动/空壳」计算")
+    elif driver:
+        assumptions.append(f"电源匹配「{driver['item_name']}（¥{driver['unit_cost_cny']}）」")
+    if led and not parsed.get("cct"):
+        assumptions.append(f"色温默认按「{led['item_code']} {led['item_name']}」（可直接在规格栏修改）")
+    if not re.search(r"\d+\s*(?:套|pcs|sets)", text or "", re.I) and int(parsed.get("qty") or 100) == 100:
+        assumptions.append("未写明数量，默认按 100 套（含 15% 阶梯折扣）试算")
+
+    calc = calculate_gz_quote(
+        bom, led=led, driver=driver, optic=optic, connector=conn, exclude_driver=bool(parsed.get("exclude_driver")),
+        qty=int(parsed.get("qty") or 100), currency=str(parsed.get("currency") or "USD"), customer_level=str(parsed.get("level") or "P3"),
+        finish_color=str(parsed.get("finish_color") or "Matt Black"), dimensions=str(parsed.get("dimensions") or ""),
+        notes=str(parsed.get("notes") or ""), parsed=parsed,
+    ) if bom else None
+    specs = calc["specs"] if calc else extract_gz_specs(None, parsed=parsed, finish_color=str(parsed.get("finish_color") or "Matt Black"))
+    bom_brief = None if not bom else {k: bom.get(k) for k in ("model", "name", "stage", "series", "dimensions", "cutout", "image_url", "drawing_url", "notes", "base_cost_cny")} | {"rows": bom.get("rows_json") or []}
+    return {
+        "parsed": parsed, "parsed_by": parsed_by, "assumptions": assumptions, "uncertainties": list(uncertainties or []),
+        "ai_analysis": {"summary": ai_summary or f"已识别：{parsed.get('series_name') or parsed['model_code'] or '通用'} / Ø{parsed.get('diameter_mm') or '—'} / {parsed.get('finish_color') or 'Matt Black'}", "match_reason": match_reason, "parsed_by": parsed_by},
+        "bom": bom_brief, "bom_candidates": bom_cands, "led": led, "led_candidates": led_cands,
+        "driver": driver, "driver_candidates": drv_cands, "optic": optic, "optic_candidates": opt_cands,
+        "connector": conn, "connector_candidates": conn_cands, "specs": specs,
+        "dimensions": (calc["dimensions"] if calc else str(parsed.get("dimensions") or "")), "moq": (calc["moq"] if calc else 100),
+        "spec_lines": (calc["spec_lines"] if calc else []), "calc": calc,
+    }
+
+
 async def parse_gz_command(text: str) -> dict[str, Any]:
     """Two-stage AI semantic decomposition + multi-attribute Guangzhou ERP BOM/component matching."""
     parsed = _extract_regex(text)
-    parsed_by, ai_summary, match_reason = "rules+gz_erp", "", ""
+    parsed_by, ai_summary = "rules+gz_erp", ""
     prompt1 = (
         "你是雅大光电(Artdon)照明报价工程师，请把报价请求拆解为严谨 JSON（未提及字段填 null）。\n"
         "字段：model_code(如52.08516), series_name(全大写英文系列如 SPECTRUM / SPECTRUM E / EMMA / BEAMX / ECO), "
-        "fixture_type(track|downlight|spotlight|magnetic|pendant|surface|linear), diameter_mm(数字字符串如55), "
-        "cutout_mm(数字如85), track_wires(四线|三线|两线), finish_color(Matt Black|White|Silver|Champagne|Dark Grey), "
-        "power_w(数字如15), cct(如3000K), dimming(DALI|0-10V|TRIAC), led_query(只保留品牌/系列/型号核心词如 F90 V10A 或 CREE 1820，不要写LED/芯片字样), "
-        "driver_query(品牌/关键词如 伊戈尔 15W，不要写电源/驱动字样), connector_query(如 四线 黑色), "
+        "fixture_type(track|downlight|spotlight|magnetic|pendant|surface|linear), diameter_mm(如55), cutout_mm(如85), dimensions(如Ø55 × 140mm), "
+        "track_wires(四线|三线|两线), finish_color(Matt Black|White|Silver|Champagne|Dark Grey), power_w(数字如15), "
+        "cct(如3000K), cri(如CRI90), beam(如36°), voltage(如220-240V), dimming(DALI|0-10V|TRIAC), ip(如IP20), "
+        "led_query(品牌/型号核心词如 F90 V10A 或 CREE 1820), driver_query(如 伊戈尔 15W), optic_query(光学/透镜), connector_query(如 四线 黑色), "
         "qty(整数), currency(USD|CNY|EUR), level(P0|P1|P2|P3|P4), customer, exclude_driver(bool), ai_summary(一句话中文拆解总结)。\n"
         f"请求：{text}"
     )
@@ -235,7 +326,7 @@ async def parse_gz_command(text: str) -> dict[str, Any]:
             try:
                 j = json.loads(m.group(0))
                 ai_summary = str(j.get("ai_summary") or "")[:160]
-                for k in ("model_code", "series_name", "fixture_type", "diameter_mm", "cutout_mm", "track_wires", "cct", "dimming", "customer", "led_query", "driver_query", "connector_query"):
+                for k in ("model_code", "series_name", "fixture_type", "diameter_mm", "cutout_mm", "dimensions", "track_wires", "cct", "cri", "beam", "voltage", "dimming", "ip", "customer", "led_query", "driver_query", "optic_query", "connector_query"):
                     val = j.get(k)
                     if val is not None and str(val).strip().lower() not in ("", "null", "none"):
                         parsed[k] = str(val).strip()[:60]
@@ -253,58 +344,4 @@ async def parse_gz_command(text: str) -> dict[str, Any]:
                     parsed["exclude_driver"] = j["exclude_driver"]
             except Exception:
                 pass
-    parsed["led_query"] = _clean_q(parsed["led_query"])
-    parsed["driver_query"] = _clean_q(parsed["driver_query"])
-    if parsed["model_code"] and not re.match(r"^[A-Z0-9]{1,3}\.\d{4,6}$", parsed["model_code"], re.I):
-        if not parsed["series_name"]:
-            parsed["series_name"] = parsed["model_code"]
-        parsed["model_code"] = ""
-    parsed["model_query"] = parsed["model_code"] or parsed["series_name"]
-
-    bom, bom_cands = smart_find_bom(parsed, text)
-    if not parsed["model_code"] and len(bom_cands) >= 2 and llm_res.get("used_llm"):
-        c_lines = "\n".join(f"- {c['model']} | {c['name']} | {c.get('series','')} | {c.get('dimensions','')} | BOM ¥{c.get('base_cost_cny',0)}" for c in bom_cands[:8])
-        llm2 = await run_task(
-            "cmd", "你是照明 BOM 选型专家，从候选中选最符合请求的一款（优先有真实BOM成本的正式款），只输出JSON：{\"best_model\":\"\",\"match_reason\":\"\"}。",
-            f"客户描述：{text}\n拆解要素：系列={parsed['series_name']} 直径={parsed['diameter_mm']} 类型={parsed['fixture_type']}\n候选BOM：\n{c_lines}",
-        )
-        if llm2.get("used_llm") and (m2 := re.search(r"\{[\s\S]*\}", llm2["text"])):
-            try:
-                j2 = json.loads(m2.group(0))
-                bm = str(j2.get("best_model") or "").strip()
-                match_reason = str(j2.get("match_reason") or "")[:160]
-                if bm and any(c["model"] == bm for c in bom_cands):
-                    picked, _ = find_bom(bm)
-                    if picked:
-                        bom = picked
-            except Exception:
-                pass
-
-    led_cands = search_components("led", parsed["led_query"], limit=12) if parsed["led_query"] else []
-    led = next((x for x in led_cands if not re.search(r"不备货|停用|作废", x.get("item_name", ""))), led_cands[0] if led_cands else None)
-    driver, drv_cands = (None, []) if parsed["exclude_driver"] else smart_search_driver(parsed["driver_query"], parsed["power_w"], parsed["dimming"], led)
-    is_track = parsed["fixture_type"] == "track" or (bom and re.search(r"轨道|导轨|TRACK", f"{bom.get('name','')} {bom.get('category','')}", re.I))
-    conn, conn_cands = smart_search_connector(parsed["track_wires"], parsed["finish_color"], parsed["connector_query"]) if (parsed["track_wires"] or parsed["connector_query"] or is_track) else (None, [])
-    if is_track and not (parsed["track_wires"] or parsed["connector_query"]):
-        conn = None
-
-    assumptions: list[str] = []
-    if bom and not parsed["model_code"]:
-        assumptions.append(f"AI 拆解匹配到广州 BOM 型号「{bom['model']} · {bom['name']}」（上方可一键切换同系列规格）")
-    if parsed["exclude_driver"]:
-        assumptions.append("按「不含驱动/空壳」计算")
-    elif driver:
-        assumptions.append(f"电源匹配「{driver['item_name']}（¥{driver['unit_cost_cny']}）」")
-    if led and not parsed["cct"]:
-        assumptions.append(f"色温默认按「{led['item_code']} {led['item_name']}」（可下方切换 2700K/3000K/4000K）")
-    if not re.search(r"\d+\s*(?:套|pcs|sets)", text, re.I):
-        assumptions.append("未写明数量，默认按 100 套（含 15% 阶梯折扣）试算")
-
-    calc = calculate_gz_quote(bom, led=led, driver=driver, connector=conn, exclude_driver=parsed["exclude_driver"], qty=parsed["qty"], currency=parsed["currency"], customer_level=parsed["level"]) if bom else None
-    bom_brief = None if not bom else {k: bom.get(k) for k in ("model", "name", "stage", "series", "dimensions", "cutout", "image_url", "notes", "base_cost_cny")} | {"rows": bom.get("rows_json") or []}
-    return {
-        "parsed": parsed, "parsed_by": parsed_by, "assumptions": assumptions,
-        "ai_analysis": {"summary": ai_summary or f"已识别：{parsed['series_name'] or parsed['model_code'] or '通用'} / Ø{parsed['diameter_mm'] or '—'} / {parsed['finish_color']}", "match_reason": match_reason, "parsed_by": parsed_by},
-        "bom": bom_brief, "bom_candidates": bom_cands, "led": led, "led_candidates": led_cands,
-        "driver": driver, "driver_candidates": drv_cands, "connector": conn, "connector_candidates": conn_cands, "calc": calc,
-    }
+    return await match_and_calculate_parsed(parsed, text, parsed_by=parsed_by, ai_summary=ai_summary, used_llm=bool(llm_res.get("used_llm")))
