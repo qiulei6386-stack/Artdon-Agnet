@@ -1,6 +1,7 @@
 """Vision OCR extractor for single-product / inquiry screenshot quotes -> Guangzhou ERP match."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import re
@@ -72,7 +73,11 @@ async def _vision_gemini(prov: dict[str, str], b64: str, mime: str, prompt: str)
         "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
     }
     async with httpx.AsyncClient(timeout=45) as c:
-        r = await c.post(f"{base}/models/{model}:generateContent", params={"key": key}, json=payload)
+        for attempt in range(2):
+            r = await c.post(f"{base}/models/{model}:generateContent", params={"key": key}, json=payload)
+            if r.status_code not in (429, 503) or attempt == 1:
+                break
+            await asyncio.sleep(1.5)
     if r.status_code != 200:
         raise RuntimeError(f"Gemini {r.status_code}: {r.text[:160]}")
     parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
@@ -85,7 +90,7 @@ async def _vision_openai(prov: dict[str, str], b64: str, mime: str, prompt: str)
     model = (prov.get("default_model") or "gpt-6.2-sol").strip()
     key = (prov.get("api_key") or "").strip()
     payload = {
-        "model": model, "temperature": 0.1, "response_format": {"type": "json_object"},
+        "model": model, "response_format": {"type": "json_object"},
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
