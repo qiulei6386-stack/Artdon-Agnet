@@ -1,20 +1,9 @@
 /* Soulighting AI Workflow Center · js/search-studio.js — 客户搜索管理中心：流水线/批量重复/结果过滤/新建任务 */
 'use strict';
 (function(){
-const SAPI=window.__slApi;if(!SAPI)return;
+const SAPI=window.__slApi,UI=window.__dsUI;if(!SAPI||!UI)return;
 const {B,api,refreshData}=SAPI;
-
-const ST_ZH={queued:'排队中',running:'运行中',done:'已完成',partial:'部分完成',failed:'失败',missed:'错过',interrupted:'中断'};
-const ST_CLS={queued:'i',running:'m',done:'f',partial:'i',failed:'x',missed:'u',interrupted:'i'};
-const OUT_ZH={new:'新增待审',existing:'已有重复',pending_review:'待确认',pending:'核验中',unverified:'未核验',skipped:'上限跳过',irrelevant:'已过滤'};
-const OUT_CLS={new:'f',existing:'m',pending_review:'i',pending:'m',unverified:'u',skipped:'u',irrelevant:'u'};
-const TRIG_ZH={manual:'手动',schedule:'定时',retry:'重试',import:'导入',legacy:'历史'};
-const FILT_OUT=new Set(['unverified','skipped','irrelevant']);
-
-const dayCST=(off=0)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(Date.now()+off*86400000));
-const dayOf=iso=>{if(!iso)return '';try{return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(iso));}catch(_){return '';}};
-const hmOf=iso=>{if(!iso)return '';try{return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch(_){return '';}};
-const fmtDT=iso=>iso?`${dayOf(iso).slice(5)} ${hmOf(iso)}`:'—';
+const {ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm}=UI;
 
 const ST={
   open:false,tab:'pipeline',shellTab:'',range:'today',stFlt:'all',country:'',q:'',
@@ -86,73 +75,6 @@ function matchCommon(country,kw,name){
   return !q||[country,kw,name].join(' ').toLowerCase().includes(q);
 }
 
-function renderPlanCard(p,pendingToday){
-  const pk=ST.checkedPlans.has(p.id),nxt=p.next_run?`${p.next_run.bjt}`:'已暂停';
-  return `<div class="ds-card${pk?' picked':''}"><input type="checkbox" class="ds-chk" data-dschk="p:${p.id}"${pk?' checked':''}><div style="min-width:0">
-    <div class="ds-ctop"><b>${esc(p.name)}</b><span class="ds-ctry">${esc(p.country)}${p.city?' · '+esc(p.city):''}</span>${pendingToday?tag('i','今日未执行'):tag(p.enabled?'f':'u',p.enabled?'每日自动':'已暂停')}<small class="mut" style="margin-left:auto">下次: ${esc(nxt)}</small></div>
-    <div class="ds-kw">${esc(p.keywords)}</div>
-    <div class="ds-cbot"><span class="ds-fn">${esc(p.rule_text||'每日计划')} · 上限 ${p.max_results||5}</span>
-      <div class="ds-cacts"><button class="sm pri" data-ds="runPlan:${p.id}"${ST.busy?' disabled':''}>▶ 立即执行</button><button class="sm" data-ds="togglePlan:${p.id}:${p.enabled?0:1}">${p.enabled?'暂停':'启用'}</button></div>
-    </div></div></div>`;
-}
-
-function renderRunCard(r){
-  const rid=r.run_id||r.id,pk=ST.checkedRuns.has(rid),on=ST.selRunId===rid,st=ST_CLS[r.status]||'u',stL=ST_ZH[r.status]||r.status,trig=TRIG_ZH[r.trigger]||r.trigger,tm=r.started?fmtDT(r.started.utc):'—';
-  return `<div class="ds-card${on?' on':''}${pk?' picked':''}" data-ds="selRun:${rid}"><input type="checkbox" class="ds-chk" data-dschk="r:${rid}"${pk?' checked':''}><div style="min-width:0">
-    <div class="ds-ctop"><b>#${rid} ${esc(r.plan_name||`${r.country} 搜索`)}</b><span class="ds-ctry">${esc(r.country)}${r.city?' · '+esc(r.city):''}</span>${tag(st,stL)}<small class="mut" style="margin-left:auto">${esc(trig)} · ${esc(tm)}</small></div>
-    <div class="ds-kw">${esc(r.keywords||'')}</div>
-    <div class="ds-cbot"><span class="ds-fn">抓 ${r.hits??0} → 验 ${r.candidates??0} → 新增 ${r.new??0} · 重复 ${r.existing??0}</span>
-      <div class="ds-cacts"><button class="sm" data-ds="repeatRun:${rid}"${ST.busy?' disabled':''}>↻ 重复执行</button>${r.status==='failed'||r.status==='partial'?`<button class="sm" data-ds="retryRun:${rid}">⚡ 重试</button>`:''}</div>
-    </div></div></div>`;
-}
-
-function liveStats(d){
-  const all=d.companies||[],outOf=c=>c.outcome||c.legacy_status||'pending';
-  const cntNew=Math.max(d.new||0,all.filter(c=>outOf(c)==='new').length);
-  const cntEx=Math.max(d.existing||0,all.filter(c=>outOf(c)==='existing').length);
-  const cntPend=all.filter(c=>{const o=outOf(c);return o==='pending_review'||o==='pending';}).length;
-  const cntFilt=all.filter(c=>FILT_OUT.has(outOf(c))).length;
-  const cntHits=Math.max(d.hits||0,all.length),cntCand=Math.max(d.candidates||0,all.filter(c=>c.domain).length);
-  return {all,outOf,cntNew,cntEx,cntPend,cntFilt,cntHits,cntCand};
-}
-
-function renderCoList(d){
-  const rb=$('#dsRBody');if(!rb)return;
-  const {all,outOf,cntNew,cntEx,cntPend,cntFilt,cntHits,cntCand}=liveStats(d);
-  const q=ST.coQ.trim().toLowerCase();
-  const cos=all.filter(c=>{
-    const o=outOf(c);
-    if(ST.resFlt==='filtered'&&!FILT_OUT.has(o))return false;
-    else if(ST.resFlt==='pending'&&o!=='pending_review'&&o!=='pending')return false;
-    else if(ST.resFlt!=='all'&&ST.resFlt!=='filtered'&&ST.resFlt!=='pending'&&o!==ST.resFlt)return false;
-    if(q){
-      const hay=[c.name,c.domain,c.outcome,c.legacy_status,...(c.sources||[]).map(s=>`${s.channel} ${s.verify_reason||''} ${s.outcome_reason||''}`)].join(' ').toLowerCase();
-      if(!hay.includes(q))return false;
-    }
-    return true;
-  });
-  const evs=(d.events||[]).slice(-15).reverse();
-  const stEl=$('#dsRStat');if(stEl)stEl.innerHTML=`<div><b>${cntHits}</b><small>渠道命中</small></div><div><b>${cntCand}</b><small>核验官网</small></div><div><b>${cntNew}</b><small>新增线索</small></div><div><b>${cntEx}</b><small>去重已有</small></div>`;
-  const fltEl=$('#dsRFlt');if(fltEl){
-    const flts=[['all',`全部 (${all.length})`],['new',`新增 (${cntNew})`],['existing',`重复 (${cntEx})`],['pending',`待确认 (${cntPend})`],['filtered',`已过滤/未核验 (${cntFilt})`]];
-    fltEl.innerHTML=flts.map(([k,t])=>`<button class="${ST.resFlt===k?'on':''}" data-ds="resFlt:${k}">${t}</button>`).join('');
-  }
-  const prevTop=rb.scrollTop;
-  rb.innerHTML=`
-    ${d.legacy_note?`<div class="note">${esc(d.legacy_note)}</div>`:''}
-    ${cos.length?cos.map(c=>{
-      const o=outOf(c),srcs=(c.sources||[]).map(s=>`${esc(s.channel||'')}: ${esc(s.verify_reason||s.outcome_reason||'')}`).filter(Boolean).slice(0,2).join('；');
-      return `<div class="ds-co"><div class="ds-co-top"><b>${esc(c.name||'未命名公司')}</b>${c.domain?`<a href="https://${esc(c.domain)}" target="_blank" rel="noopener">${esc(c.domain)}</a>`:''}${tag(OUT_CLS[o]||'u',OUT_ZH[o]||o)}</div>
-        ${srcs?`<div class="ds-co-meta">${srcs}</div>`:''}
-        ${c.lead_id?`<div class="ds-co-acts"><button class="sm pri" data-ds="openRv:${c.lead_id}">📥 去审核入库</button><button class="sm" data-ds="openCv:${c.lead_id}">画布详情 ↗</button></div>`:''}
-      </div>`;
-    }).join(''):'<div class="ds-empty">当前过滤条件下无客户结果（可清空过滤或切换上方标签）</div>'}
-    ${evs.length?`<details class="note" style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">执行步骤日志（最近 ${evs.length} 条）</summary>
-      <ul style="margin:6px 0 0 16px;padding:0;font-size:11.5px">${evs.map(ev=>`<li><span class="mut">${esc(hmOf(ev.ts&&ev.ts.utc||ev.created_at))}</span> ${esc(ev.message)}</li>`).join('')}</ul>
-    </details>`:''}`;
-  rb.scrollTop=prevTop;
-}
-
 function renderRight(){
   const rightEl=$('#dsRight');if(!rightEl)return;
   const rid=ST.selRunId,d=rid?ST.runDet[rid]:null;
@@ -170,20 +92,7 @@ function renderRight(){
   }else{
     const rt=$('#dsRtop');if(rt)rt.innerHTML=headerHTML;
   }
-  renderCoList(d);
-}
-
-function renderCreateForm(){
-  const mkts=(ST.meta&&ST.meta.markets)||[],cts=Object.entries((ST.meta&&ST.meta.customer_types)||{distributor:'商业照明经销商',contractor:'照明工程承包商',project:'项目集成商'});
-  const mOpts=mkts.map(m=>`<option value="${esc(m.country)}|${esc(m.city)}|${esc(m.timezone)}">${esc(m.label)} (${esc(m.country)})</option>`).join('');
-  return `<div class="ds-form"><div class="ds-fgrid">
-    <div class="ds-field"><label>快速市场预设</label><select id="ds-mk"><option value="">自定义市场…</option>${mOpts}</select></div><div class="ds-field"><label>任务 / 计划名称</label><input id="ds-name" placeholder="如：泰国酒店照明工程商专项搜索"></div>
-    <div class="ds-field"><label>目标国家（英文）</label><input id="ds-ctry" value="Vietnam" placeholder="Vietnam / Malaysia / Thailand / Germany"></div><div class="ds-field"><label>目标城市（可选）</label><input id="ds-city" value="Ho Chi Minh City" placeholder="Ho Chi Minh City / Bangkok"></div>
-    <div class="ds-field full"><label>产品与客群搜索词</label><input id="ds-kw" value="commercial lighting distributor track spotlight downlight"></div>
-    <div class="ds-field full"><label>目标客户类型</label><div class="ds-chks">${cts.map(([k,v])=>`<label><input type="checkbox" class="ds-ct" value="${esc(k)}" checked>${esc(v)}</label>`).join('')}</div></div>
-    <div class="ds-field"><label>单次目标新增客户数</label><input id="ds-max" type="number" min="1" max="15" value="5"></div><div class="ds-field"><label>每日自动执行时间（北京时间）</label><input id="ds-hr" type="number" min="0" max="23" value="9"></div>
-    <div class="ds-field full" style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="sm" data-ds="openAdv">⚙ 配置 YouTube / Maps 等高级渠道</button><button data-ds="createNow"${ST.busy?' disabled':''}>⚡ 仅立即执行一次</button><button class="pri" data-ds="createPlan"${ST.busy?' disabled':''}>📅 保存为每日计划并立即执行</button></div>
-  </div></div>`;
+  renderCoList(d,ST);
 }
 
 function render(forceShell){
@@ -203,7 +112,7 @@ function render(forceShell){
       </div>
       ${ST.tab==='create'?'':`<div class="ds-fbar"><div class="ds-seg">${rngBtns.map(([k,l])=>`<button data-ds="rng:${k}">${l}</button>`).join('')}</div><div class="ds-seg">${stBtns.map(([k,l])=>`<button data-ds="st:${k}">${l}</button>`).join('')}</div><select id="dsCtry"><option value="">全部国家</option>${countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><input id="dsQ" type="search" name="ds_kw_filter" autocomplete="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" value="${esc(ST.q)}" placeholder="过滤计划名、关键词、国家…"><span class="sp"></span><button class="sm" data-ds="selPending">全选未执行</button><button class="sm" data-ds="selVisible">全选当前</button><button class="sm" data-ds="resetFlt">重置筛选</button></div>`}
       <div class="ds-kpis" id="dsKpis"${ST.tab==='create'?' hidden':''}></div>
-      ${ST.tab==='create'?renderCreateForm():`<div class="ds-main"><div class="ds-left" id="dsLeft"></div><div class="ds-right" id="dsRight"></div></div>`}
+      ${ST.tab==='create'?renderCreateForm(ST):`<div class="ds-main"><div class="ds-left" id="dsLeft"></div><div class="ds-right" id="dsRight"></div></div>`}
       <div class="ds-foot" id="dsFoot"></div>`;
   }
   renderBody();
@@ -249,15 +158,15 @@ function renderBody(){
     if(ST.tab==='pipeline'){
       leftEl.innerHTML=warn+`
         <section class="ds-stage"><div class="ds-sthd s-wait"><i></i><span>阶段 1 · 今日尚未执行计划（${filtPending.length}）</span><span class="sp"></span>${filtPending.length?'<button class="sm" data-ds="selPending">全选</button>':''}</div>
-          ${filtPending.length?filtPending.map(p=>renderPlanCard(p,true)).join(''):'<div class="note">当前条件下的启用计划今日已全部运行，或点顶部「↻ 全部重新执行」重跑</div>'}</section>
-        ${runningRuns.length?`<section class="ds-stage"><div class="ds-sthd s-run"><i></i><span>阶段 2 · 正在搜索执行中（${runningRuns.length}）</span></div>${runningRuns.map(renderRunCard).join('')}</section>`:''}
+          ${filtPending.length?filtPending.map(p=>renderPlanCard(p,true,ST)).join(''):'<div class="note">当前条件下的启用计划今日已全部运行，或点顶部「↻ 全部重新执行」重跑</div>'}</section>
+        ${runningRuns.length?`<section class="ds-stage"><div class="ds-sthd s-run"><i></i><span>阶段 2 · 正在搜索执行中（${runningRuns.length}）</span></div>${runningRuns.map(r=>renderRunCard(r,ST)).join('')}</section>`:''}
         <section class="ds-stage"><div class="ds-sthd s-done"><i></i><span>阶段 3 · 已执行任务与结果（${doneRuns.length}）</span></div>
-          ${doneRuns.length?doneRuns.map(renderRunCard).join(''):`<div class="note">今日暂未完成任务${ST.range==='today'&&ST.runs.length?` · <button class="sm" data-ds="rng:7d">查看近 7 天（${ST.runs.length} 次）</button>`:''}</div>`}</section>`;
+          ${doneRuns.length?doneRuns.map(r=>renderRunCard(r,ST)).join(''):`<div class="note">今日暂未完成任务${ST.range==='today'&&ST.runs.length?` · <button class="sm" data-ds="rng:7d">查看近 7 天（${ST.runs.length} 次）</button>`:''}</div>`}</section>`;
     }else if(ST.tab==='all'){
       const pList=ST.plans.filter(p=>matchCommon(p.country,p.keywords,p.name));
       leftEl.innerHTML=warn+`
-        <section class="ds-stage"><div class="ds-sthd s-wait"><i></i><span>全部定时搜索计划（${pList.length}）</span></div>${pList.map(p=>renderPlanCard(p,p.enabled&&!ranPlanToday.has(p.id))).join('')||'<div class="note">暂无计划</div>'}</section>
-        <section class="ds-stage"><div class="ds-sthd s-done"><i></i><span>全部历史运行记录（${filtRuns.length}）</span></div>${filtRuns.map(renderRunCard).join('')||'<div class="note">暂无运行记录</div>'}</section>`;
+        <section class="ds-stage"><div class="ds-sthd s-wait"><i></i><span>全部定时搜索计划（${pList.length}）</span></div>${pList.map(p=>renderPlanCard(p,p.enabled&&!ranPlanToday.has(p.id),ST)).join('')||'<div class="note">暂无计划</div>'}</section>
+        <section class="ds-stage"><div class="ds-sthd s-done"><i></i><span>全部历史运行记录（${filtRuns.length}）</span></div>${filtRuns.map(r=>renderRunCard(r,ST)).join('')||'<div class="note">暂无运行记录</div>'}</section>`;
     }
     leftEl.scrollTop=prevTop;
   }
@@ -274,11 +183,23 @@ function renderBody(){
 function onInput(e){
   if(e.target.hasAttribute('readonly')||document.activeElement!==e.target)return;
   if(e.target.id==='dsQ'){ST.q=e.target.value;renderBody();}
-  else if(e.target.id==='dsCoQ'){ST.coQ=e.target.value;const d=ST.runDet[ST.selRunId];if(d)renderCoList(d);}
+  else if(e.target.id==='dsCoQ'){ST.coQ=e.target.value;const d=ST.runDet[ST.selRunId];if(d)renderCoList(d,ST);}
+}
+async function savePlanQuota(el){
+  const [kind,rawId]=el.dataset.dsquota.split(':'),id=+rawId;
+  const wrap=el.closest('.ds-quota'),minEl=wrap&&wrap.querySelector(`[data-dsquota="min:${id}"]`),maxEl=wrap&&wrap.querySelector(`[data-dsquota="max:${id}"]`);
+  let min=Math.max(0,Math.min(30,+(minEl?minEl.value:5)||0)),max=Math.max(1,Math.min(30,+(maxEl?maxEl.value:8)||8));
+  if(kind==='min'&&min>max)max=min;else if(kind==='max'&&min>max)min=max;
+  try{
+    const updated=await api(`/discovery/campaigns/${id}`,{method:'PATCH',json:{min_new:min,target_new:max}});
+    const idx=ST.plans.findIndex(x=>x.id===id);if(idx>=0&&updated)ST.plans[idx]=updated;
+    toast(`已更新计划目标：最少 ${min} ~ 最多 ${max} 家`);renderBody();
+  }catch(err){toast(err.message);}
 }
 function onChange(e){
   if(e.target.id==='dsCtry'){ST.country=e.target.value;renderBody();return;}
   if(e.target.id==='ds-mk'&&e.target.value){const [c,ct]=e.target.value.split('|');$('#ds-ctry').value=c;$('#ds-city').value=ct;return;}
+  if(e.target.dataset.dsquota){savePlanQuota(e.target);return;}
   const v=e.target.dataset.dschk;if(!v)return;
   const [kind,rawId]=v.split(':'),id=+rawId,set=kind==='p'?ST.checkedPlans:ST.checkedRuns;
   if(e.target.checked)set.add(id);else set.delete(id);
@@ -287,9 +208,12 @@ function onChange(e){
 
 async function createTask(saveDaily){
   const ctry=($('#ds-ctry').value||'').trim(),city=($('#ds-city').value||'').trim(),kw=($('#ds-kw').value||'').trim();
-  const types=[...modal.querySelectorAll('.ds-ct:checked')].map(x=>x.value),max=Math.max(1,Math.min(15,+$('#ds-max').value||5));
+  const types=[...modal.querySelectorAll('.ds-ct:checked')].map(x=>x.value);
+  let min=Math.max(0,Math.min(30,+($('#ds-min')&&$('#ds-min').value||5)));
+  const max=Math.max(1,Math.min(30,+($('#ds-max')&&$('#ds-max').value||8))),rnd=Math.max(1,Math.min(5,+($('#ds-rnd')&&$('#ds-rnd').value||3)));
+  if(min>max)min=max;
   if(!ctry||!kw)return toast('请填写目标国家和搜索词');
-  const cfg={market:{country:ctry,city,timezone:'Asia/Shanghai'},customer_types:types.length?types:['distributor','contractor'],product_terms:kw,channels:{web:{enabled:true}},target_new:max};
+  const cfg={market:{country:ctry,city,timezone:'Asia/Shanghai'},customer_types:types.length?types:['distributor','contractor'],product_terms:kw,channels:{web:{enabled:true}},min_new:min,target_new:max,max_rounds:rnd};
   ST.busy=true;renderBody();
   try{
     let runId=null;
@@ -303,7 +227,7 @@ async function createTask(saveDaily){
 }
 
 async function onClick(e){
-  if(e.target.matches('[data-dschk]')){e.stopPropagation();return;}
+  if(e.target.matches('[data-dschk],[data-dsquota]')){e.stopPropagation();return;}
   const b=e.target.closest('[data-ds]');if(!b)return;
   const v=b.dataset.ds;
   if(v==='close')return close();
@@ -314,7 +238,7 @@ async function onClick(e){
   if(v.startsWith('tab:')){ST.tab=v.slice(4);render(true);return;}
   if(v.startsWith('rng:')){ST.range=v.slice(4);renderBody();return;}
   if(v.startsWith('st:')){ST.stFlt=v.slice(3);renderBody();return;}
-  if(v.startsWith('resFlt:')){ST.resFlt=v.slice(7);const d=ST.runDet[ST.selRunId];if(d)renderCoList(d);return;}
+  if(v.startsWith('resFlt:')){ST.resFlt=v.slice(7);const d=ST.runDet[ST.selRunId];if(d)renderCoList(d,ST);return;}
   if(v.startsWith('selRun:')){ST.selRunId=+v.slice(7);renderRight();loadRun(ST.selRunId);return;}
   if(v==='selPending'){splitPipeline().pendingPlans.filter(p=>matchCommon(p.country,p.keywords,p.name)).forEach(p=>ST.checkedPlans.add(p.id));renderBody();return;}
   if(v==='selVisible'){const {pendingPlans,rangeRuns}=splitPipeline();pendingPlans.filter(p=>matchCommon(p.country,p.keywords,p.name)).forEach(p=>ST.checkedPlans.add(p.id));rangeRuns.filter(r=>matchCommon(r.country,r.keywords,r.plan_name)).forEach(r=>ST.checkedRuns.add(r.run_id||r.id));renderBody();return;}

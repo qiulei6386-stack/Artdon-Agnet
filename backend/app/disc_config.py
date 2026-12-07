@@ -37,7 +37,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "linkedin": {"enabled": False, "modes": ["web_search"]},
         "youtube": {"enabled": False},
     },
-    "target_new": 5,
+    "min_new": 5,
+    "target_new": 8,
+    "max_rounds": 3,
     "per_channel_limit": 2,
     "sample": "",
 }
@@ -81,7 +83,12 @@ def normalize(cfg: dict[str, Any] | None) -> dict[str, Any]:
     }
     if not any(v["enabled"] for v in out["channels"].values()):
         raise ValueError("至少选择一个渠道")
-    out["target_new"] = max(1, min(30, int(src.get("target_new") or 5)))
+    target_new = max(1, min(30, int(src.get("target_new") or 8)))
+    raw_min = src.get("min_new")
+    min_new = min(target_new, 5) if raw_min in (None, "") else max(0, min(target_new, int(raw_min)))
+    out["min_new"] = min_new
+    out["target_new"] = target_new
+    out["max_rounds"] = max(1, min(5, int(src.get("max_rounds") or 3)))
     out["per_channel_limit"] = max(1, min(5, int(src.get("per_channel_limit") or 2)))
     out["sample"] = str(src.get("sample") or "")
     return out
@@ -112,8 +119,10 @@ def from_legacy_campaign(row: dict[str, Any]) -> dict[str, Any]:
         "local_synonyms": "",
         "exclude_terms": "",
         "channels": {"web": {"enabled": True, "sources": ["company_site"]}, "linkedin": {"enabled": False, "modes": ["web_search"]}, "youtube": {"enabled": False}},
-        "target_new": int(row.get("max_results") or 5),
-        "per_channel_limit": 1,
+        "min_new": 5,
+        "target_new": max(int(row.get("max_results") or 8), 8),
+        "max_rounds": 3,
+        "per_channel_limit": 2,
         "sample": "",
         "legacy_migrated": True,
     }
@@ -181,5 +190,33 @@ def summary_lines(cfg: dict[str, Any]) -> list[str]:
         f"产品词：{cfg['product_terms']}" + (f" · 本地同义词：{cfg['local_synonyms']}" if cfg.get("local_synonyms") else ""),
         f"排除词：{cfg['exclude_terms'] or '无'} · 搜索语言：{LANGS[cfg['search_lang']]}",
         f"渠道：{'、'.join(chans)}",
-        f"每次新增上限 {cfg['target_new']} 家 · 每渠道最多 {cfg['per_channel_limit']} 条查询",
+        f"单次目标：最少 {cfg.get('min_new', 5)} 家 · 最多 {cfg['target_new']} 家（未达保底自动扩搜最多 {cfg.get('max_rounds', 3)} 轮）· 每渠道 {cfg['per_channel_limit']} 条查询",
     ] + ([f"本地测试样例：{cfg['sample']}（不访问外部服务）"] if cfg.get("sample") else [])
+
+
+def expand_cfg_for_round(cfg: dict[str, Any], round_no: int) -> tuple[dict[str, Any], str]:
+    """Return broadened (cfg, description) for supplementary discovery rounds."""
+    out = copy.deepcopy(cfg)
+    out["market"]["city"] = ""
+    if not out.get("local_synonyms"):
+        ctry = (out["market"].get("country") or "").strip().lower()
+        for _, c, _, _, _, syn in SEA_MARKETS:
+            if c.lower() == ctry and syn:
+                out["local_synonyms"] = syn
+                break
+    if round_no == 2:
+        out["product_terms"] = "architectural lighting, LED project lighting, commercial lighting showroom, track light supplier"
+        out["per_channel_limit"] = max(2, int(out.get("per_channel_limit") or 2))
+        return out, "第 2 轮补搜：放宽至全国并切换本地语/行业扩展词"
+    if round_no == 3:
+        out["channels"]["web"]["enabled"] = True
+        out["channels"]["web"]["sources"] = ["directory", "trade_show", "association"]
+        out["product_terms"] = "LED commercial lighting wholesaler, lighting contractor, hospitality retail lighting"
+        out["per_channel_limit"] = max(3, int(out.get("per_channel_limit") or 2))
+        return out, "第 3 轮补搜：开启经销商名录/展会/行业协会来源深挖"
+    out["channels"]["web"]["enabled"] = True
+    out["channels"]["web"]["sources"] = ["company_site", "directory", "trade_show"]
+    out["product_terms"] = ("linear lighting, magnetic track light, recessed spotlight distributor" if round_no == 4
+                            else "lighting design studio, MEP lighting supplier, interior commercial lighting")
+    out["per_channel_limit"] = max(3, int(out.get("per_channel_limit") or 2))
+    return out, f"第 {round_no} 轮补搜：切换细分产品词多源深挖"

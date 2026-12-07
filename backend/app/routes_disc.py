@@ -28,6 +28,9 @@ class PlanReq(BaseModel):
 class PlanPatch(BaseModel):
     enabled: bool | None = None
     keywords: str | None = None
+    min_new: int | None = None
+    target_new: int | None = None
+    max_rounds: int | None = None
 
 
 class PresetReq(BaseModel):
@@ -165,11 +168,21 @@ def copy_plan(plan_id: int, user: dict = Depends(require_user)):
 
 @router.patch("/discovery/campaigns/{plan_id}")
 def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_user)):
-    """Pause / resume (and the old keyword patch)."""
+    """Pause / resume / update quota / keyword patch."""
     row = _plan_row(plan_id)
-    cfg = row["config_json"]
+    cfg = dict(row["config_json"] or {})
     if req.keywords is not None:
-        cfg = {**cfg, "product_terms": req.keywords.strip()}
+        cfg["product_terms"] = req.keywords.strip()
+    if req.min_new is not None:
+        cfg["min_new"] = req.min_new
+    if req.target_new is not None:
+        cfg["target_new"] = req.target_new
+    if req.max_rounds is not None:
+        cfg["max_rounds"] = req.max_rounds
+    if req.min_new is not None and req.target_new is None and int(cfg["min_new"]) > int(cfg.get("target_new") or 8):
+        cfg["target_new"] = cfg["min_new"]
+    elif req.target_new is not None and req.min_new is None and cfg.get("min_new") is not None and int(cfg["min_new"]) > int(cfg["target_new"]):
+        cfg["min_new"] = cfg["target_new"]
     enabled = row["enabled"] if req.enabled is None else req.enabled
     try:
         return save_plan(plan_id, row["name"], normalize(cfg), row["rule_json"], enabled)

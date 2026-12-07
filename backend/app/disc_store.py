@@ -22,6 +22,16 @@ def migrate(cur: Any) -> None:
         nxt = next_run(rule, now) if row["enabled"] else None
         cur.execute("UPDATE lead_search_campaigns SET config_json=%s::jsonb, rule_json=%s::jsonb, next_run_at=%s WHERE id=%s",
                     (json.dumps(cfg, ensure_ascii=False), json.dumps(rule), nxt, row["id"]))
+    cur.execute("SELECT id, max_results, config_json FROM lead_search_campaigns WHERE config_json ? 'market' AND NOT (config_json ? 'min_new')")
+    for row in cur.fetchall():
+        cfg = dict(row["config_json"] or {})
+        tnew = max(int(cfg.get("target_new") or row.get("max_results") or 5), 8)
+        cfg["min_new"] = 5
+        cfg["target_new"] = tnew
+        cfg["max_rounds"] = 3
+        cfg["per_channel_limit"] = max(int(cfg.get("per_channel_limit") or 1), 2)
+        cur.execute("UPDATE lead_search_campaigns SET config_json=%s::jsonb, max_results=%s WHERE id=%s",
+                    (json.dumps(cfg, ensure_ascii=False), tnew, row["id"]))
     cur.execute("SELECT COUNT(*) AS n FROM discovery_presets")
     if int(cur.fetchone()["n"]) == 0:
         for label, country, city, tz, lang, local in SEA_MARKETS:
@@ -51,6 +61,9 @@ def plan_view(row: dict[str, Any]) -> dict[str, Any]:
         "next_run": when_payload(row.get("next_run_at"), tz) if row["enabled"] else None,
         "last_run_at": row["last_run_at"].isoformat() if row.get("last_run_at") else None,
         "legacy_migrated": bool(cfg.get("legacy_migrated")),
+        "min_new": cfg.get("min_new", 5),
+        "target_new": cfg.get("target_new", row["max_results"] or 8),
+        "max_rounds": cfg.get("max_rounds", 3),
         # 旧字段继续返回，旧界面与其他代码不受影响
         "country": row["country"], "city": row["city"], "keywords": row["keywords"], "max_results": row["max_results"],
         "schedule_hour_utc": row["schedule_hour_utc"], "tz_offset": row["tz_offset"],
@@ -96,6 +109,11 @@ def _run_brief(r: dict[str, Any]) -> dict[str, Any]:
         "new": st.get("new") if not legacy else r["created_leads"],
         "existing": st.get("existing") if not legacy else r["skipped_duplicates"],
         "hits": sum((st.get("channel_hits") or {}).values()) if not legacy else r["found_raw"],
+        "min_new": st.get("min_new", cfg.get("min_new", 0)),
+        "target_new": st.get("target_new", cfg.get("target_new", 8)),
+        "rounds_used": st.get("rounds_used", 1),
+        "pre_deduped": st.get("pre_deduped", 0),
+        "target_met": st.get("target_met"),
         "error": r["error"], "note": r.get("note", ""), "sample": cfg.get("sample", ""),
     }
 
