@@ -1,4 +1,5 @@
 """Guangzhou ERP official A4 quotation PDF renderer (matches quote-page.php layout)."""
+import base64
 from datetime import datetime, timezone
 from html import escape
 import json
@@ -8,6 +9,7 @@ from typing import Any
 from weasyprint import HTML
 from .config import settings
 from .gz_quote_specs import format_gz_spec_lines
+from .gz_quote_visual import THUMB_DIR, safe_thumb_name
 
 DEFAULT_EXTRA_TERMS = (
     "Quotation Terms:\n"
@@ -86,7 +88,12 @@ def render_gz_quote_pdf(row: dict[str, Any], bom: dict[str, Any], bd: dict[str, 
     cur = str(bd.get("currency") or row.get("currency") or "USD")
     sym = "¥" if cur.upper() in ("CNY", "RMB") else ("€" if cur.upper() == "EUR" else "$")
     img_url = str(bom.get("image_url") or "")
-    img_tag = f'<img class="prod-img" src="{escape(img_url)}">' if img_url.startswith("https://") else ""
+    if img_url.startswith("/api/v1/gz-quotes/bom-thumb/"):
+        tf = THUMB_DIR / safe_thumb_name(str(bom.get("model") or ""))
+        img_src = f"data:image/jpeg;base64,{base64.b64encode(tf.read_bytes()).decode('ascii')}" if tf.is_file() else ""
+    else:
+        img_src = img_url if img_url.startswith("https://") else ""
+    img_tag = f'<img class="prod-img" src="{escape(img_src)}">' if img_src else ""
     size_txt = " / ".join(filter(None, [str(bd.get("dimensions") or bom.get("dimensions") or ""), f"Cutout {bom['cutout']}mm" if bom.get("cutout") else ""]))
     finish = str(row.get("finish_color") or (bd.get("specs") or {}).get("finish") or "Matt Black")
     cust_code = str(row.get("customer_code") or "")

@@ -16,6 +16,7 @@ from .gz_quote_store import (
     find_bom, get_component, get_doc_profiles, get_gz_customer, get_policy_and_fx,
     search_components, search_gz_customers,
 )
+from .gz_quote_visual import THUMB_DIR, is_visual_ready, safe_thumb_name
 
 router = APIRouter(prefix="/api/v1", tags=["gz-quote"])
 
@@ -92,11 +93,23 @@ def gz_quote_status(_user: dict = Depends(require_user)):
             std = int(cur.fetchone()["std"])
             cur.execute("SELECT COUNT(*) AS custs FROM gz_erp_customers")
             custs = int(cur.fetchone()["custs"])
+            cur.execute("SELECT COUNT(*) AS vis FROM gz_bom_visual")
+            vis = int(cur.fetchone()["vis"])
     return {
         **get_policy_and_fx(), "doc_profiles": get_doc_profiles(),
         "bom_count": boms, "component_count": int(c["comps"]),
         "priced_components": int(c["priced"]), "std_config_count": std, "customer_count": custs,
+        "visual_count": vis, "visual_ready": is_visual_ready(),
     }
+
+
+@router.get("/gz-quotes/bom-thumb/{model:path}")
+def gz_bom_thumb(model: str):
+    fp = THUMB_DIR / safe_thumb_name(model)
+    if not fp.is_file():
+        raise HTTPException(status_code=404, detail="缩略图不存在")
+    return Response(content=fp.read_bytes(), media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/gz-quotes/search")

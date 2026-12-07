@@ -1,8 +1,13 @@
 """Multi-attribute semantic matching for Guangzhou ERP BOMs, LEDs, drivers, and track connectors."""
+from __future__ import annotations
+
+import json
 import re
 from typing import Any
 from .db import pool
 from .gz_quote_store import ALIASES, find_bom
+from .gz_quote_visual import visual_search_boms
+from .llm_service import run_task
 
 TYPE_KW = {
     "track": (re.compile(r"轨道|导轨|track", re.I), re.compile(r"磁吸|magnetic", re.I)),
@@ -30,6 +35,7 @@ def smart_find_bom(parsed: dict[str, Any], raw_text: str) -> tuple[dict[str, Any
 
     series = str(parsed.get("series_name") or "").strip().upper()
     ftype = str(parsed.get("fixture_type") or "").strip().lower()
+    trim = str(parsed.get("trim_type") or "").strip()
     diam = _norm_num(parsed.get("diameter_mm"))
     cutout = _norm_num(parsed.get("cutout_mm"))
 
@@ -71,6 +77,11 @@ def smart_find_bom(parsed: dict[str, Any], raw_text: str) -> tuple[dict[str, Any
                 score += 25
             if neg_re and neg_re.search(txt):
                 score -= 12
+
+        if trim == "无边":
+            score += 18 if re.search(r"无边|TRIMLESS", txt) else (-12 if "有边" in txt else 0)
+        elif trim == "有边":
+            score += 18 if "有边" in txt else (-12 if re.search(r"无边|TRIMLESS", txt) else 0)
 
         for sz, is_cut in ((diam, False), (cutout, True)):
             if not sz:
@@ -160,6 +171,51 @@ def smart_search_driver(
     return (cands[0] if cands else None), cands
 
 
+async def resolve_bom_waterfall(
+    parsed: dict[str, Any], raw_text: str, *,
+    image_bytes: bytes | None = None, has_product_photo: bool = False,
+    photo_bbox: list[float] | None = None, used_llm: bool = False,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], dict[str, Any]]:
+    """3-tier cascading BOM matcher: 1. model exact -> 2. DINOv2 visual search -> 3. parametric match."""
+    code = str(parsed.get("model_code") or "").strip()
+    if code and re.match(r"^[A-Z0-9]{1,3}\.\d{4,6}$", code, re.I):
+        exact, cands = find_bom(code)
+        if exact and str(exact.get("model") or "").lower() == code.lower():
+            return exact, cands, {"source": "model_exact", "label": "🎯 型号直中", "detail": f"精确命中型号 {exact['model']}"}
+
+    if image_bytes and has_product_photo:
+        vbom, vcands, meta = visual_search_boms(image_bytes, parsed, bbox=photo_bbox, limit=10)
+        if vbom:
+            sim = meta.get("top_sim", 0)
+            return vbom, vcands, {
+                "source": "visual_dinov2",
+                "label": f"🖼️ 报价图库比对命中 ({sim}%)",
+                "detail": f"广州 DINOv2 图库 {meta.get('pool_size', 0)}/{meta.get('total_indexed', 0)} 款视觉比对 · {meta.get('hard_filter', '')}",
+                "top_sim": sim,
+            }
+
+    bom, bom_cands = smart_find_bom(parsed, raw_text)
+    match_reason = ""
+    if not code and len(bom_cands) >= 2 and used_llm:
+        c_lines = "\n".join(f"- {c['model']} | {c['name']} | {c.get('series','')} | {c.get('dimensions','')} | BOM ¥{c.get('base_cost_cny',0)}" for c in bom_cands[:8])
+        llm2 = await run_task(
+            "cmd", '你是照明 BOM 选型专家，从候选中选最符合请求的一款（优先有真实BOM成本的正式款），只输出JSON：{"best_model":"","match_reason":""}。',
+            f"客户描述：{raw_text}\n拆解要素：系列={parsed.get('series_name','')} 直径={parsed.get('diameter_mm','')} 类型={parsed.get('fixture_type','')}\n候选BOM：\n{c_lines}",
+        )
+        if llm2.get("used_llm") and (m2 := re.search(r"\{[\s\S]*\}", llm2["text"])):
+            try:
+                j2 = json.loads(m2.group(0))
+                bm = str(j2.get("best_model") or "").strip()
+                match_reason = str(j2.get("match_reason") or "")[:160]
+                if bm and any(c["model"] == bm for c in bom_cands):
+                    picked, _ = find_bom(bm)
+                    if picked:
+                        bom = picked
+            except Exception:
+                pass
+    return bom, bom_cands, {"source": "params_match", "label": "📐 参数匹配命中", "detail": match_reason or "按系列 / 安装方式 / 尺寸参数匹配"}
+
+
 def smart_search_connector(
     track_wires: str, finish_color: str, query: str = "", limit: int = 12
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
@@ -207,3 +263,48 @@ def smart_search_connector(
     scored.sort(key=lambda x: (-x[0], float(x[1]["unit_cost_cny"] or 999)))
     cands = [x[1] for x in scored[:limit]]
     return (cands[0] if cands else None), cands
+
+
+async def resolve_bom_waterfall(
+    parsed: dict[str, Any], raw_text: str, *,
+    image_bytes: bytes | None = None, has_product_photo: bool = False,
+    photo_bbox: list[float] | None = None, used_llm: bool = False,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], dict[str, Any]]:
+    """3-tier cascading BOM matcher: 1. model exact -> 2. DINOv2 visual search -> 3. parametric match."""
+    code = str(parsed.get("model_code") or "").strip()
+    if code and re.match(r"^[A-Z0-9]{1,3}\.\d{4,6}$", code, re.I):
+        exact, cands = find_bom(code)
+        if exact and str(exact.get("model") or "").lower() == code.lower():
+            return exact, cands, {"source": "model_exact", "label": "🎯 型号直中", "detail": f"精确命中型号 {exact['model']}"}
+
+    if image_bytes and has_product_photo:
+        vbom, vcands, meta = visual_search_boms(image_bytes, parsed, bbox=photo_bbox, limit=10)
+        if vbom:
+            sim = meta.get("top_sim", 0)
+            return vbom, vcands, {
+                "source": "visual_dinov2",
+                "label": f"🖼️ 报价图库比对命中 ({sim}%)",
+                "detail": f"广州 DINOv2 图库 {meta.get('pool_size', 0)}/{meta.get('total_indexed', 0)} 款视觉比对 · {meta.get('hard_filter', '')}",
+                "top_sim": sim,
+            }
+
+    bom, bom_cands = smart_find_bom(parsed, raw_text)
+    match_reason = ""
+    if not code and len(bom_cands) >= 2 and used_llm:
+        c_lines = "\n".join(f"- {c['model']} | {c['name']} | {c.get('series','')} | {c.get('dimensions','')} | BOM ¥{c.get('base_cost_cny',0)}" for c in bom_cands[:8])
+        llm2 = await run_task(
+            "cmd", '你是照明 BOM 选型专家，从候选中选最符合请求的一款（优先有真实BOM成本的正式款），只输出JSON：{"best_model":"","match_reason":""}。',
+            f"客户描述：{raw_text}\n拆解要素：系列={parsed.get('series_name','')} 直径={parsed.get('diameter_mm','')} 类型={parsed.get('fixture_type','')}\n候选BOM：\n{c_lines}",
+        )
+        if llm2.get("used_llm") and (m2 := re.search(r"\{[\s\S]*\}", llm2["text"])):
+            try:
+                j2 = json.loads(m2.group(0))
+                bm = str(j2.get("best_model") or "").strip()
+                match_reason = str(j2.get("match_reason") or "")[:160]
+                if bm and any(c["model"] == bm for c in bom_cands):
+                    picked, _ = find_bom(bm)
+                    if picked:
+                        bom = picked
+            except Exception:
+                pass
+    return bom, bom_cands, {"source": "params_match", "label": "📐 参数匹配命中", "detail": match_reason or "按系列 / 安装方式 / 尺寸参数匹配"}

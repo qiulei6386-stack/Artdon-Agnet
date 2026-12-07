@@ -20,16 +20,17 @@ def _build_prompt(extra_text: str) -> str:
     return (
         "你是雅大光电(Artdon)照明报价工程师。请读取客户询价图片（产品截图、灯具参数表、聊天截图或报价单片段），"
         "提取可报价的灯具配置参数与规格字段，严格输出 JSON 对象（未知字段填 null）：\n"
-        '{"customer":null,"model_code":null,"series_name":null,"fixture_type":null,"diameter_mm":null,'
+        '{"customer":null,"model_code":null,"series_name":null,"fixture_type":null,"installation":null,"trim_type":null,"diameter_mm":null,'
         '"cutout_mm":null,"dimensions":null,"track_wires":null,"finish_color":"Matt Black","power_w":null,'
         '"cct":null,"cri":null,"beam":null,"voltage":null,"dimming":null,"ip":null,'
         '"led_query":null,"driver_query":null,"optic_query":null,"connector_query":null,'
         '"qty":100,"currency":"USD","level":"P3","exclude_driver":false,"notes":null,'
+        '"has_product_photo":true,"photo_bbox":null,'
         '"ai_summary":"一句话总结图中识别到的产品与配置","uncertainties":["列出不清晰或需人工确认的字段"]}\n'
         "说明：\n"
-        "1. series_name 请尽量规范为英文系列（如 SPECTRUM / SPECTRUM E / EMMA / BEAMX / ECO / MOVA / ARTAX）。\n"
-        "2. led_query / driver_query 提取核心品牌或型号词（如 CREE 1820、F90 V10A、伊戈尔 15W、Tridonic DALI）。\n"
-        "3. 图片模糊、缺失数量或需客户确认的参数请写入 uncertainties。"
+        "1. series_name 请规范为英文系列（如 SPECTRUM / MOVA / ARTAX）；installation 填 recessed|track|magnetic|surface|pendant|wall；trim_type 嵌入式填 有边 或 无边。\n"
+        "2. 若图中包含灯具外观照片/产品图，has_product_photo 设为 true，并尽量给 photo_bbox([x1,y1,x2,y2], 0-1000 归一化坐标，整张就是产品图则填 null)；纯文字截图设 false。\n"
+        "3. led_query / driver_query 提取核心品牌或型号词（如 CREE 1820、F90 V10A、伊戈尔 15W）；不清晰处写入 uncertainties。"
         f"{note}"
     )
 
@@ -133,9 +134,9 @@ async def parse_gz_quote_image(data: bytes, mime: str, extra_text: str = "") -> 
         raise HTTPException(status_code=502, detail=f"图片识图报价不可用：{' | '.join(errs) or '未配置视觉模型'}")
 
     parsed = _extract_regex(extra_text)
-    str_keys = ("model_code", "series_name", "fixture_type", "diameter_mm", "cutout_mm", "dimensions",
-                "track_wires", "cct", "cri", "beam", "voltage", "dimming", "ip", "customer",
-                "led_query", "driver_query", "optic_query", "connector_query", "notes")
+    str_keys = ("model_code", "series_name", "fixture_type", "installation", "trim_type", "diameter_mm",
+                "cutout_mm", "dimensions", "track_wires", "cct", "cri", "beam", "voltage", "dimming", "ip",
+                "customer", "led_query", "driver_query", "optic_query", "connector_query", "notes")
     for k in str_keys:
         val = j.get(k)
         if val is not None and str(val).strip().lower() not in ("", "null", "none"):
@@ -159,11 +160,14 @@ async def parse_gz_quote_image(data: bytes, mime: str, extra_text: str = "") -> 
     if isinstance(j.get("exclude_driver"), bool):
         parsed["exclude_driver"] = j["exclude_driver"]
 
+    has_photo = j.get("has_product_photo") if isinstance(j.get("has_product_photo"), bool) else True
+    bbox = j.get("photo_bbox") if isinstance(j.get("photo_bbox"), list) and len(j.get("photo_bbox")) == 4 else None
     uncertainties = [str(u).strip()[:120] for u in (j.get("uncertainties") or []) if str(u).strip()][:8]
     ai_summary = str(j.get("ai_summary") or "")[:180]
     raw_txt = " ".join(filter(None, [extra_text, ai_summary, parsed.get("model_code"), parsed.get("series_name")]))
     res = await match_and_calculate_parsed(
         parsed, raw_txt, parsed_by=f"vision:{used_prov}/{used_model}+gz_erp",
         ai_summary=ai_summary, uncertainties=uncertainties, used_llm=True,
+        image_bytes=data, has_product_photo=has_photo, photo_bbox=bbox,
     )
     return {**res, "provider": used_prov, "model": used_model}
