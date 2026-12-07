@@ -1,0 +1,14 @@
+{
+  "name": "artdon-workflow-mac",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Artdon AI Workflow Center macOS app shell (Tauri 2)",
+  "scripts": {
+    "icon": "tauri icon app-icon.png",
+    "build": "tauri build --target universal-apple-darwin",
+    "dev": "tauri dev"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

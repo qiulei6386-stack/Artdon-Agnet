@@ -1,0 +1,47 @@
+<!doctype html><html><head><style>html,body{margin:0;width:1024px;height:1024px;background:transparent;overflow:hidden}</style></head><body>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13284a"/><stop offset=".55" stop-color="#0a1428"/><stop offset="1" stop-color="#050913"/></linearGradient>
+ <radialGradient id="glow" cx=".5" cy=".46" r=".5"><stop offset="0" stop-color="#38bdf8" stop-opacity=".34"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+ <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc" stop-opacity=".55"/><stop offset="1" stop-color="#0ea5e9" stop-opacity=".08"/></linearGradient>
+ <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><circle cx="22" cy="22" r="1.6" fill="#38bdf8" fill-opacity=".16"/></pattern>
+ <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+ <filter id="neon" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".45"/></filter>
+ <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+</defs>
+<g filter="url(#drop)"><rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/></g>
+<g clip-path="url(#sq)">
+ <rect x="100" y="100" width="824" height="824" fill="url(#grid)"/>
+ <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+ <!-- 轨道环 -->
+ <ellipse cx="512" cy="512" rx="300" ry="300" fill="none" stroke="#38bdf8" stroke-opacity=".16" stroke-width="3"/>
+ <ellipse cx="512" cy="512" rx="300" ry="300" fill="none" stroke="#7dd3fc" stroke-opacity=".5" stroke-width="4" stroke-dasharray="120 60 30 70" transform="rotate(-20 512 512)"/>
+ <!-- 流程连线（六边形网络） -->
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M512 262 L728 387 L728 637 L512 762 L296 637 L296 387 Z" stroke="#0ea5e9" stroke-opacity=".35" stroke-width="10"/>
+  <path d="M296 387 L512 512 L728 387 M512 512 L512 762" stroke="#38bdf8" stroke-opacity=".55" stroke-width="12"/>
+  <path d="M296 387 L512 512 L728 387 M512 512 L512 762" stroke="#e0f2fe" stroke-width="5" stroke-dasharray="26 22" filter="url(#neon)"/>
+  <path d="M512 262 L728 387 L728 637" stroke="#e0f2fe" stroke-width="5" stroke-dasharray="26 22" stroke-opacity=".8" filter="url(#neon)"/>
+ </g>
+ <!-- 节点 -->
+ <g filter="url(#neon)">
+  <circle cx="512" cy="262" r="34" fill="#0b1a33" stroke="#7dd3fc" stroke-width="8"/>
+  <circle cx="728" cy="387" r="34" fill="#0b1a33" stroke="#7dd3fc" stroke-width="8"/>
+  <circle cx="728" cy="637" r="34" fill="#0b1a33" stroke="#7dd3fc" stroke-width="8"/>
+  <circle cx="512" cy="762" r="34" fill="#0b1a33" stroke="#34d399" stroke-width="8"/>
+  <circle cx="296" cy="637" r="34" fill="#0b1a33" stroke="#7dd3fc" stroke-opacity=".7" stroke-width="8"/>
+  <circle cx="296" cy="387" r="34" fill="#0b1a33" stroke="#7dd3fc" stroke-width="8"/>
+  <circle cx="512" cy="262" r="12" fill="#e0f2fe"/><circle cx="728" cy="387" r="12" fill="#e0f2fe"/><circle cx="296" cy="387" r="12" fill="#e0f2fe"/>
+  <circle cx="512" cy="762" r="12" fill="#a7f3d0"/>
+ </g>
+ <!-- 中心核心（机器人面罩） -->
+ <circle cx="512" cy="512" r="96" fill="#38bdf8" fill-opacity=".25" filter="url(#soft)"/>
+ <rect x="428" y="452" width="168" height="120" rx="40" fill="#0b1a33" stroke="#7dd3fc" stroke-width="9" filter="url(#neon)"/>
+ <rect x="452" y="486" width="120" height="50" rx="22" fill="#030812"/>
+ <rect x="472" y="499" width="26" height="24" rx="12" fill="#38bdf8" filter="url(#neon)"/>
+ <rect x="526" y="499" width="26" height="24" rx="12" fill="#38bdf8" filter="url(#neon)"/>
+ <path d="M512 452 V420" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/><circle cx="512" cy="412" r="11" fill="#e0f2fe" filter="url(#neon)"/>
+</g>
+<rect x="101.5" y="101.5" width="821" height="821" rx="185" fill="none" stroke="url(#rim)" stroke-width="3"/>
+</svg></body></html>
