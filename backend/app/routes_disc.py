@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_user
 from .disc_channels import METHODS, availability
+from .disc_channels_extra import hunter_quota
 from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge, normalize, summary_lines
 from .disc_samples import SAMPLES, samples_enabled
 from .disc_schedule import WEEKDAYS_ZH, describe, next_run, validate_rule, when_payload
@@ -72,7 +73,10 @@ def channels(user: dict = Depends(require_user)):
         last = q("""SELECT c.run_id, c.status, c.error, c.hit_count, c.finished_at, COALESCE(r.config_json->>'sample', '') AS sample
                     FROM discovery_channel_runs c JOIN lead_discovery_runs r ON r.id = c.run_id
                     WHERE c.channel=%s AND c.method=%s AND c.finished_at IS NOT NULL ORDER BY (COALESCE(r.config_json->>'sample', '') = '') DESC, c.id DESC LIMIT 1""", (ch, method), one=True)
-        out.append({"key": key, **m, **avail.get(key, {}), "last": {**last, "finished_at": last["finished_at"].isoformat()} if last else None})
+        item = {"key": key, **m, **avail.get(key, {}), "last": {**last, "finished_at": last["finished_at"].isoformat()} if last else None}
+        if key == "hunter:domain_search" and item.get("state") == "ok":
+            item["quota"] = hunter_quota()
+        out.append(item)
     return out
 
 

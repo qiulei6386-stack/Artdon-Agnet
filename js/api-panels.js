@@ -115,13 +115,27 @@ function streetviewFold(l,prefix){
     return (info?`<div class="note" style="margin-bottom:6px">${info}</div>`:'')+pics+acts;
   },true);
 }
+function socialIntelFold(l,prefix){
+  const si=(l.research_json||{}).social_intel||{},profs=si.profiles||{},hCts=(si.hunter&&si.hunter.contacts)||[],ap=si.apollo||{},yt=si.youtube||{};
+  const nProf=['linkedin','instagram','youtube','facebook','twitter'].filter(k=>profs[k]).length,has=!!si.fetched_at;
+  const sum=has?`社媒 ${nProf} 个 · 决策人 ${hCts.length} 条${ap.employees?' · 约 '+ap.employees+' 人':''}`:'点击补查 LinkedIn / IG / YouTube / 决策人';
+  return fold(prefix+'-si','多渠道社媒与决策人（Apollo / Hunter / YouTube）',sum,()=>{
+    const links=[['linkedin','LinkedIn'],['instagram','Instagram'],['youtube','YouTube'],['facebook','Facebook'],['twitter','X']].filter(([k])=>profs[k]).map(([k,lb])=>ext(profs[k],lb))
+      .concat((yt.videos||[]).slice(0,2).map(v=>ext(v.url,'▶ '+(v.title||'视频').slice(0,18)))).join(' · ');
+    const dmRows=hCts.slice(0,4).map(c=>`<tr><td><b>${esc(c.name||'未署名')}</b></td><td>${esc(c.position||c.department||'—')}</td><td><code>${esc(c.email||'')}</code></td><td>${c.confidence||0}%</td></tr>`).join('');
+    const dmTbl=dmRows?`<table class="t" style="margin:6px 0"><tr><th>姓名</th><th>职务</th><th>邮箱</th><th>可信度</th></tr>${dmRows}</table>`
+      :`<div class="note">${esc((si.hunter&&si.hunter.note)||'暂未查到实名决策人邮箱（点击下方按钮补查）')}</div>`;
+    const acts=`<div class="frow plinks">${sm(has?'刷新社媒/决策人':'补查社媒与决策人','discSocialIntel',l.id,!has)}</div>`;
+    return (links?`<div class="note" style="margin-bottom:6px">社媒与视频：${links}</div>`:'')+dmTbl+acts;
+  },false);
+}
 function report(l){
   const rj=l.research_json||{},cp=rj.company_profile||{},cv=rj.contacts_verified||{},opp=rj.artdon_opportunity||{},ex=rj.external_intel||{};
   const prods=rj.website_products||[],cases=rj.project_cases||[],matched=opp.matched_artdon_products||[],gal=rj.gallery||[],kf=ex.key_findings||[];
   const socials=(cv.socials||[]).map(s=>`${esc(s.platform)} ${ext(s.url,'链接')}`).join(' · ');
   const old=!('gallery' in rj)?'<div class="warnbox">这份背调是旧版生成的，没有实拍图。点击「重新背调」即可补上案例与产品照片。</div>':'';
   const has=v=>v?'✓':'✗',em=(cv.emails||[]).join(', ')||l.email,ph=(cv.phones||[]).concat(cv.whatsapp||[]).join(', ')||l.phone;
-  return old+streetviewFold(l,'enr')
+  return old+streetviewFold(l,'enr')+socialIntelFold(l,'enr')
     +fold('enr-cases','项目案例实拍',`${cases.length} 项 · 图片取自客户官网`,()=>photoWall(l,cases,['sector','details'],'官网没有公开项目案例'),false)
     +fold('enr-prods','产品实拍',`${prods.length} 项`,()=>photoWall(l,prods,['category','highlights'],'官网没有直接列出产品','fit'),false)
     +(gal.length?fold('enr-gal','官网其余实拍图',`${gal.length} 张`,()=>`<div class="phs small">${gal.map(g=>card(l.id,g.file,'',({project:'案例页',product:'产品页',home:'首页'})[g.kind]||'')).join('')}</div>`,false):'')
@@ -157,7 +171,7 @@ function crmBody(l){
   const rj=l.research_json||{},cv=rj.contacts_verified||{},unk=(rj.artdon_opportunity||{}).risks_and_unknowns||[];
   const chk=[['官网',cv.website||l.domain],['邮箱',(cv.emails||[])[0]||l.email],['电话',(cv.phones||[])[0]||l.phone]],miss=chk.filter(c=>!c[1]);
   const ph=allPhotos(l);
-  const body=streetviewFold(l,'crm')+(ph.length?fold('crm-photos','一眼看客户',`实景与产品实拍 ${ph.length} 张`,()=>`<div class="phs tiny">${ph.slice(0,8).map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`,false):'')
+  const body=streetviewFold(l,'crm')+socialIntelFold(l,'crm')+(ph.length?fold('crm-photos','一眼看客户',`实景与产品实拍 ${ph.length} 张`,()=>`<div class="phs tiny">${ph.slice(0,8).map(p=>card(l.id,p[0],p[1],'')).join('')}</div>`,false):'')
     +fold('crm-check','联系方式与待核实',chk.map(c=>`${c[0]} ${c[1]?'✓':'✗'}`).join(' · ')+(unk.length?` · ${unk.length} 项待核实`:''),()=>`<ul class="chk ok">${chk.filter(c=>c[1]).map(c=>`<li>${c[0]}：<span data-notr>${esc(c[1])}</span></li>`).join('')}</ul>`
       +(miss.length?`<ul class="chk" style="margin-top:3px">${miss.map(c=>`<li>${c[0]}未查到，入库后需人工补充</li>`).join('')}</ul>`:'')
       +(unk.length?`<div class="note" style="margin-top:6px">仍需人工核实</div><ul class="chk">${unk.map(u=>`<li>${esc(u)}</li>`).join('')}</ul>`:''),false)
