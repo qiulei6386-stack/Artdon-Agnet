@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 import httpx
 from .crawler import normalize_domain
 from .db import pool
+from .disc_channels_extra import apollo_key, hunter_key, run_instagram_web
 from .disc_config import WEB_SOURCES, location_text, queries_for
 
 YT_BASE = "https://www.googleapis.com/youtube/v3"
@@ -28,7 +29,10 @@ METHODS: dict[str, dict[str, Any]] = {
     "linkedin:manual_import": {"channel": "linkedin", "label": "人工导入 · LinkedIn 企业页链接", "provider": "manual", "needs": "无（在「导入」中粘贴企业页链接）"},
     "linkedin:official_api": {"channel": "linkedin", "label": "LinkedIn 授权接口", "provider": "linkedin", "needs": "需 LinkedIn 合作伙伴授权（目前未接入）"},
     "youtube:data_api": {"channel": "youtube", "label": "YouTube Data API v3 · 搜索公开视频与频道", "provider": "youtube", "needs": "YouTube Data API Key（Google Cloud 开通，下方填写）"},
+    "instagram:web_search": {"channel": "instagram", "label": "网页检索 · Instagram 商业展厅/设计师主页", "provider": "gemini", "needs": "服务端 Gemini API Key（无需 Meta 审核，检索公开 instagram.com 主页并核验官网）"},
     "google_maps:streetview": {"channel": "google_maps", "label": "Google Maps · 街景截图 + 商家展厅实拍", "provider": "google_maps", "needs": "Google Maps API Key（启用 Places API (New) / Street View Static / Maps Static）"},
+    "apollo:contacts": {"channel": "contacts", "label": "Apollo.io · 按域名查决策人邮箱与领英", "provider": "apollo", "needs": "Apollo.io API Key（免费/付费账号后台生成，下方填写）"},
+    "hunter:domain_search": {"channel": "contacts", "label": "Hunter.io · 按域名批量查商务邮箱", "provider": "hunter", "needs": "Hunter.io API Key（免费/付费账号后台生成，下方填写）"},
 }
 
 
@@ -180,6 +184,8 @@ def _kind_for_url(url: str, default: str) -> str:
         return "linkedin_company"
     if d.endswith("youtube.com") or d.endswith("youtu.be"):
         return "youtube_video" if "watch" in url or "youtu.be" in d else "youtube_channel"
+    if d.endswith("instagram.com"):
+        return "instagram_profile"
     return default
 
 
@@ -292,7 +298,7 @@ async def run_youtube(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
     return res
 
 
-ADAPTERS = {"web:gemini_google_search": run_web, "linkedin:web_search": run_linkedin_web, "youtube:data_api": run_youtube}
+ADAPTERS = {"web:gemini_google_search": run_web, "linkedin:web_search": run_linkedin_web, "instagram:web_search": run_instagram_web, "youtube:data_api": run_youtube}
 
 
 def plan_methods(cfg: dict[str, Any]) -> list[str]:
@@ -302,6 +308,8 @@ def plan_methods(cfg: dict[str, Any]) -> list[str]:
         out.append("web:gemini_google_search")
     if ch["linkedin"]["enabled"] and "web_search" in ch["linkedin"]["modes"]:
         out.append("linkedin:web_search")
+    if (ch.get("instagram") or {}).get("enabled"):
+        out.append("instagram:web_search")
     if ch["youtube"]["enabled"]:
         out.append("youtube:data_api")
     return out
@@ -316,6 +324,9 @@ def availability() -> dict[str, dict[str, str]]:
         "linkedin:web_search": {"state": gem},
         "linkedin:manual_import": {"state": "ok"},
         "linkedin:official_api": {"state": "not_connected"},
+        "instagram:web_search": {"state": gem},
         "youtube:data_api": {"state": "ok" if youtube_key() else "not_configured"},
         "google_maps:streetview": {"state": "ok" if google_maps_key() else "not_configured"},
+        "apollo:contacts": {"state": "ok" if apollo_key() else "not_configured"},
+        "hunter:domain_search": {"state": "ok" if hunter_key() else "not_configured"},
     }

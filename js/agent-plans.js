@@ -16,7 +16,7 @@ const chanState=k=>{const c=AG.data.channels.find(x=>x.key===k);return c?AG.st(c
 function newDraft(kind,src){
   const m=(AG.data.meta||{}).markets||[];const base=src?clone(src.config):{market:{country:m[0]?.country||'Vietnam',city:m[0]?.city||'',timezone:m[0]?.timezone||'Asia/Ho_Chi_Minh'},search_lang:'en',
     customer_types:['distributor','contractor','showroom'],product_terms:'commercial lighting, track spotlight',local_synonyms:'',exclude_terms:'residential',
-    channels:{web:{enabled:true,sources:['company_site']},linkedin:{enabled:false,modes:['web_search']},youtube:{enabled:false}},min_new:5,target_new:8,max_rounds:3,per_channel_limit:2,sample:''};
+    channels:{web:{enabled:true,sources:['company_site']},linkedin:{enabled:false,modes:['web_search']},instagram:{enabled:false},youtube:{enabled:false}},min_new:5,target_new:8,max_rounds:3,per_channel_limit:2,sample:''};
   delete base.summary;delete base.legacy_migrated;
   const rule=src&&src.rule&&src.rule.kind?clone(src.rule):{kind:'weekly',days:[0],time:'09:30',timezone:base.market.timezone};
   if(!rule.days)rule.days=[0];if(!rule.time)rule.time='09:30';
@@ -44,6 +44,7 @@ function editor(){
     <div class="full ag-chan">${flag('cfg.channels.web.enabled','网页与企业官网')} ${chanState('web:gemini_google_search')}
       ${ch.web.enabled?`<div class="ag-ind">来源：${Object.entries(meta.web_sources||{}).map(([k,v])=>chk('cfg.channels.web.sources',k,v)).join('')}<small class="mut">展会、协会、名录目前通过同一网页检索限定来源词实现</small></div>`:''}</div>
     <div class="full ag-chan">${flag('cfg.channels.linkedin.enabled','LinkedIn')} ${chanState('linkedin:web_search')} <small class="mut">网页检索 · LinkedIn 企业页（不登录 LinkedIn）；已知链接请用「渠道 → 导入」</small></div>
+    <div class="full ag-chan">${flag('cfg.channels.instagram.enabled','Instagram')} ${chanState('instagram:web_search')} <small class="mut">网页检索 · 公开商业展厅/照明设计师主页（免 Meta 审核）</small></div>
     <div class="full ag-chan">${flag('cfg.channels.youtube.enabled','YouTube')} ${chanState('youtube:data_api')} <small class="mut">YouTube Data API 搜公开视频/频道</small></div>
     ${inp('cfg.min_new','最少新增保底（家）','5','','number')}${inp('cfg.target_new','每次新增上限（家）','8','','number')}
     ${inp('cfg.max_rounds','自动补搜上限（轮）','3','','number')}${inp('cfg.per_channel_limit','每渠道查询上限（条）','2','','number')}

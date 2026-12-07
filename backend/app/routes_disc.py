@@ -31,6 +31,7 @@ class PlanPatch(BaseModel):
     min_new: int | None = None
     target_new: int | None = None
     max_rounds: int | None = None
+    channels: dict[str, Any] | None = None
 
 
 class PresetReq(BaseModel):
@@ -75,20 +76,14 @@ def channels(user: dict = Depends(require_user)):
     return out
 
 
-@router.put("/discovery/channels/youtube/credential")
-def set_youtube_key(body: dict[str, str], user: dict = Depends(require_user)):
+@router.put("/discovery/channels/{channel}/credential")
+def set_channel_key(channel: str, body: dict[str, str], user: dict = Depends(require_user)):
+    if channel not in ("youtube", "google_maps", "apollo", "hunter"):
+        raise HTTPException(status_code=400, detail="不支持配置凭据的渠道")
     key = (body.get("api_key") or "").strip()
-    q("""INSERT INTO discovery_credentials (channel, api_key) VALUES ('youtube', %s)
-         ON CONFLICT (channel) DO UPDATE SET api_key=EXCLUDED.api_key, updated_at=NOW() RETURNING channel""", (key,), one=True)
-    return {"ok": True, "configured": bool(key)}
-
-
-@router.put("/discovery/channels/google_maps/credential")
-def set_google_maps_key(body: dict[str, str], user: dict = Depends(require_user)):
-    key = (body.get("api_key") or "").strip()
-    q("""INSERT INTO discovery_credentials (channel, api_key) VALUES ('google_maps', %s)
-         ON CONFLICT (channel) DO UPDATE SET api_key=EXCLUDED.api_key, updated_at=NOW() RETURNING channel""", (key,), one=True)
-    return {"ok": True, "configured": bool(key)}
+    q("""INSERT INTO discovery_credentials (channel, api_key) VALUES (%s, %s)
+         ON CONFLICT (channel) DO UPDATE SET api_key=EXCLUDED.api_key, updated_at=NOW() RETURNING channel""", (channel, key), one=True)
+    return {"ok": True, "channel": channel, "configured": bool(key)}
 
 
 @router.get("/discovery/presets")
@@ -179,6 +174,12 @@ def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_user))
         cfg["target_new"] = req.target_new
     if req.max_rounds is not None:
         cfg["max_rounds"] = req.max_rounds
+    if req.channels is not None:
+        merged = dict(cfg.get("channels") or {})
+        for ck, cv in req.channels.items():
+            if isinstance(cv, dict):
+                merged[ck] = {**(merged.get(ck) if isinstance(merged.get(ck), dict) else {}), **cv}
+        cfg["channels"] = merged
     if req.min_new is not None and req.target_new is None and int(cfg["min_new"]) > int(cfg.get("target_new") or 8):
         cfg["target_new"] = cfg["min_new"]
     elif req.target_new is not None and req.min_new is None and cfg.get("min_new") is not None and int(cfg["min_new"]) > int(cfg["target_new"]):

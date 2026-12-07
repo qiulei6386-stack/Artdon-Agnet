@@ -13,12 +13,18 @@ const dayOf=iso=>{if(!iso)return '';try{return new Intl.DateTimeFormat('sv-SE',{
 const hmOf=iso=>{if(!iso)return '';try{return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch(_){return '';}};
 const fmtDT=iso=>iso?`${dayOf(iso).slice(5)} ${hmOf(iso)}`:'—';
 
+const CH_PILLS=[['web','🌐 网页'],['linkedin','💼 LinkedIn'],['instagram','📸 Instagram'],['youtube','▶ YouTube']];
+
 function renderPlanCard(p,pendingToday,ST){
   const pk=ST.checkedPlans.has(p.id),nxt=p.next_run?`${p.next_run.bjt}`:'已暂停';
   const minN=p.min_new??5,maxN=p.target_new||p.max_results||8;
+  const cfgCh=(p.config&&p.config.channels)||{};
+  const pills=CH_PILLS.map(([k,l])=>{const on=(cfgCh[k]&&cfgCh[k].enabled)||(Array.isArray(p.channels)&&p.channels.includes(k));
+    return `<button type="button" class="ds-chp${on?' on':''}" data-ds="togCh:${p.id}:${k}" title="点击开启或关闭该渠道">${l}</button>`;}).join('');
   return `<div class="ds-card${pk?' picked':''}"><input type="checkbox" class="ds-chk" data-dschk="p:${p.id}"${pk?' checked':''}><div style="min-width:0">
     <div class="ds-ctop"><b>${esc(p.name)}</b><span class="ds-ctry">${esc(p.country)}${p.city?' · '+esc(p.city):''}</span>${pendingToday?tag('i','今日未执行'):tag(p.enabled?'f':'u',p.enabled?'每日自动':'已暂停')}<small class="mut" style="margin-left:auto">下次: ${esc(nxt)}</small></div>
     <div class="ds-kw">${esc(p.keywords)}</div>
+    <div class="ds-chs">${pills}</div>
     <div class="ds-cbot"><span class="ds-fn">${esc(p.rule_text||'每日计划')}</span>
       <span class="ds-quota" title="直接修改保底最少与最多新增数量，失焦或回车自动保存">保底 <input type="number" class="ds-num" data-dsquota="min:${p.id}" min="0" max="30" value="${minN}"> ~ 上限 <input type="number" class="ds-num" data-dsquota="max:${p.id}" min="1" max="30" value="${maxN}"> 家</span>
       <div class="ds-cacts"><button class="sm pri" data-ds="runPlan:${p.id}"${ST.busy?' disabled':''}>▶ 立即执行</button><button class="sm" data-ds="togglePlan:${p.id}:${p.enabled?0:1}">${p.enabled?'暂停':'启用'}</button></div>
@@ -107,6 +113,12 @@ function renderCreateForm(ST){
     <div class="ds-field"><label>目标国家（英文）</label><input id="ds-ctry" value="Vietnam" placeholder="Vietnam / Malaysia / Thailand / Germany"></div><div class="ds-field"><label>目标城市（可选）</label><input id="ds-city" value="Ho Chi Minh City" placeholder="Ho Chi Minh City / Bangkok"></div>
     <div class="ds-field full"><label>产品与客群搜索词</label><input id="ds-kw" value="commercial lighting distributor track spotlight downlight"></div>
     <div class="ds-field full"><label>目标客户类型</label><div class="ds-chks">${cts.map(([k,v])=>`<label><input type="checkbox" class="ds-ct" value="${esc(k)}" checked>${esc(v)}</label>`).join('')}</div></div>
+    <div class="ds-field full"><label>搜索渠道（可多选，点击即可协同抓取）</label><div class="ds-chks">
+      <label><input type="checkbox" class="ds-ch" value="web" checked>网页与企业官网</label>
+      <label><input type="checkbox" class="ds-ch" value="linkedin" checked>LinkedIn 公开企业页（免Key）</label>
+      <label><input type="checkbox" class="ds-ch" value="instagram" checked>Instagram 照明展厅/设计师（免Key）</label>
+      <label><input type="checkbox" class="ds-ch" value="youtube">YouTube 频道/视频（需填 Key）</label>
+    </div></div>
     <div class="ds-field"><label>最少新增客户数（保底，不足自动补搜）</label><input id="ds-min" type="number" min="0" max="30" value="5"></div>
     <div class="ds-field"><label>最多新增客户数（单次上限）</label><input id="ds-max" type="number" min="1" max="30" value="8"></div>
     <div class="ds-field"><label>未达标自动补搜上限（轮）</label><input id="ds-rnd" type="number" min="1" max="5" value="3"></div>

@@ -64,6 +64,7 @@ def plan_view(row: dict[str, Any]) -> dict[str, Any]:
         "min_new": cfg.get("min_new", 5),
         "target_new": cfg.get("target_new", row["max_results"] or 8),
         "max_rounds": cfg.get("max_rounds", 3),
+        "channels": [k for k, v in (cfg.get("channels") or {}).items() if isinstance(v, dict) and v.get("enabled")],
         # 旧字段继续返回，旧界面与其他代码不受影响
         "country": row["country"], "city": row["city"], "keywords": row["keywords"], "max_results": row["max_results"],
         "schedule_hour_utc": row["schedule_hour_utc"], "tz_offset": row["tz_offset"],
