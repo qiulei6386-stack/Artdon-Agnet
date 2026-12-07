@@ -171,6 +171,15 @@ function renderDetail(detEl,l,list){
     .map(([k,lb])=>`<a class="rv-slink" href="${esc(profs[k])}" target="_blank" rel="noopener">${lb}</a>`).join('')
     +(yt.videos||[]).slice(0,2).map(v=>`<a class="rv-slink" href="${esc(v.url)}" target="_blank" rel="noopener">🎬 ${esc((v.title||'YouTube').slice(0,24))}</a>`).join('');
   const dmHtml=hCts.slice(0,4).map(c=>`<div class="rv-dm-it"><b>${esc(c.name||'未署名')}</b><span>${esc(c.position||c.department||'商务联系')}</span><code>${esc(c.email)}</code><small>${c.confidence||0}%</small>${c.linkedin?`<a href="${esc(c.linkedin)}" target="_blank" rel="noopener">in ↗</a>`:''}</div>`).join('');
+  const fi=rj.free_intel||{},reg=fi.registry||{},dh=fi.domain_health||{},pdfc=fi.pdf_catalog||{};
+  const fiBits=[
+    reg.legal_rep||reg.reg_id?`🏛 ${[reg.legal_rep&&'法人 '+reg.legal_rep,reg.reg_id&&'税号 '+reg.reg_id].filter(Boolean).join(' · ')}`:'',
+    dh.age_years!=null||dh.mail_provider?`🌐 ${[dh.age_years!=null?`建站 ${dh.age_years} 年`:'',dh.mail_provider||''].filter(Boolean).join(' · ')}`:'',
+    (pdfc.chips&&pdfc.chips.length)||(pdfc.drivers&&pdfc.drivers.length)?`📑 目录参数：${[...(pdfc.chips||[]),...(pdfc.drivers||[]),...(pdfc.controls||[])].slice(0,5).join(' / ')}`:'',
+    (fi.hiring&&fi.hiring[0])?`📌 招聘：${fi.hiring[0]}`:'',
+    (fi.project_signals&&fi.project_signals[0])?`🏗 项目：${fi.project_signals[0]}`:'',
+  ].filter(Boolean).map(x=>`<div class="rv-dm-it">${esc(x)}</div>`).join('');
+  const svRevs=(sv.reviews||[]).slice(0,2).map(r=>`<div class="rv-dm-it"><b>${esc(r.author)}</b><small>${r.rating||'-'}★</small><span>${esc(r.text)}</span></div>`).join('');
   detEl.innerHTML=`
     <div class="rv-dh">
       <div class="rv-dh-info">
@@ -199,8 +208,9 @@ function renderDetail(detEl,l,list){
           ${sv.maps_url?`<a class="sm" href="${esc(sv.maps_url)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}
           <button class="sm" data-rv="sv:${l.id}"${ST.busy?' disabled':''}>📍 ${svPhotos.length?'刷新街景':'补抓街景'}</button>
         </div>
-        ${sv.place_name?`<div class="note" style="margin-bottom:8px"><b>${esc(sv.place_name)}</b>${sv.formatted_address?' · '+esc(sv.formatted_address):''}${sv.rating!=null?' · ★'+sv.rating:''}</div>`:''}
+        ${sv.place_name?`<div class="note" style="margin-bottom:8px"><b>${esc(sv.place_name)}</b>${sv.branch_count>1?` · 共 ${sv.branch_count} 处门店`:''}${sv.formatted_address?' · '+esc(sv.formatted_address):''}${sv.rating!=null?' · ★'+sv.rating:''}</div>`:''}
         ${photoHtml}
+        ${svRevs?`<div class="rv-dm" style="margin-top:8px"><small class="mut">Google 客户评价：</small>${svRevs}</div>`:''}
       </div>
       <div class="rv-grid2">
         <div class="rv-sec">
@@ -210,7 +220,7 @@ function renderDetail(detEl,l,list){
           ${matched.length?`<div class="rv-tags">${matched.slice(0,6).map(x=>`<span class="rv-tag">${esc(x)}</span>`).join('')}</div>`:''}
         </div>
         <div class="rv-sec">
-          <div class="rv-sec-hd"><span>🏢 企业档案与联系核验</span><span class="sp"></span><button class="sm" data-rv="intel:${l.id}"${ST.busy?' disabled':''}>🔎 补查社媒/决策人</button></div>
+          <div class="rv-sec-hd"><span>🏢 企业档案与联系核验</span><span class="sp"></span><button class="sm" data-rv="intel:${l.id}"${ST.busy?' disabled':''}>🔎 补查工商/目录/决策人</button></div>
           <dl class="rv-kv">
             <dt>业务类型</dt><dd>${esc(cp.business_type||(pj.type&&pj.type.v)||'—')}</dd>
             <dt>经营规模</dt><dd>${esc(cp.scale_and_showrooms||(ap.employees?`约 ${ap.employees} 人`:'—'))}</dd>
@@ -219,6 +229,7 @@ function renderDetail(detEl,l,list){
             <dt>待确认项</dt><dd>${esc((rj.unknowns||[]).slice(0,3).join('；')||'已核验核心资料')}</dd>
           </dl>
           ${socLinks?`<div class="rv-slinks">${socLinks}</div>`:''}
+          ${fiBits?`<div class="rv-dm"><small class="mut">工商 / 域名 / 目录配置深挖（$0）：</small>${fiBits}</div>`:''}
           ${dmHtml?`<div class="rv-dm"><small class="mut">Hunter.io 核验决策人邮箱（${hCts.length} 条）：</small>${dmHtml}</div>`:''}
         </div>
       </div>
@@ -269,7 +280,7 @@ async function onClick(e){
       else if(act==='dropOne'){await api(`/leads/${id}/drop`,{method:'POST'});ST.checked.delete(id);toast('已淘汰该线索');}
       else if(act==='res'){await api(`/leads/${id}/research`,{method:'POST'});toast('已启动深度背调');}
       else if(act==='sv'){await api(`/leads/${id}/research/streetview`,{method:'POST'});B.imgVer++;toast('已刷新 Google Maps 街景实拍');}
-      else if(act==='intel'){await api(`/leads/${id}/research/enrich-intel`,{method:'POST'});toast('已补查 Apollo/Hunter/LinkedIn/IG/YouTube 并更新 PDF');}
+      else if(act==='intel'){await api(`/leads/${id}/research/enrich-intel`,{method:'POST'});toast('已补查工商/目录/社媒/决策人并更新 PDF');}
       await refreshData();
     }catch(err){toast(err.message);}finally{ST.busy=false;renderAll();}
   }
