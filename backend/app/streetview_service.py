@@ -59,14 +59,24 @@ def _save_jpeg(raw_bytes: bytes, dest: Path) -> bool:
         return False
 
 
-def _pick_best_place(places: list[dict[str, Any]], domain: str) -> dict[str, Any]:
+def _pick_best_place(places: list[dict[str, Any]], domain: str, name: str = "") -> dict[str, Any]:
     dom = normalize_domain(domain or "").removeprefix("www.")
+    chosen = places[0]
     if dom:
         for p in places:
             w = normalize_domain(p.get("websiteUri") or "").removeprefix("www.")
             if w and (w == dom or dom in w or w in dom):
-                return p
-    return places[0]
+                chosen = p
+                break
+    toks = [w for w in re.findall(r"[a-z0-9]{3,}", (name or "").lower()) if w not in ("lighting", "light", "led", "company", "ltd", "pte", "sdn", "bhd", "jsc")]
+    b_cnt = 0
+    for p in places:
+        w = normalize_domain(p.get("websiteUri") or "").removeprefix("www.")
+        pnm = ((p.get("displayName") or {}).get("text") or "").lower()
+        if (dom and w and (w == dom or dom in w or w in dom)) or (toks and any(t in pnm for t in toks)):
+            b_cnt += 1
+    chosen["_branch_count"] = max(1, b_cnt)
+    return chosen
 
 
 async def _search_place(client: httpx.AsyncClient, key: str, lead: dict[str, Any], address: str) -> tuple[dict[str, Any] | None, str]:
@@ -86,13 +96,13 @@ async def _search_place(client: httpx.AsyncClient, key: str, lead: dict[str, Any
         "X-Goog-FieldMask": (
             "places.id,places.displayName,places.formattedAddress,places.location,"
             "places.googleMapsUri,places.rating,places.userRatingCount,places.businessStatus,"
-            "places.photos,places.websiteUri"
+            "places.photos,places.websiteUri,places.reviews,places.regularOpeningHours.weekdayDescriptions"
         ),
     }
     last_err = ""
     for qtext in queries:
         try:
-            r = await client.post("https://places.googleapis.com/v1/places:searchText", headers=headers, json={"textQuery": qtext, "maxResultCount": 3})
+            r = await client.post("https://places.googleapis.com/v1/places:searchText", headers=headers, json={"textQuery": qtext, "maxResultCount": 5})
             if r.status_code >= 400:
                 try:
                     msg = (r.json().get("error") or {}).get("message") or f"HTTP {r.status_code}"
@@ -104,7 +114,7 @@ async def _search_place(client: httpx.AsyncClient, key: str, lead: dict[str, Any
                 continue
             places = r.json().get("places") or []
             if places:
-                return _pick_best_place(places, domain), ""
+                return _pick_best_place(places, domain, name), ""
         except Exception as exc:
             last_err = f"Places request error: {str(exc)[:140]}"
     return None, last_err
@@ -147,6 +157,17 @@ async def fetch_lead_streetview(lead: dict[str, Any], address: str, img_dir: Pat
             base["error"] = "Places 返回结果缺少经纬度"
             return base
 
+        revs = []
+        for rv in (place.get("reviews") or [])[:3]:
+            txt = ((rv.get("text") or {}).get("text") or (rv.get("originalText") or {}).get("text") or "").strip()
+            if txt or rv.get("rating") is not None:
+                revs.append({
+                    "author": str(((rv.get("authorAttribution") or {}).get("displayName")) or "Google 用户")[:40],
+                    "rating": rv.get("rating"),
+                    "relative_time": str(rv.get("relativePublishTimeDescription") or "")[:30],
+                    "text": re.sub(r"\s+", " ", txt)[:200],
+                })
+        hrs = [str(h) for h in ((place.get("regularOpeningHours") or {}).get("weekdayDescriptions") or [])[:7]]
         lat_f, lng_f = float(lat), float(lng)
         base.update({
             "status": "ok",
@@ -155,6 +176,9 @@ async def fetch_lead_streetview(lead: dict[str, Any], address: str, img_dir: Pat
             "rating": place.get("rating"),
             "user_rating_count": int(place.get("userRatingCount") or 0),
             "business_status": str(place.get("businessStatus") or ""),
+            "branch_count": int(place.get("_branch_count") or 1),
+            "opening_hours": hrs,
+            "reviews": revs,
             "lat": round(lat_f, 6), "lng": round(lng_f, 6),
             "maps_url": place.get("googleMapsUri") or f"https://www.google.com/maps/search/?api=1&query={lat_f},{lng_f}",
             "streetview_url": f"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={lat_f},{lng_f}",

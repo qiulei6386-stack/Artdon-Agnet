@@ -1,5 +1,6 @@
 """Step 2 Deep Customer Due-Diligence Engine: multi-page crawl + Gemini search + synthesis + PDF."""
 from datetime import datetime, timezone
+import asyncio
 import json
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ from .db import pool
 from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
+from .free_intel_service import fetch_free_deep_intel, merge_free_intel
 from .llm_service import run_task
 from .social_intel_service import fetch_lead_social_intel, merge_social_intel, pick_best_email_and_contact
 from .streetview_service import fetch_lead_streetview
@@ -242,8 +244,12 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
         if not cp_obj.get("headquarters_address") and sv.get("formatted_address"):
             cp_obj["headquarters_address"] = sv["formatted_address"]
         old_hunter = ((lead.get("research_json") or {}).get("social_intel") or {}).get("hunter")
-        intel = await fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85, existing_hunter=old_hunter)
+        intel, free_intel = await asyncio.gather(
+            fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85, existing_hunter=old_hunter),
+            fetch_free_deep_intel(lead, crawled.get("pdf_urls") or []),
+        )
         merge_social_intel(research, intel)
+        merge_free_intel(research, free_intel)
         pdf_path = generate_lead_dossier_pdf(lead, research)
 
         cv = research["contacts_verified"]

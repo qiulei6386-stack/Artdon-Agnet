@@ -49,6 +49,26 @@ NON_ITEM_RE = re.compile(
 MAX_PHOTOS = 36
 
 
+PDF_LINK_RE = re.compile(r"catalog|catalogue|brochure|spec|datasheet|product|lighting|download|profile|tai-lieu", re.I)
+
+
+def _extract_pdf_urls(all_html: str, base_url: str) -> list[str]:
+    scored: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    for m in LINK_RE.finditer(all_html):
+        href, txt = m.group(1).strip(), _strip_html(m.group(2))
+        if ".pdf" not in href.lower():
+            continue
+        full = urljoin(base_url, href).split("#")[0]
+        if not full.startswith("http") or full in seen:
+            continue
+        seen.add(full)
+        sc = 0 if PDF_LINK_RE.search(full + " " + txt) else 1
+        scored.append((sc, full))
+    scored.sort(key=lambda x: x[0])
+    return [u for _, u in scored[:4]]
+
+
 def _extract_socials(html: str) -> list[dict[str, str]]:
     seen: set[str] = set()
     socials: list[dict[str, str]] = []
@@ -278,6 +298,7 @@ async def deep_crawl_company_site(url: str, img_dir: Path | None = None) -> dict
             "products_found": products_found,
             "projects_found": projects_found,
             "gallery": gallery,
+            "pdf_urls": _extract_pdf_urls(all_html, final_url),
             "section_texts": section_texts,
             "evidence_urls": [u for u, _ in all_pages],
         }

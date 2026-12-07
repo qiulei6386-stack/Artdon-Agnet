@@ -12,6 +12,7 @@ from .disc_channels import youtube_key
 from .disc_channels_extra import apollo_key, hunter_key
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
+from .free_intel_service import fetch_free_deep_intel, merge_free_intel
 
 GENERIC_WORDS = {"lighting", "light", "lights", "led", "company", "group", "ltd", "pte", "sdn", "bhd", "jsc", "corp", "inc", "commercial", "trading", "service", "solutions", "engineering"}
 IG_SKIP = {"p", "reel", "reels", "explore", "stories", "tv", "accounts", "directory", "about"}
@@ -311,8 +312,12 @@ async def refresh_lead_social_intel(lead_id: int) -> dict[str, Any]:
     research = dict(lead.get("research_json") or {})
     crawled_soc = ((research.get("contacts_verified") or {}).get("socials")) or []
     old_hunter = (research.get("social_intel") or {}).get("hunter")
-    intel = await fetch_lead_social_intel(lead, crawled_soc, include_hunter=True, existing_hunter=old_hunter)
+    intel, free_intel = await asyncio.gather(
+        fetch_lead_social_intel(lead, crawled_soc, include_hunter=True, existing_hunter=old_hunter),
+        fetch_free_deep_intel(lead),
+    )
     merge_social_intel(research, intel)
+    merge_free_intel(research, free_intel)
     pdf_path = generate_lead_dossier_pdf(lead, research) if research.get("executive_summary") else (lead.get("dossier_pdf_path") or "")
 
     new_email, new_contact = pick_best_email_and_contact(lead, research, intel)
@@ -332,4 +337,4 @@ async def refresh_lead_social_intel(lead_id: int) -> dict[str, Any]:
     n_c = len((intel.get("hunter") or {}).get("contacts") or [])
     n_p = len(intel.get("profiles") or {})
     await emit_event("lead", "research", lead_id, "done", f"已补查多渠道档案（社媒 {n_p} 个 / 决策人邮箱 {n_c} 条）并更新背调 PDF")
-    return {"ok": True, "social_intel": intel, "has_pdf": bool(pdf_path)}
+    return {"ok": True, "social_intel": intel, "free_intel": free_intel, "has_pdf": bool(pdf_path)}

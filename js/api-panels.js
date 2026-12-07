@@ -109,24 +109,32 @@ function streetviewFold(l,prefix){
   const sv=(l.research_json||{}).streetview||{},ph=sv.photos||[];
   const sum=ph.length?`${ph.length} 张${sv.pano_date?' · '+esc(sv.pano_date):''}${sv.rating!=null?' · '+sv.rating+'★':''}`:(sv.status==='no_key'?'未配置 Google Maps Key':'点击抓取街景与展厅图');
   return fold(prefix+'-sv','Google 街景与展厅实景',sum,()=>{
-    const info=[sv.place_name?`<b>${esc(sv.place_name)}</b>`:'',sv.formatted_address?esc(sv.formatted_address):'',sv.rating!=null?`评分 ${sv.rating}★（${sv.user_rating_count||0}）`:'',sv.pano_date?`街景 ${esc(sv.pano_date)}`:''].filter(Boolean).join(' · ');
+    const info=[sv.place_name?`<b>${esc(sv.place_name)}</b>`:'',sv.branch_count>1?`共 ${sv.branch_count} 处门店`:'',sv.formatted_address?esc(sv.formatted_address):'',sv.rating!=null?`评分 ${sv.rating}★（${sv.user_rating_count||0}）`:'',sv.pano_date?`街景 ${esc(sv.pano_date)}`:''].filter(Boolean).join(' · ');
     const pics=ph.length?`<div class="phs small">${ph.map(p=>card(l.id,p.file,p.label||'',p.date||'')).join('')}</div>`:`<div class="note">${esc(sv.error||'暂未抓取 Google 街景/展厅实拍图')}</div>`;
+    const revs=(sv.reviews||[]).slice(0,2).map(r=>`<li><b>${esc(r.author)}</b>（${r.rating||'-'}★）：${esc(r.text)}</li>`).join('');
     const acts=`<div class="frow plinks">${sm(ph.length?'刷新街景':'抓取 Google 街景与展厅图','discStreetview',l.id,!ph.length)}${sv.streetview_url?ext(sv.streetview_url,'打开 Google 街景 ↗'):''}${sv.maps_url?ext(sv.maps_url,'Google Maps ↗'):''}</div>`;
-    return (info?`<div class="note" style="margin-bottom:6px">${info}</div>`:'')+pics+acts;
+    return (info?`<div class="note" style="margin-bottom:6px">${info}</div>`:'')+pics+(revs?`<ul style="margin:6px 0 4px 16px;padding:0;font-size:11.5px">${revs}</ul>`:'')+acts;
   },true);
 }
 function socialIntelFold(l,prefix){
-  const si=(l.research_json||{}).social_intel||{},profs=si.profiles||{},hCts=(si.hunter&&si.hunter.contacts)||[],ap=si.apollo||{},yt=si.youtube||{};
-  const nProf=['linkedin','instagram','youtube','facebook','twitter'].filter(k=>profs[k]).length,has=!!si.fetched_at;
-  const sum=has?`社媒 ${nProf} 个 · 决策人 ${hCts.length} 条${ap.employees?' · 约 '+ap.employees+' 人':''}`:'点击补查 LinkedIn / IG / YouTube / 决策人';
-  return fold(prefix+'-si','多渠道社媒与决策人（Apollo / Hunter / YouTube）',sum,()=>{
+  const rj=l.research_json||{},si=rj.social_intel||{},fi=rj.free_intel||{},profs=si.profiles||{},hCts=(si.hunter&&si.hunter.contacts)||[],ap=si.apollo||{},yt=si.youtube||{};
+  const reg=fi.registry||{},dh=fi.domain_health||{},pdfc=fi.pdf_catalog||{};
+  const nProf=['linkedin','instagram','youtube','facebook','twitter'].filter(k=>profs[k]).length,has=!!(si.fetched_at||fi.fetched_at);
+  const sum=has?`社媒 ${nProf} 个 · 决策人 ${hCts.length} 条${dh.age_years!=null?' · 域名 '+dh.age_years+'年':''}${reg.legal_rep?' · '+esc(reg.legal_rep):''}`:'点击补查工商 / 目录 / 社媒 / 决策人';
+  return fold(prefix+'-si','工商、PDF目录、社媒与决策人',sum,()=>{
     const links=[['linkedin','LinkedIn'],['instagram','Instagram'],['youtube','YouTube'],['facebook','Facebook'],['twitter','X']].filter(([k])=>profs[k]).map(([k,lb])=>ext(profs[k],lb))
       .concat((yt.videos||[]).slice(0,2).map(v=>ext(v.url,'▶ '+(v.title||'视频').slice(0,18)))).join(' · ');
+    const fiRows=[
+      reg.legal_rep||reg.reg_id?`<dt>工商 / 法人</dt><dd>${esc([reg.legal_rep&&'法人 '+reg.legal_rep,reg.reg_id&&'税号 '+reg.reg_id,reg.reg_status].filter(Boolean).join(' · '))}</dd>`:'',
+      dh.age_years!=null||dh.mail_provider?`<dt>域名 / 邮箱</dt><dd>${esc([dh.age_years!=null?`建站 ${dh.age_years} 年 (${dh.registered_at})`:'',dh.mail_provider].filter(Boolean).join(' · '))}</dd>`:'',
+      (pdfc.pdfs&&pdfc.pdfs.length)?`<dt>官网 PDF 配置</dt><dd>${esc([...(pdfc.chips||[]),...(pdfc.drivers||[]),...(pdfc.controls||[])].slice(0,6).join(' / ')||'已解析 '+pdfc.pdfs.length+' 份目录')}</dd>`:'',
+      (fi.hiring&&fi.hiring.length)||(fi.project_signals&&fi.project_signals.length)?`<dt>招聘 / 项目</dt><dd>${esc([...(fi.hiring||[]).slice(0,2),...(fi.project_signals||[]).slice(0,2)].join('；'))}</dd>`:'',
+    ].filter(Boolean).join('');
     const dmRows=hCts.slice(0,4).map(c=>`<tr><td><b>${esc(c.name||'未署名')}</b></td><td>${esc(c.position||c.department||'—')}</td><td><code>${esc(c.email||'')}</code></td><td>${c.confidence||0}%</td></tr>`).join('');
     const dmTbl=dmRows?`<table class="t" style="margin:6px 0"><tr><th>姓名</th><th>职务</th><th>邮箱</th><th>可信度</th></tr>${dmRows}</table>`
       :`<div class="note">${esc((si.hunter&&si.hunter.note)||'暂未查到实名决策人邮箱（点击下方按钮补查）')}</div>`;
-    const acts=`<div class="frow plinks">${sm(has?'刷新社媒/决策人':'补查社媒与决策人','discSocialIntel',l.id,!has)}</div>`;
-    return (links?`<div class="note" style="margin-bottom:6px">社媒与视频：${links}</div>`:'')+dmTbl+acts;
+    const acts=`<div class="frow plinks">${sm(has?'刷新工商/目录/决策人':'补查工商、目录与决策人','discSocialIntel',l.id,!has)}</div>`;
+    return (fiRows?`<dl class="kvg">${fiRows}</dl>`:'')+(links?`<div class="note" style="margin:6px 0">社媒与视频：${links}</div>`:'')+dmTbl+acts;
   },false);
 }
 function report(l){

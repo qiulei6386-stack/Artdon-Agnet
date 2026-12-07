@@ -60,7 +60,7 @@ Object.assign(A,{
   /* —— ② 深度背调 —— */
   discResearch(id){go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
   discStreetview(id){job('enr:'+id,'正在抓取 Google 街景与展厅图',()=>api(`/leads/${id}/research/streetview`,{method:'POST'}),r=>{B.imgVer++;const n=(r.streetview&&r.streetview.photos||[]).length;return n?`已获取 ${n} 张街景/展厅实拍并更新 PDF`:`街景核验完成：${(r.streetview&&r.streetview.error)||'暂无可用街景'}`;});},
-  discSocialIntel(id){job('enr:'+id,'正在补查 Apollo / Hunter / LinkedIn / IG / YouTube',()=>api(`/leads/${id}/research/enrich-intel`,{method:'POST'}),r=>{const si=r.social_intel||{},c=((si.hunter&&si.hunter.contacts)||[]).length,p=Object.keys(si.profiles||{}).length;return `已更新多渠道档案与 PDF（社媒 ${p} 个 · 决策人 ${c} 条）`;});},
+  discSocialIntel(id){job('enr:'+id,'正在补查工商 / 目录 / 社媒 / 决策人',()=>api(`/leads/${id}/research/enrich-intel`,{method:'POST'}),r=>{const si=r.social_intel||{},fi=r.free_intel||{},c=((si.hunter&&si.hunter.contacts)||[]).length,p=Object.keys(si.profiles||{}).length,rep=(fi.registry&&fi.registry.legal_rep)?` · 法人 ${fi.registry.legal_rep}`:'';return `已更新档案与 PDF（社媒 ${p} · 决策人 ${c}${rep}）`;});},
   discViewResearch(id){go(id,'enr');},
   discOpenPdf(id){openPdf(id);},
   photoOpen(k){const u=SAPI.photoUrl(k);if(u)showModal('photo','客户实景与产品大图',`<img class="bigph" src="${u}" alt="">`,'',true);},
