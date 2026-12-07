@@ -133,3 +133,12 @@ def migrate_gz_quote(cur: Any) -> None:
         "ALTER TABLE gz_quotes ADD COLUMN IF NOT EXISTS external_sent_at TIMESTAMPTZ",
     ):
         cur.execute(ddl)
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS gz_bom_visual (
+               model TEXT PRIMARY KEY,
+               image_sha TEXT NOT NULL DEFAULT '',
+               image_url TEXT NOT NULL DEFAULT '',
+               vec BYTEA NOT NULL,
+               updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+           )"""
+    )

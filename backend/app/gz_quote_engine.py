@@ -3,7 +3,7 @@ import json
 import math
 import re
 from typing import Any
-from .gz_quote_match import smart_find_bom, smart_search_connector, smart_search_driver
+from .gz_quote_match import resolve_bom_waterfall, smart_search_connector, smart_search_driver
 from .gz_quote_specs import extract_gz_specs, format_gz_spec_lines
 from .gz_quote_store import DEFAULT_POLICY, find_bom, get_policy_and_fx, search_components
 from .llm_service import run_task
@@ -234,6 +234,7 @@ def _extract_regex(text: str) -> dict[str, Any]:
 async def match_and_calculate_parsed(
     parsed: dict[str, Any], text: str, *, parsed_by: str = "rules+gz_erp",
     ai_summary: str = "", uncertainties: list[str] | None = None, used_llm: bool = False,
+    image_bytes: bytes | None = None, has_product_photo: bool = False, photo_bbox: list[float] | None = None,
 ) -> dict[str, Any]:
     parsed["led_query"] = _clean_q(parsed.get("led_query") or "")
     parsed["driver_query"] = _clean_q(parsed.get("driver_query") or "")
@@ -243,25 +244,11 @@ async def match_and_calculate_parsed(
         parsed["model_code"] = ""
     parsed["model_query"] = parsed.get("model_code") or parsed.get("series_name") or ""
 
-    bom, bom_cands = smart_find_bom(parsed, text)
-    match_reason = ""
-    if not parsed["model_code"] and len(bom_cands) >= 2 and used_llm:
-        c_lines = "\n".join(f"- {c['model']} | {c['name']} | {c.get('series','')} | {c.get('dimensions','')} | BOM ¥{c.get('base_cost_cny',0)}" for c in bom_cands[:8])
-        llm2 = await run_task(
-            "cmd", "你是照明 BOM 选型专家，从候选中选最符合请求的一款（优先有真实BOM成本的正式款），只输出JSON：{\"best_model\":\"\",\"match_reason\":\"\"}。",
-            f"客户描述：{text}\n拆解要素：系列={parsed.get('series_name','')} 直径={parsed.get('diameter_mm','')} 类型={parsed.get('fixture_type','')}\n候选BOM：\n{c_lines}",
-        )
-        if llm2.get("used_llm") and (m2 := re.search(r"\{[\s\S]*\}", llm2["text"])):
-            try:
-                j2 = json.loads(m2.group(0))
-                bm = str(j2.get("best_model") or "").strip()
-                match_reason = str(j2.get("match_reason") or "")[:160]
-                if bm and any(c["model"] == bm for c in bom_cands):
-                    picked, _ = find_bom(bm)
-                    if picked:
-                        bom = picked
-            except Exception:
-                pass
+    bom, bom_cands, match_info = await resolve_bom_waterfall(
+        parsed, text, image_bytes=image_bytes, has_product_photo=has_product_photo,
+        photo_bbox=photo_bbox, used_llm=used_llm,
+    )
+    match_reason = str(match_info.get("detail") or "")
 
     led_cands = search_components("led", parsed["led_query"], limit=12) if parsed["led_query"] else []
     led = next((x for x in led_cands if not re.search(r"不备货|停用|作废", x.get("item_name", ""))), led_cands[0] if led_cands else None)
@@ -295,7 +282,7 @@ async def match_and_calculate_parsed(
     specs = calc["specs"] if calc else extract_gz_specs(None, parsed=parsed, finish_color=str(parsed.get("finish_color") or "Matt Black"))
     bom_brief = None if not bom else {k: bom.get(k) for k in ("model", "name", "stage", "series", "dimensions", "cutout", "image_url", "drawing_url", "notes", "base_cost_cny")} | {"rows": bom.get("rows_json") or []}
     return {
-        "parsed": parsed, "parsed_by": parsed_by, "assumptions": assumptions, "uncertainties": list(uncertainties or []),
+        "parsed": parsed, "parsed_by": parsed_by, "match_info": match_info, "assumptions": assumptions, "uncertainties": list(uncertainties or []),
         "ai_analysis": {"summary": ai_summary or f"已识别：{parsed.get('series_name') or parsed['model_code'] or '通用'} / Ø{parsed.get('diameter_mm') or '—'} / {parsed.get('finish_color') or 'Matt Black'}", "match_reason": match_reason, "parsed_by": parsed_by},
         "bom": bom_brief, "bom_candidates": bom_cands, "led": led, "led_candidates": led_cands,
         "driver": driver, "driver_candidates": drv_cands, "optic": optic, "optic_candidates": opt_cands,

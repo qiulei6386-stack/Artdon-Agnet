@@ -1,4 +1,5 @@
 """Guangzhou ERP sync, quotation outbox push, ack, and approval status polling endpoints."""
+import base64
 import json
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +9,7 @@ from .db import pool
 from .events import emit_event
 from .gz_quote_pdf import render_gz_quote_pdf
 from .gz_quote_store import find_bom, get_doc_profiles
+from .gz_quote_visual import FEATURE_DIM, THUMB_DIR, safe_thumb_name
 
 router = APIRouter(prefix="/api/v1", tags=["gz-quote-sync"])
 
@@ -38,6 +40,10 @@ class GzQuoteAckReq(BaseModel):
 
 class GzStatusSyncReq(BaseModel):
     records: list[dict[str, Any]] = []
+
+
+class VisualSyncReq(BaseModel):
+    items: list[dict[str, Any]] = []
 
 
 def rerender_gz_pdf(row: dict[str, Any]) -> str:
@@ -112,6 +118,51 @@ async def sync_gz_quote_catalog(req: CatalogSyncReq, _tok: str = Depends(require
                 )
         conn.commit()
     return {"ok": True, "boms": len(req.boms), "components": len(req.components), "customers": len(req.customers)}
+
+
+@router.post("/erp/quote-visual-sync")
+async def sync_gz_quote_visual(req: VisualSyncReq, _tok: str = Depends(require_sync_token)):
+    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for it in req.items[:100]:
+                model = str(it.get("model") or "").strip()
+                if not model:
+                    continue
+                try:
+                    vec = base64.b64decode(str(it.get("vec_b64") or ""), validate=True)
+                except Exception:
+                    continue
+                if len(vec) != FEATURE_DIM * 4:
+                    continue
+                img_url = str(it.get("image_url") or "").strip()
+                thumb_b64 = str(it.get("thumb_b64") or "").strip()
+                if thumb_b64:
+                    try:
+                        raw_thumb = base64.b64decode(thumb_b64, validate=True)
+                        if 64 <= len(raw_thumb) <= 300_000:
+                            (THUMB_DIR / safe_thumb_name(model)).write_bytes(raw_thumb)
+                            if not img_url or not img_url.startswith("https://"):
+                                img_url = f"/api/v1/gz-quotes/bom-thumb/{model}"
+                    except Exception:
+                        pass
+                cur.execute(
+                    """INSERT INTO gz_bom_visual (model, image_sha, image_url, vec, updated_at)
+                       VALUES (%s, %s, %s, %s, NOW())
+                       ON CONFLICT (model) DO UPDATE SET image_sha=EXCLUDED.image_sha,
+                         image_url=COALESCE(NULLIF(EXCLUDED.image_url,''), gz_bom_visual.image_url),
+                         vec=EXCLUDED.vec, updated_at=NOW()""",
+                    (model, str(it.get("image_sha") or "")[:64], img_url[:300], vec),
+                )
+                if img_url:
+                    cur.execute(
+                        "UPDATE gz_bom_models SET image_url=%s WHERE model=%s AND (image_url='' OR image_url LIKE '/new_erp_media/%%')",
+                        (img_url[:300], model),
+                    )
+                saved += 1
+        conn.commit()
+    return {"ok": True, "saved": saved}
 
 
 @router.get("/erp/gz-quote-outbox")

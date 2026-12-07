@@ -177,7 +177,7 @@ async function onModalClick(e){
   if(act==='clearImg'){if(GZQ.img&&GZQ.img.preview)URL.revokeObjectURL(GZQ.img.preview);GZQ.img={busy:false,preview:'',name:'',error:''};GZQ.uncertainties=[];return renderModal();}
   if(act==='toggleBom'){GZQ.showBom=!GZQ.showBom;return renderModal();}
   if(act==='searchBom'){const r=await api('/gz-quotes/search?kind=bom&q='+encodeURIComponent(($('#qzBomQ')||{}).value||''));GZQ.bomSearch=r.items||[];return renderModal();}
-  if(act==='pickBom'){GZQ.model=v;GZQ.bomSearch=[];const r=await api('/gz-quotes/parse',{method:'POST',json:{command:v}});GZQ.res=Object.assign(GZQ.res||{},{bom:r.bom,bom_candidates:r.bom_candidates});return recalc(true);}
+  if(act==='pickBom'){const prevCands=(GZQ.res&&GZQ.res.bom_candidates)||[];GZQ.model=v;GZQ.bomSearch=[];const r=await api('/gz-quotes/parse',{method:'POST',json:{command:v}});GZQ.res=Object.assign(GZQ.res||{},{bom:r.bom,bom_candidates:prevCands.some(x=>x.model===v)?prevCands:r.bom_candidates});return recalc(true);}
   if(act==='searchLed'){const r=await api('/gz-quotes/search?kind=led&q='+encodeURIComponent(($('#qzLedQ')||{}).value||''));GZQ.ledSearch=r.items||[];if(r.items&&r.items[0])GZQ.ledCode=r.items[0].item_code;return recalc(true);}
   if(act==='searchDrv'){const r=await api('/gz-quotes/search?kind=driver&q='+encodeURIComponent(($('#qzDrvQ')||{}).value||''));GZQ.drvSearch=r.items||[];if(r.items&&r.items[0]){GZQ.drvCode=r.items[0].item_code;GZQ.exclDrv=false;}return recalc(true);}
   if(act==='searchOpt'){const r=await api('/gz-quotes/search?kind=optic&q='+encodeURIComponent(($('#qzOptQ')||{}).value||''));GZQ.opticSearch=r.items||[];if(r.items&&r.items[0])GZQ.opticCode=r.items[0].item_code;return recalc(true);}

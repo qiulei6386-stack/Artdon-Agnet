@@ -92,3 +92,21 @@ html[data-theme=light] .qz-card,html[data-theme=light] .qz-slot,html[data-theme=
 html[data-theme=light] .qz-costbar{background:#eff6ff;color:#1e40af;border-color:#93c5fd}
 html[data-theme=light] .qz-unc span{color:#92400e}
 html[data-theme=light] .qz-docksum{background:#fff}
+.qz-mbadge{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;font-size:12px;border:1px solid var(--line);background:rgba(30,41,59,.45)}
+.qz-mbadge.model_exact{border-color:rgba(52,211,153,.5);background:rgba(16,185,129,.12);color:#6ee7b7}
+.qz-mbadge.visual_dinov2{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.14);color:#7dd3fc}
+.qz-mbadge.params_match{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:#fcd34d}
+.qz-vcands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
+.qz-vcand{display:flex;gap:7px;align-items:center;padding:5px 7px;border-radius:7px;border:1px solid var(--line);background:rgba(15,23,42,.5);color:var(--fg);text-align:left;cursor:pointer;min-width:0}
+.qz-vcand:hover{border-color:#38bdf8}
+.qz-vcand.on{border-color:#38bdf8;background:rgba(56,189,248,.18)}
+.qz-vcand img{width:46px;height:46px;border-radius:5px;object-fit:contain;background:#fff;flex-shrink:0}
+.qz-vcand .vc-no{width:46px;height:46px;border-radius:5px;display:flex;align-items:center;justify-content:center;background:rgba(148,163,184,.12);font-size:16px;flex-shrink:0}
+.qz-vcand-meta{min-width:0;flex:1;font-size:11px;line-height:1.3}
+.qz-vcand-meta b{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qz-vscore{display:inline-block;padding:0 5px;border-radius:8px;font-size:10px;background:rgba(56,189,248,.22);color:#38bdf8;margin-left:4px}
+html[data-theme=light] .qz-mbadge.model_exact{color:#047857}
+html[data-theme=light] .qz-mbadge.visual_dinov2{color:#0369a1}
+html[data-theme=light] .qz-mbadge.params_match{color:#b45309}
+html[data-theme=light] .qz-vcand{background:#f8fafc}
+html[data-theme=light] .qz-vscore{color:#0284c7}
