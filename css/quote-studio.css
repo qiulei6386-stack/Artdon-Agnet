@@ -1,0 +1,94 @@
+/* Soulighting AI Workflow Center · css/quote-studio.css — 广州同款三栏智能报价工作台样式 */
+#qzModal{position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,.74);backdrop-filter:blur(5px)}
+#qzModal[hidden]{display:none}
+#qzBox{width:min(1480px,97vw);height:min(92vh,920px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,.55);overflow:hidden;color:var(--fg)}
+.qz-hd{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:rgba(13,19,33,.92)}
+.qz-hd h2{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.qz-tabs{display:flex;gap:4px;background:rgba(255,255,255,.04);border:1px solid var(--line);padding:3px;border-radius:8px}
+.qz-tabs button{border:0;background:transparent;color:var(--mut);padding:4px 11px;border-radius:6px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.qz-tabs button.on{background:rgba(56,189,248,.18);color:#7dd3fc;font-weight:600}
+.qz-stat{font-size:11.5px;color:#34d399;white-space:nowrap}
+
+.qz-strip{flex:none;display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(7,minmax(95px,1fr));gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:rgba(15,23,42,.55);align-items:start}
+.qz-sf{display:flex;flex-direction:column;gap:3px;min-width:0}
+.qz-sf>span{font-size:11px;color:var(--mut);white-space:nowrap}
+.qz-sf input,.qz-sf select{width:100%;min-width:0;padding:4px 7px;font-size:12px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--fg)}
+.qz-cust-wrap{position:relative}
+.qz-cust-dd{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-height:58px;overflow:auto}
+
+.qz-aibar{flex:none;display:grid;grid-template-columns:1.25fr 1fr;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);background:rgba(17,24,39,.45)}
+.qz-cmdbox{display:flex;flex-direction:column;gap:6px;min-width:0}
+.qz-cmdrow{display:flex;gap:7px;align-items:stretch}
+.qz-cmdrow textarea{flex:1;min-width:0;min-height:46px;max-height:80px;padding:6px 9px;font-size:12.5px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);resize:vertical}
+.qz-exrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.qz-exrow select{max-width:250px;padding:3px 7px;font-size:11.5px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--fg)}
+
+.qz-imgdrop{border:1.5px dashed rgba(56,189,248,.45);border-radius:9px;padding:7px 10px;background:rgba(15,23,42,.5);display:flex;flex-direction:column;gap:5px;justify-content:center;transition:border-color .15s,background .15s}
+.qz-imgdrop.over,.qz-imgdrop:hover{border-color:#38bdf8;background:rgba(56,189,248,.1)}
+.qz-imgrow{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.qz-imgico{width:38px;height:38px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(56,189,248,.14);flex-shrink:0}
+.qz-imgprev{width:48px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex-shrink:0}
+.qz-imginfo{flex:1;min-width:170px;font-size:12px;line-height:1.35}
+.qz-lblbtn{cursor:pointer;display:inline-flex;align-items:center}
+.qz-unc{display:flex;gap:5px;flex-wrap:wrap}
+.qz-unc span{font-size:11px;padding:1px 7px;border-radius:10px;background:rgba(245,158,11,.18);border:1px solid rgba(245,158,11,.45);color:#fbbf24}
+
+.qz-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.qz-grid3{flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,1.02fr) minmax(350px,1.22fr) minmax(390px,1.36fr);overflow:hidden}
+.qz-col{min-height:0;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--line);overflow:hidden}
+.qz-col:last-child{border-right:0}
+.qz-chd{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:rgba(15,23,42,.4);font-size:12.5px;font-weight:600}
+.qz-chd .sp{flex:1}
+.qz-cscroll{flex:1;min-height:0;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+.qz-cfoot{flex:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;border-top:1px solid var(--line);background:rgba(13,19,33,.9)}
+
+.qz-card{border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:rgba(30,41,59,.35)}
+.qz-card h4{margin:0 0 6px;font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.qz-bom-top{display:flex;gap:9px;align-items:flex-start}
+.qz-bom-thumb{width:54px;height:54px;border-radius:7px;object-fit:contain;background:#fff;border:1px solid var(--line);flex-shrink:0}
+.qz-slot{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:rgba(15,23,42,.38);display:flex;flex-direction:column;gap:4px}
+.qz-slot label{font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.qz-slot select,.qz-slot input,.qz-sgrid input,.qz-sgrid select,.qz-sgrid textarea{width:100%;min-width:0;padding:4px 7px;font-size:12px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--fg)}
+.qz-sgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.qz-sgrid .full{grid-column:1/-1}
+.qz-sgrid label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--mut);min-width:0}
+
+.qz-costbar{font-size:11.5px;padding:6px 8px;border-radius:7px;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.28);color:#bae6fd;line-height:1.45}
+.qz-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.qz-kpis>div{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:rgba(30,41,59,.4)}
+.qz-kpis>div.hi{border-color:#38bdf8;background:rgba(56,189,248,.14)}
+.qz-kpis small{display:block;font-size:10.5px;color:var(--mut)}.qz-kpis b{display:block;font-size:14.5px;margin:1px 0}
+.qz-tier-row{cursor:pointer}.qz-tier-row:hover{background:rgba(56,189,248,.1)!important}
+.qz-tier-row.on{font-weight:700;background:rgba(56,189,248,.16)!important}
+
+.qz-paper{background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:11px;line-height:1.35}
+.qz-p-top{display:grid;grid-template-columns:1.1fr .9fr;gap:10px;margin-bottom:8px}
+.qz-p-top h3{margin:0 0 3px;font-size:14px;color:#0f172a}
+.qz-p-terms{width:100%;border-collapse:collapse;font-size:10px}
+.qz-p-terms td{border:1px solid #334155;padding:2px 5px}
+.qz-p-terms td:first-child{font-weight:700;background:#f8fafc;width:40%;text-align:right}
+.qz-qt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px;margin-top:6px}
+.qz-qt th,.qz-qt td{border:1px solid #1e293b;padding:3px 4px;text-align:center;vertical-align:middle;word-break:break-word}
+.qz-qt th{background:#f1f5f9;font-weight:700}
+.qz-qt td.spec{text-align:left;white-space:pre-line;line-height:1.32;padding:4px 5px}
+.qz-qt img{width:34px;height:34px;object-fit:contain;display:block;margin:0 auto}
+.qz-p-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.qz-p-box{border:1px solid #334155;padding:6px 8px;font-size:10.5px;line-height:1.45;background:#f8fafc}
+.qz-histwrap{flex:1;min-height:0;overflow:auto;padding:12px 16px}
+.qz-docksum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding:7px 10px;border-radius:8px;border:1px solid rgba(56,189,248,.35);background:rgba(15,23,42,.5);font-size:12px}
+
+@media(max-width:1180px){
+  .qz-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .qz-aibar{grid-template-columns:1fr}
+  .qz-grid3{grid-template-columns:1fr;overflow:auto}
+  .qz-col{overflow:visible;border-right:0;border-bottom:1px solid var(--line)}
+  .qz-cscroll{overflow:visible}
+}
+html[data-theme=light] #qzBox{background:#f8fafc}
+html[data-theme=light] .qz-hd,html[data-theme=light] .qz-cfoot{background:#fff}
+html[data-theme=light] .qz-strip,html[data-theme=light] .qz-aibar,html[data-theme=light] .qz-chd{background:#f1f5f9}
+html[data-theme=light] .qz-tabs button.on{background:#e0f2fe;color:#0369a1}
+html[data-theme=light] .qz-card,html[data-theme=light] .qz-slot,html[data-theme=light] .qz-kpis>div,html[data-theme=light] .qz-imgdrop{background:#fff}
+html[data-theme=light] .qz-costbar{background:#eff6ff;color:#1e40af;border-color:#93c5fd}
+html[data-theme=light] .qz-unc span{color:#92400e}
+html[data-theme=light] .qz-docksum{background:#fff}
