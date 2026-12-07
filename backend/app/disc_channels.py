@@ -51,6 +51,21 @@ class ChannelResult:
 class Ctx:
     transport: httpx.AsyncBaseTransport | None = None  # 本地样例时注入，正式运行为 None
     sample: str = ""
+    exclude_domains: tuple[str, ...] = ()
+    exclude_names: tuple[str, ...] = ()
+    need_new: int = 8
+    round_no: int = 1
+
+
+def _excl_block(ctx: Ctx) -> str:
+    if ctx.transport or (not ctx.exclude_domains and not ctx.exclude_names):
+        return ""
+    doms = ", ".join(ctx.exclude_domains[:70]) or "none"
+    nms = ", ".join(ctx.exclude_names[:50]) or "none"
+    return (
+        "\nCRITICAL EXCLUSION LIST — DO NOT return ANY company whose domain or name is already listed below "
+        f"(find ONLY brand-new companies not in this list):\nKnown domains: {doms}\nKnown companies: {nms}"
+    )
 
 
 def gemini_provider() -> dict[str, Any] | None:
@@ -171,14 +186,20 @@ def _kind_for_url(url: str, default: str) -> str:
 async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
     res = ChannelResult(provider="gemini", returned=[])
     budget = cfg["per_channel_limit"]
+    want = max(ctx.need_new + 4, 8)
     for source in cfg["channels"]["web"]["sources"]:
         for q in queries_for(cfg, "web", source):
             if len(res.sent) >= budget:
                 break
-            res.sent.append(q)
+            sq = q
+            if not ctx.transport and ctx.round_no >= 2 and ctx.exclude_domains:
+                for d in ctx.exclude_domains[:5]:
+                    if len(sq) + len(d) + 7 <= 260:
+                        sq += f" -site:{d}"
+            res.sent.append(sq)
             prompt = (
-                f"Use Google Search: {q}\nFind real commercial lighting companies located in {location_text(cfg)} "
-                f"({WEB_SOURCES[source]} sources). Exclude B2B marketplaces. "
+                f"Use Google Search: {sq}\nFind at least {want} DIFFERENT, REAL, NEW commercial lighting companies located in {location_text(cfg)} "
+                f"({WEB_SOURCES[source]} sources). Exclude B2B marketplaces." + _excl_block(ctx) + "\n"
                 'Return ONLY a JSON array: [{"name":"","website":"https://...","source_url":"page where you found it",'
                 '"source_type":"company_site|trade_show|association|directory","summary":""}]'
             )
@@ -204,8 +225,8 @@ async def run_linkedin_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
     for q in queries_for(cfg, "linkedin"):
         res.sent.append(q)
         prompt = (
-            f"Use Google Search: {q}\nList public LinkedIn company pages (linkedin.com/company/...) of commercial lighting companies in {location_text(cfg)}. "
-            "Only include pages that appear in search results. If the page shows the company website, include it, otherwise leave it empty. "
+            f"Use Google Search: {q}\nList public LinkedIn company pages (linkedin.com/company/...) of NEW commercial lighting companies in {location_text(cfg)}. "
+            "Only include pages that appear in search results. If the page shows the company website, include it, otherwise leave it empty." + _excl_block(ctx) + "\n"
             'Return ONLY a JSON array: [{"name":"","linkedin_url":"https://www.linkedin.com/company/...","website":"","summary":""}]'
         )
         text, returned = await _gemini_search(ctx, prompt)

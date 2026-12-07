@@ -80,7 +80,7 @@ async def start_run(req: RunReq, user: dict = Depends(require_user)):
         base = req.config
     else:  # 旧版请求
         base = {"market": {"country": req.country or "", "city": req.city or "", "timezone": "UTC"}, "customer_types": list(CUSTOMER_TYPES),
-                "product_terms": req.keywords or "", "channels": {"web": {"enabled": True}}, "target_new": req.max_results or 5}
+                "product_terms": req.keywords or "", "channels": {"web": {"enabled": True}}, "min_new": 5, "target_new": req.max_results or 8}
     cfg = _cfg(merge(base, req.overrides))
     note = "临时修改配置，未改动原计划" if plan_id and req.overrides else ""
     run_id, created = await create_run(cfg, "manual", plan_id, idem_key=f"manual:{req.client_token}" if req.client_token else None, note=note)
@@ -128,18 +128,26 @@ async def batch_runs(req: BatchRunReq, user: dict = Depends(require_user)):
         if not r:
             errors.append(f"运行 #{rid} 不存在")
             continue
-        base = r.get("config_json") if isinstance(r.get("config_json"), dict) and r["config_json"].get("market") else None
-        if not base and r.get("campaign_id"):
+        base = dict(r["config_json"]) if isinstance(r.get("config_json"), dict) and r["config_json"].get("market") else None
+        camp_cfg = None
+        if r.get("campaign_id"):
             p = q("SELECT config_json FROM lead_search_campaigns WHERE id=%s", (r["campaign_id"],), one=True)
             if p and isinstance(p.get("config_json"), dict) and p["config_json"].get("market"):
-                base = p["config_json"]
+                camp_cfg = p["config_json"]
+        if not base:
+            base = camp_cfg
+        elif "min_new" not in base and camp_cfg:
+            for k in ("min_new", "target_new", "max_rounds", "per_channel_limit"):
+                if k in camp_cfg:
+                    base[k] = camp_cfg[k]
         if not base:
             base = {
                 "market": {"country": r.get("country") or "Vietnam", "city": r.get("city") or "", "timezone": "Asia/Shanghai"},
                 "customer_types": list(CUSTOMER_TYPES),
                 "product_terms": r.get("keywords") or "commercial lighting",
                 "channels": {"web": {"enabled": True}},
-                "target_new": 5,
+                "min_new": 5,
+                "target_new": 8,
             }
         try:
             cfg = _cfg(base)

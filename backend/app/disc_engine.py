@@ -4,9 +4,10 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from .crawler import normalize_domain
 from .db import pool
 from .disc_channels import ADAPTERS, METHODS, ChannelError, Ctx, plan_methods
-from .disc_config import summary_lines, user_terms
+from .disc_config import expand_cfg_for_round, summary_lines, user_terms
 from .disc_hits import CHANNEL_ZH, FAILED, _ai_fit, _keep_evidence, _process_hits, _q, compute_stats, event  # noqa: F401
 from .disc_verify import Verifier
 _active: set[int] = set()
@@ -58,23 +59,67 @@ async def _heartbeat(run_id: int, stop: asyncio.Event) -> None:
             pass
 
 
-async def _run_channel(run: dict[str, Any], cr: dict[str, Any]) -> None:
+def _known_leads(country: str, run_id: int) -> tuple[set[str], tuple[str, ...], tuple[str, ...]]:
+    """Return all known CRM/run domains plus prioritized exclusion lists for search prompts."""
+    ctry = (country or "").strip().lower()
+    rows = _q("SELECT name, domain, country FROM crm_leads WHERE domain <> '' OR name <> '' ORDER BY id DESC", many=True) or []
+    hrows = _q("SELECT verified_domain, claimed_website, url FROM discovery_hits WHERE run_id=%s AND outcome <> 'pending'", (run_id,), many=True) or []
+    all_doms: set[str] = set()
+    pri_doms, rest_doms, pri_names, rest_names = [], [], [], []
+    seen_d, seen_n = set(), set()
+    for hr in hrows:
+        d = normalize_domain(hr.get("verified_domain") or hr.get("claimed_website") or hr.get("url") or "")
+        if d:
+            all_doms.add(d)
+            if d not in seen_d:
+                seen_d.add(d)
+                pri_doms.append(d)
+    for r in rows:
+        same = bool(ctry) and (r.get("country") or "").strip().lower() == ctry
+        d = normalize_domain(r.get("domain") or "")
+        if d:
+            all_doms.add(d)
+            if d not in seen_d:
+                seen_d.add(d)
+                (pri_doms if same else rest_doms).append(d)
+        nm = (r.get("name") or "").strip()
+        if nm and nm.lower() not in seen_n:
+            seen_n.add(nm.lower())
+            (pri_names if same else rest_names).append(nm[:60])
+    return all_doms, tuple((pri_doms + rest_doms)[:70]), tuple((pri_names + rest_names)[:50])
+
+
+def _new_count(run_id: int) -> int:
+    row = _q("SELECT COUNT(DISTINCT lead_id) AS n FROM discovery_hits WHERE run_id=%s AND outcome='new'", (run_id,), one=True)
+    return int((row or {}).get("n") or 0)
+
+
+async def _run_channel(run: dict[str, Any], cr: dict[str, Any], round_cfg: dict[str, Any] | None = None,
+                       ctx: Ctx | None = None, known_doms: set[str] | None = None) -> tuple[bool, int]:
     key = f"{cr['channel']}:{cr['method']}"
     label = METHODS[key]["label"]
+    cfg = round_cfg or run["config_json"]
+    cctx = ctx or _sample_ctx(cfg, cr["attempt"])
     _q("UPDATE discovery_channel_runs SET status='running', started_at=NOW(), error='' WHERE id=%s", (cr["id"],))
-    await event(run["id"], "channel_start", f"{CHANNEL_ZH[cr['channel']]} 开始查询（{label}）", cr["channel"], cr["id"])
+    await event(run["id"], "channel_start", f"{CHANNEL_ZH[cr['channel']]} 第 {cr['attempt']} 轮开始查询（{label}）", cr["channel"], cr["id"])
     try:
-        res = await ADAPTERS[key](run["config_json"], _sample_ctx(run["config_json"], cr["attempt"]))
+        res = await ADAPTERS[key](cfg, cctx)
     except ChannelError as exc:
         _q("UPDATE discovery_channel_runs SET status=%s, error=%s, finished_at=NOW() WHERE id=%s", (exc.status, str(exc)[:400], cr["id"]))
         await event(run["id"], "channel_error", f"{CHANNEL_ZH[cr['channel']]}：{exc}", cr["channel"], cr["id"], payload={"status": exc.status})
-        return
+        return False, 0
     except Exception as exc:  # 未预料的错误也要落库，不能卡在「运行中」
         _q("UPDATE discovery_channel_runs SET status='failed', error=%s, finished_at=NOW() WHERE id=%s", (f"内部错误：{exc}"[:400], cr["id"]))
         await event(run["id"], "channel_error", f"{CHANNEL_ZH[cr['channel']]}：内部错误 {str(exc)[:160]}", cr["channel"], cr["id"], payload={"status": "failed"})
-        return
+        return False, 0
     saved = 0
+    pre_deduped: set[str] = set()
     for h in res.hits:
+        if known_doms and not cctx.transport:
+            cdom = normalize_domain(h.get("claimed_website") or h.get("url") or "")
+            if cdom and cdom in known_doms:
+                pre_deduped.add(cdom)
+                continue
         row = _q("""INSERT INTO discovery_hits (run_id, channel_run_id, channel, method, provider, source_kind, url, title, snippet, platform_id,
                                                 claimed_name, claimed_website, query_sent, review_json)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb) ON CONFLICT (run_id, channel, method, url) DO NOTHING RETURNING id""",
@@ -89,8 +134,17 @@ async def _run_channel(run: dict[str, Any], cr: dict[str, Any]) -> None:
        (status, json.dumps(res.sent, ensure_ascii=False), json.dumps(res.returned, ensure_ascii=False) if res.returned is not None else None,
         len(res.hits), res.quota_used, res.provider, cr["id"]))
     await event(run["id"], "channel_result",
-                f"{CHANNEL_ZH[cr['channel']]} 发出 {len(res.sent)} 条查询，命中 {len(res.hits)} 条来源" + ("（成功但零结果）" if not res.hits else ""),
-                cr["channel"], cr["id"], payload={"sent": res.sent, "returned": res.returned})
+                f"{CHANNEL_ZH[cr['channel']]} 第 {cr['attempt']} 轮发出 {len(res.sent)} 条查询，命中 {len(res.hits)} 条"
+                + (f"（预排重跳过 {len(pre_deduped)} 家已有客户）" if pre_deduped else "")
+                + ("（成功但零结果）" if not res.hits else ""),
+                cr["channel"], cr["id"], payload={"sent": res.sent, "returned": res.returned, "pre_deduped": len(pre_deduped)})
+    if pre_deduped:
+        sample_doms = ", ".join(sorted(pre_deduped)[:6])
+        more_txt = " 等" if len(pre_deduped) > 6 else ""
+        await event(run["id"], "pre_dedup",
+                    f"{CHANNEL_ZH[cr['channel']]} 自动预排重：跳过 {len(pre_deduped)} 家库内已有客户（{sample_doms}{more_txt}），不占本轮名额",
+                    cr["channel"], cr["id"])
+    return True, len(pre_deduped)
 
 
 async def execute(run_id: int, only: list[int] | None = None) -> None:
@@ -105,11 +159,45 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
                 return
             _q("UPDATE lead_discovery_runs SET status='running', heartbeat_at=NOW() WHERE id=%s", (run_id,))
             hb = asyncio.create_task(_heartbeat(run_id, stop))
+            cfg = run["config_json"]
+            min_new = int(cfg.get("min_new") or 0)
+            target_new = int(cfg.get("target_new") or 8)
+            max_rounds = int(cfg.get("max_rounds") or 3)
+            is_sample = bool(cfg.get("sample"))
+            verifier = Verifier(run, _sample_ctx(cfg).transport)
             crs = _q("SELECT * FROM discovery_channel_runs WHERE run_id=%s ORDER BY id", (run_id,), many=True)
             todo = [c for c in crs if (c["id"] in only if only else c["status"] in ("queued", "running", "interrupted"))]
-            await asyncio.gather(*[_run_channel(run, c) for c in todo])
-            await _process_hits(run, Verifier(run, _sample_ctx(run["config_json"]).transport))
-            await _finish(run)
+            known_doms, excl_doms, excl_names = (set(), (), ()) if is_sample else _known_leads(cfg["market"]["country"], run_id)
+            ctx1 = _sample_ctx(cfg, 1) if is_sample else Ctx(exclude_domains=excl_doms, exclude_names=excl_names, need_new=target_new, round_no=1)
+            res1 = await asyncio.gather(*[_run_channel(run, c, cfg, ctx1, known_doms) for c in todo]) if todo else []
+            any_ok = any(ok for ok, _ in res1)
+            total_pre_deduped = sum(pd for _, pd in res1)
+            rounds_used = 1
+            await _process_hits(run, verifier)
+            if not only and not is_sample and min_new > 0 and any_ok:
+                while _new_count(run_id) < min_new and rounds_used < max_rounds:
+                    cur_new = _new_count(run_id)
+                    rounds_used += 1
+                    rcfg, desc = expand_cfg_for_round(cfg, rounds_used)
+                    await event(run_id, "round_expand", f"第 {rounds_used - 1} 轮净新增 {cur_new} 家，未达保底 {min_new} 家（上限 {target_new} 家）→ 自动启动{desc}")
+                    known_doms, excl_doms, excl_names = _known_leads(rcfg["market"]["country"], run_id)
+                    crs2 = []
+                    for key in plan_methods(rcfg):
+                        ch, method = key.split(":")
+                        row = _q("""INSERT INTO discovery_channel_runs (run_id, channel, method, provider, attempt, user_terms)
+                                    VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
+                                 (run_id, ch, method, METHODS[key]["provider"], rounds_used, user_terms(rcfg)), one=True)
+                        if row:
+                            crs2.append(row)
+                    if not crs2:
+                        break
+                    ctx_r = Ctx(exclude_domains=excl_doms, exclude_names=excl_names, need_new=max(1, target_new - cur_new), round_no=rounds_used)
+                    res_r = await asyncio.gather(*[_run_channel(run, c, rcfg, ctx_r, known_doms) for c in crs2])
+                    total_pre_deduped += sum(pd for _, pd in res_r)
+                    await _process_hits(run, verifier)
+                    if not any(ok for ok, _ in res_r):
+                        break
+            await _finish(run, rounds_used=rounds_used, pre_deduped=total_pre_deduped)
             stop.set()
             await hb
     except Exception as exc:
@@ -120,11 +208,22 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
         _active.discard(run_id)
 
 
-async def _finish(run: dict[str, Any]) -> None:
+async def _finish(run: dict[str, Any], rounds_used: int = 1, pre_deduped: int = 0) -> None:
+    cfg = run.get("config_json") or {}
+    min_new = int(cfg.get("min_new") or 0)
+    target_new = int(cfg.get("target_new") or 8)
+    max_rounds = int(cfg.get("max_rounds") or 3)
     st = compute_stats(run["id"])
+    st["min_new"] = min_new
+    st["target_new"] = target_new
+    st["rounds_used"] = rounds_used
+    st["max_rounds"] = max_rounds
+    st["pre_deduped"] = pre_deduped
+    st["target_met"] = (st["new"] >= min_new) if min_new > 0 else True
     chans = st["channels"].values()
     ok = [c for c in chans if c["status"] in ("ok", "zero")]
-    status = "done" if len(ok) == len(st["channels"]) else ("partial" if ok else "failed")
+    prior_ok = _q("SELECT 1 FROM discovery_channel_runs WHERE run_id=%s AND status IN ('ok','zero') LIMIT 1", (run["id"],), one=True)
+    status = "done" if st["channels"] and len(ok) == len(st["channels"]) else ("partial" if (ok or prior_ok) else "failed")
     details = _q("SELECT title AS name, verified_domain AS domain, outcome AS status, lead_id FROM discovery_hits WHERE run_id=%s ORDER BY id", (run["id"],), many=True)
     _q("""UPDATE lead_discovery_runs SET status=%s, stats_json=%s::jsonb, found_raw=%s, verified_sites=%s, created_leads=%s, skipped_duplicates=%s,
               details_json=%s::jsonb, error=%s, finished_at=NOW(), heartbeat_at=NOW() WHERE id=%s""",
@@ -141,8 +240,13 @@ async def _finish(run: dict[str, Any]) -> None:
         except Exception as exc:
             await event(run["id"], "run_failed", f"客户 #{lid} 初筛失败：{str(exc)[:120]}", lead_id=lid)
     word = {"done": "完成", "partial": "部分成功", "failed": "失败"}[status]
+    qnote = ""
+    if min_new > 0:
+        qnote = f" · 保底达标（{st['new']}/{min_new}~{target_new}）" if st["target_met"] else f" · 未达保底（实得 {st['new']}/{min_new}）"
+    dedup_note = f" · 预排重 {pre_deduped} 家" if pre_deduped else ""
+    rnd_note = f" · 共 {rounds_used} 轮" if rounds_used > 1 else ""
     await event(run["id"], "summary",
-                f"汇总（{word}）：来源命中 {sum(st['channel_hits'].values())} 条 · 候选公司 {st['candidates']} 家 · 新增 {st['new']} 家 · 已有客户 {st['existing']} 家 · 待人工确认 {st['pending_review']} 条"
+                f"汇总（{word}{qnote}{rnd_note}）：来源命中 {sum(st['channel_hits'].values())} 条 · 候选 {st['candidates']} 家 · 新增 {st['new']} 家 · 已有 {st['existing']} 家{dedup_note} · 待确认 {st['pending_review']} 条"
                 + (f" · 失败渠道 {len(st['failed_channels'])} 个" if st["failed_channels"] else ""), payload=st)
 
 
