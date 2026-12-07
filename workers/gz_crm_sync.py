@@ -11,18 +11,38 @@ import urllib.request
 TOKYO_API = os.environ.get("TOKYO_API_BASE", "https://raxlio.com/api/v1").rstrip("/")
 SYNC_TOKEN = os.environ.get("ERP_SYNC_TOKEN", "")
 PHP_HELPER = os.environ.get("PHP_HELPER", "/opt/artdon-ai-sync/gz_crm_create.php")
+PHP_EXPORT_HELPER = os.environ.get("PHP_EXPORT_HELPER", "/opt/artdon-ai-sync/gz_crm_export.php")
 POLL_SEC = max(3, int(os.environ.get("POLL_INTERVAL", "5")))
+INDEX_SYNC_SEC = max(60, int(os.environ.get("INDEX_SYNC_INTERVAL", "600")))
 
 
-def api_call(path: str, method: str = "GET", payload: dict | None = None) -> dict:
+def api_call(path: str, method: str = "GET", payload: dict | None = None, timeout: int = 20) -> dict:
     headers = {"X-Sync-Token": SYNC_TOKEN, "User-Agent": "ArtdonGzCrmSync/1.0"}
     data = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(TOKYO_API + path, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def sync_customer_index() -> None:
+    proc = subprocess.run(
+        ["php", PHP_EXPORT_HELPER],
+        text=True,
+        capture_output=True,
+        timeout=35,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        raise RuntimeError(err[:200])
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    res = api_call("/sync/erp/customers-index", "POST", payload, timeout=45)
+    print(
+        f"[gz-crm-sync] customer-index synced: total={res.get('synced', 0)} with_domain={res.get('with_domain', 0)} matched_leads={res.get('matched_leads', 0)}",
+        flush=True,
+    )
 
 
 def process_lead(lead: dict) -> dict:
@@ -62,8 +82,17 @@ def run_once() -> int:
 def main() -> None:
     if not SYNC_TOKEN:
         raise RuntimeError("ERP_SYNC_TOKEN is required")
-    print(f"[gz-crm-sync] polling {TOKYO_API}/erp/crm-outbox every {POLL_SEC}s", flush=True)
+    print(f"[gz-crm-sync] polling {TOKYO_API}/erp/crm-outbox every {POLL_SEC}s; index sync every {INDEX_SYNC_SEC}s", flush=True)
+    last_index_sync = 0.0
     while True:
+        now = time.monotonic()
+        if now - last_index_sync >= INDEX_SYNC_SEC or last_index_sync == 0.0:
+            try:
+                sync_customer_index()
+                last_index_sync = now
+            except Exception as exc:
+                last_index_sync = now - INDEX_SYNC_SEC + 60.0
+                print(f"[gz-crm-sync] customer-index error: {exc}", file=sys.stderr, flush=True)
         try:
             run_once()
         except Exception as exc:

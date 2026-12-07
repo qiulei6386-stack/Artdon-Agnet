@@ -14,6 +14,7 @@ const leadScore=l=>{
   const g=(rj.fit_grade||(pj.fit_grade&&pj.fit_grade.v)||'').trim();
   return g==='A'?88:g==='B'?72:0;
 };
+const isGzDup=l=>!l.in_crm&&l.gz_sync_status==='linked_existing'&&!!l.gz_customer_code;
 const verTs=l=>String(l.researched_at||'').replace(/\D/g,'').slice(0,14);
 
 function photoSrc(l,file){
@@ -44,11 +45,13 @@ function filteredLeads(){
     if(ST.tab==='in_crm'&&!l.in_crm)return false;
     if(ST.tab==='dropped'&&l.status!=='dropped')return false;
     const sc=leadScore(l),sv=(l.research_json&&l.research_json.streetview)||{};
+    if(ST.flt==='new_only'&&isGzDup(l))return false;
+    if(ST.flt==='gz_dup'&&!isGzDup(l))return false;
     if(ST.flt==='hi85'&&sc<85)return false;
     if(ST.flt==='res'&&l.research_status!=='done')return false;
     if(ST.flt==='maps'&&!(sv.photos&&sv.photos.length))return false;
     if(kw){
-      const hay=[l.name,l.domain,l.country,l.city,l.email,l.source].join(' ').toLowerCase();
+      const hay=[l.name,l.domain,l.country,l.city,l.email,l.source,l.gz_customer_code,l.gz_owner_name].join(' ').toLowerCase();
       if(!hay.includes(kw))return false;
     }
     return true;
@@ -82,7 +85,7 @@ function renderAll(){
   const leads=B.leads||[],pend=leads.filter(l=>!l.in_crm&&l.status!=='dropped');
   const tabs=[['pending',`待审阅 (${pend.length})`],['picked',`已勾选 (${ST.checked.size})`],
     ['in_crm',`已入库 (${leads.filter(l=>l.in_crm).length})`],['dropped',`已淘汰 (${leads.filter(l=>l.status==='dropped').length})`]];
-  const flts=[['all','全部'],['hi85','🔥 ≥85分'],['res','已背调'],['maps','有实景图']];
+  const flts=[['all','全部'],['new_only','仅新客户'],['gz_dup','🏷️ CRM已有'],['hi85','🔥 ≥85分'],['res','已背调'],['maps','有实景图']];
 
   box.innerHTML=`
     <div class="rv-hd">
@@ -132,6 +135,7 @@ function renderBody(){
           <span>${esc(l.country||'—')}</span>
           <span><i class="rv-dot ${rsDot}"></i> ${rsTxt}</span>
           ${ph?`<span>📍${ph}图</span>`:''}
+          ${l.gz_sync_status==='linked_existing'&&l.gz_customer_code?`<span class="t t-m">🏷️ CRM已有 ${esc(l.gz_customer_code)}</span>`:''}
         </div>
       </div>
     </div>`;
@@ -184,7 +188,7 @@ function renderDetail(detEl,l,list){
     <div class="rv-dh">
       <div class="rv-dh-info">
         <h3><span>${esc(l.name)}</span><span class="rv-sc${sc>=85?' hi':''}">${sc||'-'} 分</span>
-          ${l.in_crm?tag('f','已入库 CRM'):l.status==='dropped'?tag('x','已淘汰'):tag('i','待审阅')}</h3>
+          ${l.in_crm?tag('f','已入库 CRM'):l.status==='dropped'?tag('x','已淘汰'):isGzDup(l)?tag('m',`🏷️ CRM已有 ${l.gz_customer_code}${l.gz_owner_name?' · 归属 '+l.gz_owner_name:''}`):tag('i','待审阅')}</h3>
         <div class="rv-dh-meta">
           <span>📍 ${esc([l.country,l.city].filter(Boolean).join(' · ')||'—')}</span>
           ${l.domain?`<a href="https://${esc(l.domain)}" target="_blank" rel="noopener">🌐 ${esc(l.domain)}</a>`:''}
@@ -257,8 +261,8 @@ async function onClick(e){
   if(v.startsWith('flt:')){ST.flt=v.slice(4);renderAll();return;}
   if(v.startsWith('sel:')){ST.activeId=+v.slice(4);renderBody();return;}
   if(v.startsWith('step:')){moveStep(+v.slice(5));return;}
-  if(v==='sel85'){filteredLeads().forEach(l=>{if(!l.in_crm&&l.status!=='dropped'&&leadScore(l)>=85&&l.research_status==='done')ST.checked.add(l.id);});renderAll();return;}
-  if(v==='selAll'){filteredLeads().forEach(l=>{if(!l.in_crm&&l.status!=='dropped')ST.checked.add(l.id);});renderAll();return;}
+  if(v==='sel85'){filteredLeads().forEach(l=>{if(!l.in_crm&&l.status!=='dropped'&&!isGzDup(l)&&leadScore(l)>=85&&l.research_status==='done')ST.checked.add(l.id);});renderAll();return;}
+  if(v==='selAll'){filteredLeads().forEach(l=>{if(!l.in_crm&&l.status!=='dropped'&&!isGzDup(l))ST.checked.add(l.id);});renderAll();return;}
   if(v==='selClear'){ST.checked.clear();renderAll();return;}
   if(v.startsWith('pickNext:')){ST.checked.add(+v.slice(9));moveStep(1);return;}
   if(v.startsWith('pdf:')){if(A.discOpenPdf)A.discOpenPdf(+v.slice(4));return;}

@@ -20,7 +20,7 @@ function renderSide(sc,f){
   if(!show){pl.hidden=true;return;}
   const rl=f&&f.realLead&&f.realLead.id?f.realLead:null,rj=(rl&&rl.research_json)||{},fr=f?frontier(sc,f):null;
   const g=rj.fit_grade||((rl&&rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||''),score=rj.fit_score||((rl&&rl.profile_json&&rl.profile_json.fit_score&&rl.profile_json.fit_score.v)||'');
-  const crmCode=rl&&rl.gz_customer_code?` · ${rl.gz_customer_code}`:'';
+  const crmCode=rl&&rl.gz_customer_code?(rl.gz_sync_status==='linked_existing'?` · CRM已有 ${rl.gz_customer_code}`:` · ${rl.gz_customer_code}`):'';
   const sub=rl?`${rl.country||'—'}${score?' · '+score+'分':''}${crmCode} · ${fr?sc.lay[fr.id].name:''}`:'暂无真实客户';
   setHTML(pc,`<button class="sm" data-act="pickRel" data-v="-1" title="上一家"${real.length<2?' disabled':''}>‹</button>`
     +`<button class="cust-pill" data-act="custToggle" title="展开/收起全部客户名单">`
@@ -51,7 +51,7 @@ function renderSide(sc,f){
   const listHtml=!real.length?'<div class="sd-empty">暂无客户，点击「＋找」开始搜索。</div>'
     :!filtered.length?'<div class="sd-empty">没有符合条件的客户</div>'
     :filtered.map(r=>{const x=r.x,lead=x.realLead||{},jr=lead.research_json||{},gr=jr.fit_grade||'',scTxt=jr.fit_score||((lead.profile_json&&lead.profile_json.fit_score&&lead.profile_json.fit_score.v)||'');
-      const gzTag=lead.gz_customer_code?` · ${esc(lead.gz_customer_code)}`:lead.in_crm?' · CRM':'';
+      const gzTag=lead.gz_customer_code?(lead.gz_sync_status==='linked_existing'?` · CRM已有 ${esc(lead.gz_customer_code)}`:` · ${esc(lead.gz_customer_code)}`):lead.in_crm?' · CRM':'';
       return `<button class="sd-it${r.i===sc.fi?' on':''}${r.need?' need':''}" data-act="pick" data-v="${r.i}"><span class="g g-${gr}" data-notr>${esc(gr||'·')}</span><span class="nm" data-notr>${esc(lead.name||x.label)}</span><small>${esc((lead.country||'')+(scTxt?' '+scTxt+'分':''))}</small><span class="st s-${r.fr.w.cls}">${esc(sc.lay[r.fr.id].name)} · ${esc(r.fr.w.txt)}${gzTag}</span></button>`;}).join('');
   setHTML($('#custRows'),listHtml);
 }

@@ -203,6 +203,8 @@ def init_db() -> None:
             migrate_ppt(cur)
             from .gz_quote_store import migrate_gz_quote  # 广州 ERP 真实报价引擎（只做加法）
             migrate_gz_quote(cur)
+            from .gz_crm_index import migrate_gz_crm  # 广州真实 CRM 已有客户只读索引（只做加法）
+            migrate_gz_crm(cur)
             cur.execute((Path(__file__).parent / "ga_schema.sql").read_text(encoding="utf-8"))  # GPT 通用 Agent（只做加法）
             for cap in ("image_edit", "image_generate"):
                 cur.execute(

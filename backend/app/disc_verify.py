@@ -128,7 +128,11 @@ class Verifier:
 
 
 def find_by_domain(cur: Any, domain: str) -> dict[str, Any] | None:
-    cur.execute("SELECT id, name, status, in_crm FROM crm_leads WHERE domain <> '' AND lower(domain) = %s ORDER BY id LIMIT 1", (domain.lower(),))
+    cur.execute(
+        """SELECT id, name, status, in_crm, gz_sync_status, gz_customer_code, gz_owner_name
+           FROM crm_leads WHERE domain <> '' AND lower(domain) = %s ORDER BY id LIMIT 1""",
+        (domain.lower(),),
+    )
     return cur.fetchone()
 
 

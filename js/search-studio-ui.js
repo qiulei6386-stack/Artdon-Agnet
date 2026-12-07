@@ -68,7 +68,8 @@ function renderCoList(d,ST){
     else if(ST.resFlt==='pending'&&o!=='pending_review'&&o!=='pending')return false;
     else if(ST.resFlt!=='all'&&ST.resFlt!=='filtered'&&ST.resFlt!=='pending'&&o!==ST.resFlt)return false;
     if(q){
-      const hay=[c.name,c.domain,c.outcome,c.legacy_status,...(c.sources||[]).map(s=>`${s.channel} ${s.verify_reason||''} ${s.outcome_reason||''}`)].join(' ').toLowerCase();
+      const gzTxt=c.gz_crm?[c.gz_crm.code,c.gz_crm.owner_name,c.gz_crm.match_by].join(' '):'';
+      const hay=[c.name,c.domain,c.outcome,c.legacy_status,gzTxt,...(c.sources||[]).map(s=>`${s.channel} ${s.verify_reason||''} ${s.outcome_reason||''}`)].join(' ').toLowerCase();
       if(!hay.includes(q))return false;
     }
     return true;
@@ -94,7 +95,8 @@ function renderCoList(d,ST){
     ${qBan}${d.legacy_note?`<div class="note">${esc(d.legacy_note)}</div>`:''}
     ${cos.length?cos.map(c=>{
       const o=outOf(c),srcs=(c.sources||[]).map(s=>`${esc(s.channel||'')}: ${esc(s.verify_reason||s.outcome_reason||'')}`).filter(Boolean).slice(0,2).join('；');
-      return `<div class="ds-co"><div class="ds-co-top"><b>${esc(c.name||'未命名公司')}</b>${c.domain?`<a href="https://${esc(c.domain)}" target="_blank" rel="noopener">${esc(c.domain)}</a>`:''}${tag(OUT_CLS[o]||'u',OUT_ZH[o]||o)}</div>
+      const gz=c.gz_crm,bTag=gz?tag('m',`🏷️ CRM已有 · ${gz.code||''}${gz.owner_name?' · '+gz.owner_name:''}`):tag(OUT_CLS[o]||'u',OUT_ZH[o]||o);
+      return `<div class="ds-co"><div class="ds-co-top"><b>${esc(c.name||'未命名公司')}</b>${c.domain?`<a href="https://${esc(c.domain)}" target="_blank" rel="noopener">${esc(c.domain)}</a>`:''}${bTag}</div>
         ${srcs?`<div class="ds-co-meta">${srcs}</div>`:''}
         ${c.lead_id?`<div class="ds-co-acts"><button class="sm pri" data-ds="openRv:${c.lead_id}">📥 去审核入库</button><button class="sm" data-ds="openCv:${c.lead_id}">画布详情 ↗</button></div>`:''}
       </div>`;
@@ -107,6 +109,7 @@ function renderCoList(d,ST){
 
 function renderCreateForm(ST){
   const mkts=(ST.meta&&ST.meta.markets)||[],cts=Object.entries((ST.meta&&ST.meta.customer_types)||{distributor:'商业照明经销商',contractor:'照明工程承包商',project:'项目集成商'});
+  const gzN=(ST.meta&&ST.meta.gz_crm_index&&ST.meta.gz_crm_index.total)||0;
   const mOpts=mkts.map(m=>`<option value="${esc(m.country)}|${esc(m.city)}|${esc(m.timezone)}">${esc(m.label)} (${esc(m.country)})</option>`).join('');
   return `<div class="ds-form"><div class="ds-fgrid">
     <div class="ds-field"><label>快速市场预设</label><select id="ds-mk"><option value="">自定义市场…</option>${mOpts}</select></div><div class="ds-field"><label>任务 / 计划名称</label><input id="ds-name" placeholder="如：泰国酒店照明工程商专项搜索"></div>
@@ -123,7 +126,7 @@ function renderCreateForm(ST){
     <div class="ds-field"><label>最多新增客户数（单次上限）</label><input id="ds-max" type="number" min="1" max="30" value="8"></div>
     <div class="ds-field"><label>未达标自动补搜上限（轮）</label><input id="ds-rnd" type="number" min="1" max="5" value="3"></div>
     <div class="ds-field"><label>每日自动执行时间（北京时间）</label><input id="ds-hr" type="number" min="0" max="23" value="9"></div>
-    <div class="ds-field full note" style="margin:0">自动排除库内已有客户域名，不重复抓取；若首轮净新增不足保底数，将自动跨城/扩词/名录补搜。</div>
+    <div class="ds-field full note" style="margin:0">${gzN?`已打通广州 CRM（<b>${gzN}</b> 家已有客户自动过滤并标注已有）· `:''}自动排除库内已有客户域名，不重复抓取；若首轮净新增不足保底数，将自动跨城/扩词/名录补搜。</div>
     <div class="ds-field full" style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="sm" data-ds="openAdv">⚙ 配置 YouTube / Maps 等高级渠道</button><button data-ds="createNow"${ST.busy?' disabled':''}>⚡ 仅立即执行一次</button><button class="pri" data-ds="createPlan"${ST.busy?' disabled':''}>📅 保存为每日计划并立即执行</button></div>
   </div></div>`;
 }
