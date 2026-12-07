@@ -3,7 +3,7 @@ import asyncio
 from datetime import datetime
 import json
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from .auth import require_user
 from .db import pool
@@ -12,6 +12,7 @@ from .disc_engine import compute_stats, create_run, event, execute, retry_failed
 from .disc_samples import SAMPLES, samples_enabled, transport_for
 from .disc_store import lead_history, q, run_detail, timeline, _run_brief
 from .disc_target import lookup_target_companies
+from .disc_target_img import extract_companies_from_image
 from .disc_verify import Verifier, create_lead, find_by_domain
 
 router = APIRouter(tags=["lead-search-agent"])
@@ -266,3 +267,14 @@ async def target_search(req: TargetSearchReq, user: dict = Depends(require_user)
     if not items:
         raise HTTPException(status_code=400, detail="请至少填写一家公司名称")
     return await lookup_target_companies(items, auto_research=req.auto_research, allow_existing_research=req.allow_existing_research)
+
+
+@router.post("/discovery/target-search/extract-image")
+async def target_extract_image(
+    file: UploadFile = File(...),
+    country: str = Form(""),
+    user: dict = Depends(require_user),
+):
+    data = await file.read()
+    mime = (file.content_type or "image/png").strip()
+    return await extract_companies_from_image(data, mime, hint_country=country)
