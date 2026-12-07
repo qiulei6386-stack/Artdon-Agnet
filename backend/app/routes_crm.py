@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from .auth import require_perm, require_user
 from .db import pool
 from .events import emit_event
+from .gz_crm_index import match_gz_customer
 from .llm_service import run_task
 from .routes_crm_outreach import router as crm_outreach_router
 
@@ -63,15 +64,24 @@ async def create_lead(req: LeadCreateReq, user: dict = Depends(require_user)):
                 "phone": {"v": req.phone, "c": "f" if req.phone else "u"},
                 "contact": {"v": req.contact, "c": "f" if req.contact else "u"},
             }
+            gz = match_gz_customer(cur, domain=dom, name=req.name, emails=[eml] if eml else [], phones=[req.phone] if req.phone else [])
+            gz_st = "linked_existing" if gz else "none"
+            gz_code = gz["code"][:40] if gz else ""
+            gz_uuid = gz["public_id"][:60] if gz else ""
+            gz_owner = (gz["owner_name"] or "SUKIE")[:60] if gz else "SUKIE"
             cur.execute(
-                """INSERT INTO crm_leads (name, country, city, tz_offset, lang, domain, email, phone, contact, source, status, profile_json)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending_confirm',%s::jsonb) RETURNING *""",
-                (req.name, req.country, req.city, req.tz_offset, req.lang, dom, eml, req.phone, req.contact, req.source, json.dumps(prof, ensure_ascii=False)),
+                """INSERT INTO crm_leads
+                   (name, country, city, tz_offset, lang, domain, email, phone, contact, source, status,
+                    profile_json, gz_sync_status, gz_customer_code, gz_customer_uuid, gz_owner_name)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending_confirm',%s::jsonb,%s,%s,%s,%s) RETURNING *""",
+                (req.name, req.country, req.city, req.tz_offset, req.lang, dom, eml, req.phone, req.contact, req.source,
+                 json.dumps(prof, ensure_ascii=False), gz_st, gz_code, gz_uuid, gz_owner),
             )
             lead = cur.fetchone()
         conn.commit()
-    await emit_event("lead", "lead", lead["id"], "rev", f"新线索「{lead['name']}」待负责人确认入库")
-    return {"deduped": False, "lead": lead}
+    ev_note = f"广州 CRM 已有客户（{gz_code} · 归属 {gz_owner}）" if gz else "待负责人确认入库"
+    await emit_event("lead", "lead", lead["id"], "rev", f"新线索「{lead['name']}」{ev_note}")
+    return {"deduped": False, "gz_matched": bool(gz), "lead": lead}
 
 
 @router.get("/leads")
@@ -82,7 +92,7 @@ def list_leads(user: dict = Depends(require_user)):
                 """SELECT *,
                    (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count,
                    (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status
-                   FROM crm_leads ORDER BY id DESC LIMIT 100"""
+                   FROM crm_leads ORDER BY id DESC LIMIT 300"""
             )
             return cur.fetchall()
 
@@ -131,7 +141,8 @@ async def confirm_crm(lead_id: int, user: dict = Depends(require_perm("can_onboa
                 """UPDATE crm_leads
                    SET in_crm = TRUE, status = 'confirmed',
                        gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                       gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
                 (lead_id,),
             )
@@ -151,7 +162,8 @@ async def retry_sync_gz(lead_id: int, user: dict = Depends(require_user)):
                 """UPDATE crm_leads
                    SET in_crm = TRUE,
                        gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                       gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
                 (lead_id,),
             )
@@ -184,7 +196,8 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_per
                     """UPDATE crm_leads
                        SET in_crm = TRUE, status = 'confirmed',
                            gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                           gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                           gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                           gz_sync_error = '', updated_at = NOW()
                        WHERE id = ANY(%s) RETURNING id""",
                     (req.lead_ids,),
                 )
@@ -193,7 +206,8 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_per
                     """UPDATE crm_leads
                        SET in_crm = TRUE, status = 'confirmed',
                            gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                           gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                           gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                           gz_sync_error = '', updated_at = NOW()
                        WHERE status = 'pending_confirm' RETURNING id"""
                 )
             cnt = len(cur.fetchall())

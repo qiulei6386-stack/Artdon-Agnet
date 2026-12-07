@@ -167,18 +167,24 @@ def run_detail(run_id: int) -> dict[str, Any] | None:
                 "legacy_note": "这是改造前的运行记录：只保存了起止时间、统计和结果名单；查询词、逐步事件与来源证据为「历史未记录」。"}
     crs = q("SELECT * FROM discovery_channel_runs WHERE run_id=%s ORDER BY id", (run_id,))
     evs = q("SELECT * FROM discovery_events WHERE run_id=%s ORDER BY id", (run_id,))
-    hits = q("""SELECT h.*, l.name AS lead_name, l.status AS lead_status, l.in_crm AS lead_in_crm, l.created_at AS lead_created_at
+    hits = q("""SELECT h.*, l.name AS lead_name, l.status AS lead_status, l.in_crm AS lead_in_crm, l.created_at AS lead_created_at,
+                       l.gz_sync_status AS lead_gz_status, l.gz_customer_code AS lead_gz_code, l.gz_owner_name AS lead_gz_owner
                 FROM discovery_hits h LEFT JOIN crm_leads l ON l.id = h.lead_id WHERE h.run_id=%s ORDER BY h.id""", (run_id,))
     groups: dict[str, dict[str, Any]] = {}
     for h in hits:
         key = f"lead:{h['lead_id']}" if h["lead_id"] else (f"dom:{h['verified_domain']}" if h["verified_domain"] else f"hit:{h['id']}")
         g = groups.setdefault(key, {"key": key, "lead_id": h["lead_id"], "name": h["lead_name"] or h["claimed_name"] or h["title"], "domain": h["verified_domain"],
                                     "website": h["verified_url"], "located": h["located_json"], "lead_status": h["lead_status"], "lead_in_crm": h["lead_in_crm"],
-                                    "outcome": h["outcome"], "sources": []})
+                                    "gz_crm": None, "outcome": h["outcome"], "sources": []})
         if h["outcome"] == "new":
             g["outcome"] = "new"
+        rj_gz = (h.get("review_json") or {}).get("gz_crm")
+        if rj_gz:
+            g["gz_crm"] = rj_gz
+        elif not g["gz_crm"] and h.get("lead_gz_status") in ("synced", "linked_existing") and h.get("lead_gz_code"):
+            g["gz_crm"] = {"code": h["lead_gz_code"], "owner_name": h.get("lead_gz_owner") or "SUKIE", "name": g["name"], "domain": g["domain"]}
         g["sources"].append({k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in h.items()
-                             if k not in ("lead_name", "lead_status", "lead_in_crm", "lead_created_at")})
+                             if k not in ("lead_name", "lead_status", "lead_in_crm", "lead_created_at", "lead_gz_status", "lead_gz_code", "lead_gz_owner")})
     lead_ids = [g["lead_id"] for g in groups.values() if g["lead_id"]]
     seen = {}
     if lead_ids:

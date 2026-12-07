@@ -14,6 +14,7 @@ from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge,
 from .disc_samples import SAMPLES, samples_enabled
 from .disc_schedule import WEEKDAYS_ZH, describe, next_run, validate_rule, when_payload
 from .disc_store import plan_view, q, save_plan
+from .gz_crm_index import gz_crm_index_stats
 from .routes_disc_runs import router as disc_runs_router
 
 router = APIRouter(prefix="/api/v1", tags=["lead-search-agent"])
@@ -61,6 +62,7 @@ def _plan_row(plan_id: int) -> dict[str, Any]:
 def meta(user: dict = Depends(require_user)):
     return {"customer_types": {k: v[0] for k, v in CUSTOMER_TYPES.items()}, "web_sources": WEB_SOURCES, "langs": LANGS,
             "methods": METHODS, "weekdays": WEEKDAYS_ZH, "samples": SAMPLES if samples_enabled() else {},
+            "gz_crm_index": gz_crm_index_stats(),
             "markets": [{"label": m[0], "country": m[1], "city": m[2], "timezone": m[3]} for m in SEA_MARKETS]}
 
 

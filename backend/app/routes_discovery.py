@@ -9,6 +9,7 @@ from .catalog_sync import sync_artdon_catalog
 from .crawler import normalize_domain
 from .db import pool
 from .events import emit_event
+from .gz_crm_index import match_gz_customer
 from .lead_discovery import get_auto_research_config
 from .scheduler import sweep_auto_research
 
@@ -32,7 +33,7 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)
         raise HTTPException(status_code=400, detail="CSV 内容为空")
     delim = "\t" if "\t" in text.splitlines()[0] else ","
     reader = csv.reader(io.StringIO(text), delimiter=delim)
-    created = skipped = 0
+    created = skipped = gz_skipped = 0
     with pool.connection() as conn:
         with conn.cursor() as cur:
             for idx, cols in enumerate(reader):
@@ -61,6 +62,10 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)
                 if cur.fetchone():
                     skipped += 1
                     continue
+                if match_gz_customer(cur, domain=dom, name=name, emails=[eml] if eml else [], phones=[phone] if phone else []):
+                    skipped += 1
+                    gz_skipped += 1
+                    continue
                 prof = {"name": {"v": name, "c": "f"}, "site": {"v": dom, "c": "f" if dom else "u"}, "email": {"v": eml, "c": "f" if eml else "u"}, "phone": {"v": phone, "c": "f" if phone else "u"}}
                 cur.execute(
                     """INSERT INTO crm_leads (name, country, domain, email, phone, contact, source, status, in_crm, profile_json)
@@ -69,8 +74,9 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)
                 )
                 created += 1
         conn.commit()
-    await emit_event("lead", "import", "csv", "info", f"名单导入完成：新增待确认 {created} 条，去重跳过 {skipped} 条")
-    return {"created": created, "skipped_duplicates": skipped}
+    gz_note = f"（其中 {gz_skipped} 家为广州 CRM 已有）" if gz_skipped else ""
+    await emit_event("lead", "import", "csv", "info", f"名单导入完成：新增待确认 {created} 条，去重跳过 {skipped} 条{gz_note}")
+    return {"created": created, "skipped_duplicates": skipped, "gz_skipped": gz_skipped}
 
 
 @router.post("/catalog/sync")

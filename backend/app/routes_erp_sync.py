@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from .auth import require_sync_token, require_user, require_perm
 from .db import pool
 from .events import emit_event
+from .gz_crm_index import gz_crm_index_stats, sync_gz_customers_snapshot
 
 router = APIRouter(prefix="/api/v1", tags=["erp-sync"])
 
@@ -31,11 +32,21 @@ class FxSyncReq(BaseModel):
 
 
 class CustomerIndexItem(BaseModel):
-    name: str
+    gz_id: int = 0
+    public_id: str = ""
+    code: str = ""
+    name: str = ""
+    name_en: str = ""
+    country_code: str = ""
+    grade: str = ""
     domain: str = ""
+    status: str = ""
+    owner_name: str = ""
     email: str = ""
     phone: str = ""
     country: str = ""
+    emails: list[str] = []
+    phones: list[str] = []
     source: str = "gz_erp_customer"
 
 
@@ -113,30 +124,11 @@ async def sync_fx_rates(req: FxSyncReq, _tok: str = Depends(require_sync_token))
 
 @router.post("/sync/erp/customers-index")
 async def sync_customers_index(req: CustomersSyncReq, _tok: str = Depends(require_sync_token)):
-    inserted = 0
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            for c in req.customers:
-                dom = c.domain.lower().strip()
-                eml = c.email.lower().strip()
-                ph = "".join(ch for ch in c.phone if ch.isdigit())
-                cur.execute(
-                    """SELECT id FROM crm_leads
-                       WHERE (domain <> '' AND lower(domain) = %s)
-                          OR (email <> '' AND lower(email) = %s)
-                          OR (phone <> '' AND regexp_replace(phone, '\\D', '', 'g') = %s AND %s <> '')
-                       LIMIT 1""",
-                    (dom, eml, ph, ph),
-                )
-                if not cur.fetchone():
-                    cur.execute(
-                        """INSERT INTO crm_leads (name, country, domain, email, phone, source, status, in_crm, profile_json)
-                           VALUES (%s, %s, %s, %s, %s, %s, 'confirmed', TRUE, %s::jsonb)""",
-                        (c.name, c.country, dom, eml, c.phone, c.source, json.dumps({"synced": True})),
-                    )
-                    inserted += 1
-        conn.commit()
-    return {"ok": True, "inserted": inserted}
+    res = sync_gz_customers_snapshot([c.model_dump() for c in req.customers])
+    if res.get("synced"):
+        await emit_event("sync", "erp_customers", "batch", "info",
+                         f"已同步广州 CRM {res['synced']} 家客户索引（匹配已有 {res['matched_leads']} 家）")
+    return res
 
 
 @router.get("/erp/materials")
@@ -185,7 +177,7 @@ def sync_status(user: dict = Depends(require_user)):
             mat = cur.fetchone()
             cur.execute("SELECT MAX(as_of) AS fx_as_of, MAX(updated_at) AS last_fx_sync FROM erp_fx_rates")
             fx = cur.fetchone()
-    return {**(mat or {}), **(fx or {})}
+    return {**(mat or {}), **(fx or {}), "gz_crm_index": gz_crm_index_stats()}
 
 
 @router.get("/erp/crm-outbox")

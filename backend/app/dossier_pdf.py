@@ -153,7 +153,13 @@ def build_dossier_html(lead: dict[str, Any], research: dict[str, Any]) -> str:
     web_src = ext.get("web_sources") or []
     src_html = "".join(f"<li>{escape(str(s.get('title','')))} — {_link(str(s.get('url','')))}</li>" for s in web_src[:8])
 
-    status_lbl = "已确认入库 CRM" if lead.get("in_crm") else "待人工审阅入库"
+    gz_st, gz_code, gz_own = lead.get("gz_sync_status") or "", lead.get("gz_customer_code") or "", lead.get("gz_owner_name") or "CRM"
+    if gz_st == "linked_existing" and gz_code:
+        status_lbl = f"广州 CRM 已有（{gz_code} · 归属 {gz_own}）"
+    elif gz_st == "synced" and gz_code:
+        status_lbl = f"已同步广州 CRM（{gz_code}）"
+    else:
+        status_lbl = "已确认入库 CRM" if lead.get("in_crm") else "待人工审阅入库"
     ts = str(research.get("researched_at") or "")[:19].replace("T", " ")
 
     html = f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>{_CSS}</style></head><body>

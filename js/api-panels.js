@@ -188,7 +188,7 @@ function crmBody(l){
 }
 /* ③ 负责人审阅入库：决定卡片在最上面（分数、结论、同步目标、按钮），实拍图、联系方式、背调摘要、发现历史折叠 */
 function pCrm(l){
-  const gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`已有去重关联 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
+  const gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`🏷️ 广州 CRM 已有 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
   const m=meta([`广州 CRM · ${esc(l.gz_owner_name||'SUKIE')}`,esc(gzLbl),l.gz_customer_code?`<span data-notr>${esc(l.gz_customer_code)}</span>`:'']);
   const ns=(B.rsStates||{})[String(l.id)],ask=B.ui.dropAsk===l.id;
   const drop=ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id);
@@ -207,7 +207,8 @@ function pCrm(l){
     top=hero(gzSt==='failed'?'fail':'done',gzSt==='synced'?`已入库并同步至广州 CRM（${l.gz_customer_code}）`:gzSt==='linked_existing'?`已关联广州已有客户（${l.gz_customer_code}）`:'已入库 CRM',
       (gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`),syncActs);
   }
-  else if(st!=='done')top=hero('idle','需要先完成深度背调','看过背调报告后才能决定是否入库。',btn('去背调','sel','enr',1));
+  else if(st!=='done')top=hero('idle',gzSt==='linked_existing'&&l.gz_customer_code?`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`:'需要先完成深度背调',gzSt==='linked_existing'&&l.gz_customer_code?`广州 CRM 中已有该客户（归属 ${esc(l.gz_owner_name||'CRM')}），无需重复建档。`:'看过背调报告后才能决定是否入库。',btn('去背调','sel','enr',1));
+  else if(gzSt==='linked_existing'&&l.gz_customer_code)top=hero('rev',`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`,scoreBox(l)+`<div class="note" style="margin:6px 0">广州 CRM 中已存在该客户（编号 <b>${esc(l.gz_customer_code)}</b> · 归属 <b>${esc(l.gz_owner_name||'CRM')}</b>），无需重复建档；如需关联记录可点击下方操作。</div>`+m,btn('关联入库（不新建）','realLeadOk',l.id)+drop);
   else top=hero('rev','审阅后决定是否入库',scoreBox(l)+m,
     btn('确认入库 + AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库（同步广州）','realLeadOk',l.id)+drop);
   if(st!=='done')return [['crm-back',backBar()],['crm-hero-'+l.id,top],...tail()];

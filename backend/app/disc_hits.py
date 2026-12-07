@@ -4,6 +4,7 @@ from typing import Any
 from .db import pool
 from .disc_verify import Verifier, create_lead, find_by_domain, similar_for_review
 from .events import emit_event
+from .gz_crm_index import match_gz_customer
 
 FAILED = ("failed", "quota", "unauthorized", "not_configured", "interrupted")
 CHANNEL_ZH = {"web": "网页", "linkedin": "LinkedIn", "youtube": "YouTube", "instagram": "Instagram"}
@@ -89,6 +90,12 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
                     dom = v["verified_domain"]
                     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (dom,))  # 同一官网同时只允许一个事务决定新增或关联
                     existing = find_by_domain(cur, dom)
+                    crawled = v.get("_crawled") or {}
+                    gz = match_gz_customer(
+                        cur, domain=dom,
+                        name=h.get("claimed_name") or crawled.get("title") or (existing["name"] if existing else ""),
+                        emails=crawled.get("emails"), phones=crawled.get("phones"),
+                    )
                     if v.get("_strength") == "weak":
                         outcome, reason = "pending_review", "证据不足：仅检索摘要提到官网，平台页与官网未互相印证"
                         review = {"candidates": ([{**existing, "why": "官网相同"}] if existing else []) + similar_for_review(cur, h, v)}
@@ -97,7 +104,22 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
                         same_run_new = bool(cur.fetchone())
                         outcome = "new" if same_run_new else "existing"
                         lead_id = existing["id"]
-                        reason = "同一家新客户的另一条来源证据（官网一致）" if same_run_new else "官网域名与已有客户一致，只增加来源记录"
+                        if same_run_new:
+                            reason = "同一家新客户的另一条来源证据（官网一致）"
+                        elif existing.get("gz_sync_status") in ("synced", "linked_existing") and existing.get("gz_customer_code"):
+                            gz_info = {"code": existing["gz_customer_code"], "owner_name": existing.get("gz_owner_name") or "SUKIE",
+                                       "name": existing["name"], "domain": dom, "match_by": "官网域名一致"}
+                            review = {"gz_crm": gz_info}
+                            reason = f"广州 CRM 已有（{gz_info['code']} · 归属 {gz_info['owner_name']}），直接标注已有"
+                        elif gz:
+                            review = {"gz_crm": gz}
+                            reason = f"广州 CRM 已有（{gz['code']} · 归属 {gz['owner_name'] or 'CRM'} · {gz['match_by']}），直接标注已有"
+                        else:
+                            reason = "官网域名与已有客户一致，只增加来源记录"
+                    elif gz:
+                        outcome, lead_id = "existing", None
+                        review = {"gz_crm": gz}
+                        reason = f"广州 CRM 已有（{gz['code']} · 归属 {gz['owner_name'] or 'CRM'} · {gz['match_by']}），直接标注已有，不再新建/背调"
                     else:
                         clash = [c for c in similar_for_review(cur, h, v) if c["why"] != "名称相近"]
                         if clash:
@@ -153,7 +175,7 @@ def compute_stats(run_id: int) -> dict[str, Any]:
     return {
         "channel_hits": by_ch, "candidates": len(companies),
         "new": len({h["lead_id"] for h in hits if h["outcome"] == "new"}),
-        "existing": len({h["lead_id"] for h in hits if h["outcome"] == "existing"}),
+        "existing": len({str(h["lead_id"] or h["verified_domain"] or h["url"]) for h in hits if h["outcome"] == "existing"}),
         "pending_review": sum(1 for h in hits if h["outcome"] == "pending_review"),
         "unverified": len(unver), "unverified_reasons": reasons(unver, "verify_reason"),
         "skipped": len(skipped), "skipped_reasons": reasons(skipped, "outcome_reason"),

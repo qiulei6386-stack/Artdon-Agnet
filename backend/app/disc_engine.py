@@ -10,6 +10,7 @@ from .disc_channels import ADAPTERS, METHODS, ChannelError, Ctx, plan_methods
 from .disc_config import expand_cfg_for_round, summary_lines, user_terms
 from .disc_hits import CHANNEL_ZH, FAILED, _ai_fit, _keep_evidence, _process_hits, _q, compute_stats, event  # noqa: F401
 from .disc_verify import Verifier
+from .gz_crm_index import load_gz_lookup, norm_company_name
 _active: set[int] = set()
 _sem = asyncio.Semaphore(3)
 
@@ -59,12 +60,13 @@ async def _heartbeat(run_id: int, stop: asyncio.Event) -> None:
             pass
 
 
-def _known_leads(country: str, run_id: int) -> tuple[set[str], tuple[str, ...], tuple[str, ...]]:
-    """Return all known CRM/run domains plus prioritized exclusion lists for search prompts."""
+def _known_leads(country: str, run_id: int) -> tuple[set[str], dict[str, dict[str, Any]], dict[str, dict[str, Any]], tuple[str, ...], tuple[str, ...]]:
+    """Return all known CRM/GZ/run domains, GZ lookup maps, and prioritized exclusion lists for search prompts."""
     ctry = (country or "").strip().lower()
     rows = _q("SELECT name, domain, country FROM crm_leads WHERE domain <> '' OR name <> '' ORDER BY id DESC", many=True) or []
     hrows = _q("SELECT verified_domain, claimed_website, url FROM discovery_hits WHERE run_id=%s AND outcome <> 'pending'", (run_id,), many=True) or []
-    all_doms: set[str] = set()
+    gz_dom_map, gz_name_map, gz_doms, gz_names = load_gz_lookup(country)
+    all_doms: set[str] = set(gz_dom_map.keys())
     pri_doms, rest_doms, pri_names, rest_names = [], [], [], []
     seen_d, seen_n = set(), set()
     for hr in hrows:
@@ -86,7 +88,15 @@ def _known_leads(country: str, run_id: int) -> tuple[set[str], tuple[str, ...], 
         if nm and nm.lower() not in seen_n:
             seen_n.add(nm.lower())
             (pri_names if same else rest_names).append(nm[:60])
-    return all_doms, tuple((pri_doms + rest_doms)[:70]), tuple((pri_names + rest_names)[:50])
+    for d in gz_doms:
+        if d not in seen_d:
+            seen_d.add(d)
+            pri_doms.append(d)
+    for nm in gz_names:
+        if nm.lower() not in seen_n:
+            seen_n.add(nm.lower())
+            pri_names.append(nm)
+    return all_doms, gz_dom_map, gz_name_map, tuple((pri_doms + rest_doms)[:90]), tuple((pri_names + rest_names)[:65])
 
 
 def _new_count(run_id: int) -> int:
@@ -95,7 +105,9 @@ def _new_count(run_id: int) -> int:
 
 
 async def _run_channel(run: dict[str, Any], cr: dict[str, Any], round_cfg: dict[str, Any] | None = None,
-                       ctx: Ctx | None = None, known_doms: set[str] | None = None) -> tuple[bool, int]:
+                       ctx: Ctx | None = None, known_doms: set[str] | None = None,
+                       gz_dom_map: dict[str, dict[str, Any]] | None = None,
+                       gz_name_map: dict[str, dict[str, Any]] | None = None) -> tuple[bool, int]:
     key = f"{cr['channel']}:{cr['method']}"
     label = METHODS[key]["label"]
     cfg = round_cfg or run["config_json"]
@@ -113,12 +125,33 @@ async def _run_channel(run: dict[str, Any], cr: dict[str, Any], round_cfg: dict[
         await event(run["id"], "channel_error", f"{CHANNEL_ZH[cr['channel']]}：内部错误 {str(exc)[:160]}", cr["channel"], cr["id"], payload={"status": "failed"})
         return False, 0
     saved = 0
-    pre_deduped: set[str] = set()
+    local_deduped: set[str] = set()
+    gz_filtered: dict[str, dict[str, Any]] = {}
     for h in res.hits:
-        if known_doms and not cctx.transport:
+        if not cctx.transport:
             cdom = normalize_domain(h.get("claimed_website") or h.get("url") or "")
-            if cdom and cdom in known_doms:
-                pre_deduped.add(cdom)
+            cname = norm_company_name(h.get("claimed_name") or h.get("title") or "")
+            gz_hit, match_by = ((gz_dom_map or {}).get(cdom), "官网域名一致") if cdom and cdom in (gz_dom_map or {}) else ((gz_name_map or {}).get(cname), "公司名称一致")
+            if gz_hit:
+                own = gz_hit.get("owner_name") or "CRM"
+                code = gz_hit.get("code") or gz_hit.get("name") or ""
+                r_txt = f"广州 CRM 已有（{code} · 归属 {own} · {match_by}）"
+                v_txt = f"命中广州 CRM 已有客户（{code} · 归属 {own}），已过滤不再抓取"
+                rj = {"extra": h.get("extra") or {}, "gz_crm": {**gz_hit, "match_by": match_by}}
+                _q("""INSERT INTO discovery_hits
+                      (run_id, channel_run_id, channel, method, provider, source_kind, url, title, snippet, platform_id,
+                       claimed_name, claimed_website, query_sent, verify_status, verify_reason, verified_domain, verified_url,
+                       outcome, outcome_reason, review_json)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'verified',%s,%s,%s,'existing',%s,%s::jsonb)
+                      ON CONFLICT (run_id, channel, method, url) DO NOTHING""",
+                   (run["id"], cr["id"], cr["channel"], cr["method"], res.provider, h["source_kind"], h["url"],
+                    h.get("title", ""), h.get("snippet", ""), h.get("platform_id", ""), h.get("claimed_name", ""),
+                    h.get("claimed_website", ""), h.get("query_sent", ""), v_txt, cdom or gz_hit.get("domain", ""),
+                    h.get("claimed_website") or h["url"], r_txt, json.dumps(rj, ensure_ascii=False)))
+                gz_filtered[code or cdom or cname] = gz_hit
+                continue
+            if known_doms and cdom and cdom in known_doms:
+                local_deduped.add(cdom)
                 continue
         row = _q("""INSERT INTO discovery_hits (run_id, channel_run_id, channel, method, provider, source_kind, url, title, snippet, platform_id,
                                                 claimed_name, claimed_website, query_sent, review_json)
@@ -128,6 +161,7 @@ async def _run_channel(run: dict[str, Any], cr: dict[str, Any], round_cfg: dict[
                   json.dumps({"extra": h.get("extra") or {}}, ensure_ascii=False)), one=True)
         if row:
             saved += 1
+    pre_n = len(local_deduped) + len(gz_filtered)
     status = "ok" if res.hits else "zero"
     _q("""UPDATE discovery_channel_runs SET status=%s, sent_queries=%s::jsonb, returned_queries=%s::jsonb, hit_count=%s, quota_used=%s, provider=%s, finished_at=NOW()
           WHERE id=%s""",
@@ -135,16 +169,22 @@ async def _run_channel(run: dict[str, Any], cr: dict[str, Any], round_cfg: dict[
         len(res.hits), res.quota_used, res.provider, cr["id"]))
     await event(run["id"], "channel_result",
                 f"{CHANNEL_ZH[cr['channel']]} 第 {cr['attempt']} 轮发出 {len(res.sent)} 条查询，命中 {len(res.hits)} 条"
-                + (f"（预排重跳过 {len(pre_deduped)} 家已有客户）" if pre_deduped else "")
+                + (f"（已过滤 {len(gz_filtered)} 家广州CRM / 跳过 {len(local_deduped)} 家本地库）" if pre_n else "")
                 + ("（成功但零结果）" if not res.hits else ""),
-                cr["channel"], cr["id"], payload={"sent": res.sent, "returned": res.returned, "pre_deduped": len(pre_deduped)})
-    if pre_deduped:
-        sample_doms = ", ".join(sorted(pre_deduped)[:6])
-        more_txt = " 等" if len(pre_deduped) > 6 else ""
-        await event(run["id"], "pre_dedup",
-                    f"{CHANNEL_ZH[cr['channel']]} 自动预排重：跳过 {len(pre_deduped)} 家库内已有客户（{sample_doms}{more_txt}），不占本轮名额",
+                cr["channel"], cr["id"], payload={"sent": res.sent, "returned": res.returned, "pre_deduped": pre_n, "gz_filtered": len(gz_filtered)})
+    if gz_filtered:
+        gz_lbls = ", ".join(f"{(g.get('name') or k)[:22]}({g.get('code') or ''})" for k, g in list(gz_filtered.items())[:5])
+        more = " 等" if len(gz_filtered) > 5 else ""
+        await event(run["id"], "gz_crm_filter",
+                    f"广州 CRM 自动过滤并标注已有：{len(gz_filtered)} 家（{gz_lbls}{more}），不再重复抓取与背调",
                     cr["channel"], cr["id"])
-    return True, len(pre_deduped)
+    if local_deduped:
+        sample_doms = ", ".join(sorted(local_deduped)[:6])
+        more_txt = " 等" if len(local_deduped) > 6 else ""
+        await event(run["id"], "pre_dedup",
+                    f"{CHANNEL_ZH[cr['channel']]} 自动预排重：跳过 {len(local_deduped)} 家库内已有客户（{sample_doms}{more_txt}），不占本轮名额",
+                    cr["channel"], cr["id"])
+    return True, pre_n
 
 
 async def execute(run_id: int, only: list[int] | None = None) -> None:
@@ -167,9 +207,9 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
             verifier = Verifier(run, _sample_ctx(cfg).transport)
             crs = _q("SELECT * FROM discovery_channel_runs WHERE run_id=%s ORDER BY id", (run_id,), many=True)
             todo = [c for c in crs if (c["id"] in only if only else c["status"] in ("queued", "running", "interrupted"))]
-            known_doms, excl_doms, excl_names = (set(), (), ()) if is_sample else _known_leads(cfg["market"]["country"], run_id)
+            known_doms, gz_dom_map, gz_name_map, excl_doms, excl_names = (set(), {}, {}, (), ()) if is_sample else _known_leads(cfg["market"]["country"], run_id)
             ctx1 = _sample_ctx(cfg, 1) if is_sample else Ctx(exclude_domains=excl_doms, exclude_names=excl_names, need_new=target_new, round_no=1)
-            res1 = await asyncio.gather(*[_run_channel(run, c, cfg, ctx1, known_doms) for c in todo]) if todo else []
+            res1 = await asyncio.gather(*[_run_channel(run, c, cfg, ctx1, known_doms, gz_dom_map, gz_name_map) for c in todo]) if todo else []
             any_ok = any(ok for ok, _ in res1)
             total_pre_deduped = sum(pd for _, pd in res1)
             rounds_used = 1
@@ -180,7 +220,7 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
                     rounds_used += 1
                     rcfg, desc = expand_cfg_for_round(cfg, rounds_used)
                     await event(run_id, "round_expand", f"第 {rounds_used - 1} 轮净新增 {cur_new} 家，未达保底 {min_new} 家（上限 {target_new} 家）→ 自动启动{desc}")
-                    known_doms, excl_doms, excl_names = _known_leads(rcfg["market"]["country"], run_id)
+                    known_doms, gz_dom_map, gz_name_map, excl_doms, excl_names = _known_leads(rcfg["market"]["country"], run_id)
                     crs2 = []
                     for key in plan_methods(rcfg):
                         ch, method = key.split(":")
@@ -192,7 +232,7 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
                     if not crs2:
                         break
                     ctx_r = Ctx(exclude_domains=excl_doms, exclude_names=excl_names, need_new=max(1, target_new - cur_new), round_no=rounds_used)
-                    res_r = await asyncio.gather(*[_run_channel(run, c, rcfg, ctx_r, known_doms) for c in crs2])
+                    res_r = await asyncio.gather(*[_run_channel(run, c, rcfg, ctx_r, known_doms, gz_dom_map, gz_name_map) for c in crs2])
                     total_pre_deduped += sum(pd for _, pd in res_r)
                     await _process_hits(run, verifier)
                     if not any(ok for ok, _ in res_r):

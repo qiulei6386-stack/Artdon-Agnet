@@ -106,7 +106,7 @@ function render(forceShell){
     box.innerHTML=`
       <div class="ds-hd"><h2>🔍 客户搜索管理中心</h2>
         <div class="ds-tabs">${tabs.map(([k,l])=>`<button class="${ST.tab===k?'on':''}" data-ds="tab:${k}">${l}</button>`).join('')}</div>
-        <span class="ds-live" id="dsLiveBadge" hidden></span><span class="sp"></span>
+        <span class="ds-live" id="dsLiveBadge" hidden></span><span id="dsGzBadge" class="mut" style="font-size:11.5px" hidden></span><span class="sp"></span>
         <button class="sm pri" id="dsRunPendingBtn" data-ds="runAllPending">▶ 执行今日未跑</button><button class="sm" id="dsRerunAllBtn" data-ds="rerunAllPlans">↻ 全部重新执行</button>
         <button class="sm" data-ds="openAdv">⚙ 高级渠道</button><button class="sm" data-ds="refresh">↻ 刷新</button><button class="ghost" data-ds="close" aria-label="关闭">✕</button>
       </div>
@@ -123,6 +123,8 @@ function renderBody(){
   const {enabledPlans,pendingPlans,rangeRuns,ranPlanToday}=splitPipeline();
   const runN=ST.runs.filter(r=>r.status==='queued'||r.status==='running').length;
   const lb=$('#dsLiveBadge');if(lb){lb.hidden=!runN;if(runN)lb.textContent=`● ${runN} 个搜索运行中`;}
+  const gzIdx=ST.meta&&ST.meta.gz_crm_index,gzB=$('#dsGzBadge');
+  if(gzB){if(gzIdx&&gzIdx.total>0){gzB.hidden=false;gzB.textContent=`🔗 广州CRM已打通 · ${gzIdx.total} 家自动去重`;}else gzB.hidden=true;}
   const rpBtn=$('#dsRunPendingBtn');if(rpBtn){rpBtn.textContent=`▶ 执行今日未跑 (${pendingPlans.length})`;rpBtn.disabled=ST.busy||!pendingPlans.length;}
   const raBtn=$('#dsRerunAllBtn');if(raBtn){raBtn.textContent=`↻ 全部重新执行 (${enabledPlans.length})`;raBtn.disabled=ST.busy||!enabledPlans.length;}
 
