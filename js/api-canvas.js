@@ -59,15 +59,16 @@ SAPI.syncCanvasFromReal=function(){
     if(!S.sel&&S.scene==='lead'){const fr=B.leads.length?frontier(sc,sc.flows[sc.fi]):null;S.sel=fr?fr.id:'src';}}
   if(S.scene==='lead'&&!els.n.src)build();
   /* 后端有任务在跑时每 3 秒刷新一次，跑完自动停 */
-  const active=!!run||B.leads.some(l=>l.research_status==='running'||(l.in_crm&&l.gz_sync_status==='pending'));
+  const rsActive=Object.values(B.rsStates||{}).some(s=>s&&(s.task_status==='running'||s.task_status==='queued'));
+  const active=!!run||rsActive||B.leads.some(l=>l.research_status==='running'||(l.in_crm&&l.gz_sync_status==='pending'));
   if(active&&!bgPoll)bgPoll=setInterval(()=>{if(!B.tok){clearInterval(bgPoll);bgPoll=null;return;}refreshData();},3000);
   else if(!active&&bgPoll){clearInterval(bgPoll);bgPoll=null;}
 };
 /* 每一帧：推进「处理中」节点的进度条 */
 SAPI.tickLive=function(){
-  if(!B.tok)return;const sc=S.scenes.lead,now=Date.now(),f=sc.flows[sc.fi];
+  if(!B.tok)return;const sc=S.scenes.lead,now=Date.now();
   const step=n=>{if(n&&n.status==='running'&&n.t0)n.progress=Math.min(.95,1-Math.exp(-(now-n.t0)/1000/n.tau));};
-  step(sc.agg.src);if(f)for(const k in f.nodes)step(f.nodes[k]);
+  step(sc.agg.src);for(const fl of sc.flows)for(const k in fl.nodes)step(fl.nodes[k]);
 };
 if(B.tok)refreshData().then(()=>{if(!B.tok)A.realOpen();});
 else setTimeout(()=>{if(!B.tok)A.realOpen();},250);

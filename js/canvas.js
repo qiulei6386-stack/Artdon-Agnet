@@ -88,7 +88,7 @@ function render(){
   }
   stage.classList.toggle('edit',S.mode==='edit');stage.classList.toggle('paused',!S.running&&!live);
   const pl=(0.5+0.5*Math.sin(clk*3.2)).toFixed(2);if(world._pl!==pl){world._pl=pl;world.style.setProperty('--pulse',pl);}
-  const vs={};
+  const vs={},activeRun={};
   for(const id of sc.order){const l=sc.lay[id],d=sc.defs[id],r=els.n[id];if(!r)continue;
     const s=d.kind==='res'?1:(l.s||1),pos=l.x+','+l.y+','+s;
     if(r._p!==pos){r._p=pos;
@@ -103,16 +103,24 @@ function render(){
     setText(r.nm,l.name);if(r.nm._tt!==l.name){r.nm._tt=l.name;r.nm.title=l.name;}
     const sel=S.sel===id,dg=r.el.classList.contains('drag')?' drag':'';
     if(d.kind==='res'){const c='node res'+(sel?' sel':'');if(r._c!==c){r._c=c;r.el.className=c+dg;}continue;}
-    const w=vs[id]=vw(sc,f,id),n=w.n,c='node st-'+w.cls+(w.held?' held':'')+(sel?' sel':'');
-    if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+w.cls;}
+    const w=vs[id]=vw(sc,f,id);
+    const ot=(!d.agg&&sc.flows.length>1)?others(sc,f,id):[];
+    const bgRun=(!d.agg&&w.cls!=='run')?ot.filter(x=>x.cls==='run'):[];
+    const dCls=bgRun.length?'run':w.cls,dHeld=bgRun.length?false:w.held;
+    const dTxt=bgRun.length?(bgRun.length>1?`运行中 (${bgRun.length} 家)`:bgRun[0].txt):w.txt;
+    const dTk=bgRun.length?`正在为 ${bgRun[0].f.label}${bgRun.length>1?` 等 ${bgRun.length} 家`:''} 执行${l.name}`:taskLine(w);
+    const dN=bgRun.length?bgRun[0].n:w.n;
+    if(dCls==='run')activeRun[id]=true;
+    const c='node st-'+dCls+(dHeld?' held':'')+(sel?' sel':'');
+    if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+dCls;}
     const mi=window.AGENT_RECS?window.AGENT_RECS.modelInfo(id,d):null;
     if(mi){setText(r.ty,mi.label);if(r.ty._tt!==mi.full){r.ty._tt=mi.full;r.ty.title=mi.full;}const tc='ty m-'+mi.cls;if(r.ty._cl!==tc){r.ty._cl=tc;r.ty.className=tc;}}
-    setText(r.bd,w.txt);setText(r.tk,taskLine(w));if(r.tk._tt!==r.tk._t){r.tk._tt=r.tk._t;r.tk.title=r.tk._t;}
-    const pc=Math.round(n.progress*100);setText(r.pc,(n.status==='running'&&!w.held?pc+'%':'')+(n.attempt>1?' 第'+n.attempt+'次':''));
-    r.go.hidden=(w.cls==='run');
-    const bw=(n.status==='idle'||n.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
+    setText(r.bd,dTxt);setText(r.tk,dTk);if(r.tk._tt!==r.tk._t){r.tk._tt=r.tk._t;r.tk.title=r.tk._t;}
+    const pc=Math.round(dN.progress*100);setText(r.pc,(dN.status==='running'&&!dHeld?pc+'%':'')+(dN.attempt>1?' 第'+dN.attempt+'次':''));
+    r.go.hidden=(dCls==='run');
+    const bw=(dN.status==='idle'||dN.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
     /* 其他客户停在此节点的提示点 */
-    let o='';if(!d.agg&&sc.flows.length>1){const ot=others(sc,f,id);o=ot.slice(0,4).map(x=>`<i class="s-${x.cls}"></i>`).join('')+(ot.length>4?`<small>+${ot.length-4}</small>`:'');const ott=ot.length?'其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、'):'';if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}
+    let o='';if(ot.length){o=ot.slice(0,4).map(x=>`<i class="s-${x.cls}"></i>`).join('')+(ot.length>4?`<small>+${ot.length-4}</small>`:'');const ott='其他客户在此节点：'+ot.map(x=>`${x.f.label}（${x.txt}）`).join('、');if(r.oth._tt!==ott){r.oth._tt=ott;r.oth.title=ott;}}
     setHTML(r.oth,o);
   }
   /* 能量流速：运行中最快、待审核脉冲、已完成缓慢回流；虚线周期均整除 72，偏移按 72 取模不会跳帧 */
@@ -121,7 +129,7 @@ function render(){
     if(o._d!==d){o._d=d;o.g.setAttribute('d',d);o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
     let c='res';
     if(!o.e.res){const A1=sc.defs[o.e.a].agg||f.nodes[o.e.a].status==='done',B1=vs[o.e.b],bs=B1.n.status;
-      c=bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&(bs==='review'||bs==='wait')&&!B1.held)?'pend':(A1&&bs!=='idle')?'done':'idle';}
+      c=activeRun[o.e.b]?'act':bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&(bs==='review'||bs==='wait')&&!B1.held)?'pend':(A1&&bs!=='idle')?'done':'idle';}
     if(o._c!==c){o._c=c;o.g.setAttribute('class','e-glow '+c);o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
     if(off[c]!=null)o.f.setAttribute('stroke-dashoffset',off[c].toFixed(1));
     fxEdge(o,c);

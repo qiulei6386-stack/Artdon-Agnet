@@ -78,7 +78,11 @@ Object.assign(A,{
   rcBack(){const b=RC.back;RC.back=null;if(b&&b.reportId)RC.openAt('report',b.reportId);},
   rcPdf(id){openPdf(id);},
   async rcRetryPdf(id){try{const r=await api(`/research/reports/${id}/retry-pdf`,{method:'POST'});toast(r.pdf_status==='ready'?'PDF 已重新生成（没有重新搜索）':'PDF 仍未生成成功');RC.refresh();}catch(e){toast(e.message);}},
-  async rcStart(v){const [lead,mode]=String(v).split(':');try{const r=await api('/research/tasks',{method:'POST',json:{lead_id:+lead,mode:mode||'manual'}});toast(`背调任务 #${r.task_id} 已排队，可关掉网页，后台继续运行`);RC.refresh();}catch(e){toast(e.message);}},
+  async rcStart(v){const [lead,mode]=String(v).split(':');try{const r=await api('/research/tasks',{method:'POST',json:{lead_id:+lead,mode:mode||'manual'}});
+    if(B.rsStates)B.rsStates[String(lead)]={...(B.rsStates[String(lead)]||{}),task_status:'running'};
+    if(SAPI.syncCanvasFromReal)SAPI.syncCanvasFromReal();
+    if(SAPI.refreshData)SAPI.refreshData();
+    toast(`背调任务 #${r.task_id} 已排队，可关掉网页，后台继续运行`);RC.refresh();}catch(e){toast(e.message);}},
   async rcRetryTask(id){try{await api(`/research/tasks/${id}/retry`,{method:'POST'});toast('已重试：从未完成的步骤继续');RC.refresh();}catch(e){toast(e.message);}},
   async rcRescore(ids){const list=String(ids).split(',').map(Number).filter(Boolean);try{const r=await api('/research/screen',{method:'POST',json:{lead_ids:list}});
     toast(r.map(x=>`#${x.lead_id} ${x.score??x.error} 分${x.task_id?'（已自动建立背调）':''}`).join('；'));RC.refresh();}catch(e){toast(e.message);}},

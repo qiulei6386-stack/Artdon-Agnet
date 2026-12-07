@@ -35,11 +35,13 @@ Object.assign(A,{
   discSyncCatalog(){job('src','正在同步官网产品库',()=>api('/catalog/sync',{method:'POST'}),r=>`已同步 ${r.synced} 款 Artdon 产品`);},
   discImportCsv(){const el=$('#ds-csv'),txt=el.value.trim();if(!txt)return toast('请先粘贴名单');
     job('src','正在导入名单',()=>api('/leads/import-csv',{method:'POST',json:{csv_text:txt}}),r=>{el.value='';return `新增 ${r.created} 家，重复跳过 ${r.skipped_duplicates} 家`;});},
-  discResearchAll(){job('src','正在加入背调队列',()=>api('/leads/research-pending',{method:'POST'}),r=>r.queued?`${r.queued} 家客户已开始背调`:'没有需要背调的客户');},
+  async discResearchAll(){const r=await job('src','正在加入背调队列',()=>api('/leads/research-pending',{method:'POST'}),r=>r.queued?`${r.queued} 家客户已开始背调`:'没有需要背调的客户');
+    if(r&&r.lead_ids&&r.lead_ids.length)go(r.lead_ids[0],'enr');},
   agentWorkOpen(id){S.sel=id;const sc=$('#pScroll');if(sc)sc.scrollTop=0;},
-  recResearchScore(v){const [min,inc,st]=String(v||'75:0:0').split(':').map(Number);
-    job('enr','手动启动背调',()=>api('/leads/research-by-score',{method:'POST',json:{min_score:min||75,include_unscored:!!inc,rerun_stale:!!st,limit:8}}),
-      r=>r.queued?`已按推荐启动 ${r.queued} 家（≥${r.min_score}分）深度背调`:`当前没有符合 ≥${r.min_score} 分条件的可执行客户`);},
+  async recResearchScore(v){const [min,inc,st]=String(v||'75:0:0').split(':').map(Number);
+    const r=await job('enr:batch','手动启动背调',()=>api('/leads/research-by-score',{method:'POST',json:{min_score:min||75,include_unscored:!!inc,rerun_stale:!!st,limit:8}}),
+      r=>r.queued?`已按推荐启动 ${r.queued} 家（≥${r.min_score}分）深度背调`:`当前没有符合 ≥${r.min_score} 分条件的可执行客户`);
+    if(r&&r.lead_ids&&r.lead_ids.length)go(r.lead_ids[0],'enr');},
   recGptPreset(idx){
     const sc=S.scenes.lead,f=sc&&sc.flows[sc.fi],l=f&&f.realLead,nm=(l&&l.name)||'Mestar Lighting';
     const ps=[`结合 artdonlighting.com 产品特点和 ${nm} 的业务，起草一段 100 词以内的英文 WhatsApp 破冰消息，突出光学表现与工程交期。`,
