@@ -160,7 +160,7 @@ async def _fetch_registry_and_signals(name: str, domain: str, country: str, city
         'Return ONLY JSON: {"registry":{"reg_id":"","legal_rep":"","founded_date":"","reg_status":"","reg_address":"","source_url":""},"hiring":[""],"project_signals":[""]}'
     )
     try:
-        async with httpx.AsyncClient(timeout=35.0) as client:
+        async with httpx.AsyncClient(timeout=55.0) as client:
             r = await client.post(
                 f"{base}/models/{model}:generateContent",
                 headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
@@ -170,8 +170,10 @@ async def _fetch_registry_and_signals(name: str, domain: str, country: str, city
             return {"status": "error", "registry": {}, "hiring": [], "project_signals": []}
         cand = ((r.json() or {}).get("candidates") or [{}])[0]
         txt = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
-        m = re.search(r"\{[\s\S]*\}", txt)
-        obj = json.loads(m.group(0)) if m else {}
+        pos = txt.find("{")
+        obj = json.JSONDecoder().raw_decode(txt[pos:])[0] if pos >= 0 else {}
+        if not isinstance(obj, dict):
+            obj = {}
         reg = obj.get("registry") if isinstance(obj.get("registry"), dict) else {}
         return {
             "status": "ok",
