@@ -1,0 +1,79 @@
+# Artdon AI Workflow · macOS 应用打包
+# - 改动 mac-app/ 的 PR：在 GitHub 的 Mac 机器上构建，产物上传为 Actions artifact（只验证能打包）
+# - 推送 mac-v* 标签（必须打在已合并的 main 上）：构建并发布到 Releases，文件名固定为 Artdon-AI-Workflow-mac.dmg
+# - 也可以在 Actions 页面手动运行
+name: mac-app
+
+on:
+  pull_request:
+    paths:
+      - "mac-app/**"
+      - ".github/workflows/mac-app.yml"
+  push:
+    tags:
+      - "mac-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mac-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: mac-app/src-tauri -> target
+
+      - name: Install Tauri CLI
+        run: npm install --no-audit --no-fund
+
+      - name: Generate icons from app-icon.png
+        run: npx tauri icon app-icon.png
+
+      - name: Build universal app (Apple Silicon + Intel)
+        run: npx tauri build --target universal-apple-darwin
+
+      - name: Collect dmg
+        run: |
+          set -euo pipefail
+          DMG=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          cp "$DMG" ../Artdon-AI-Workflow-mac.dmg
+          ls -la ../Artdon-AI-Workflow-mac.dmg
+          shasum -a 256 ../Artdon-AI-Workflow-mac.dmg | tee ../Artdon-AI-Workflow-mac.dmg.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Artdon-AI-Workflow-mac
+          path: |
+            Artdon-AI-Workflow-mac.dmg
+            Artdon-AI-Workflow-mac.dmg.sha256
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/mac-v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Artdon-AI-Workflow-mac.dmg Artdon-AI-Workflow-mac.dmg.sha256 \
+            --title "Artdon AI Workflow for Mac ${GITHUB_REF_NAME#mac-v}" \
+            --notes "macOS 应用外壳（Apple Silicon + Intel 通用版），窗口打开 https://raxlio.com，网页更新后无需重装。安装方法见仓库 mac-app/README.md。"
