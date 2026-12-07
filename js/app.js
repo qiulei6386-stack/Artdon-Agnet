@@ -91,17 +91,40 @@ function setPopWidth(px){
 
 /* ================= 启动 ================= */
 document.querySelectorAll('#toolbar button').forEach(b=>b.setAttribute('aria-label',b.dataset.tip));
-initAll();build();
+initAll();
+{
+  const uv=loadUiView(),vw=stage.clientWidth,vh=stage.clientHeight;
+  if(uv.scene&&S.scenes[uv.scene])S.scene=uv.scene;
+  if('sel' in uv)S.sel=uv.sel;
+  for(const k in S.scenes){
+    const sc=S.scenes[k],sv=uv.views&&uv.views[k];
+    if(sv&&sv.k>0&&(sv.touched||(sv.sw===vw&&sv.sh===vh))){sc.view={x:sv.x,y:sv.y,k:sv.k};sc.fitted=true;sc.touched=!!sv.touched;}
+  }
+}
+build();
 S.running=false;S.started=false;
 let _ls='zh',_th='dark';try{_ls=localStorage.getItem('sl_lang')||'zh';_th=localStorage.getItem('sl_theme')||'dark';}catch(_){}
 setTheme(_th);S.lang='zh';if(_ls==='en')setLang('en');
+let _lastViewK='',_pvT=null;
+function persistView(imm){
+  const sc=cur();if(!sc||!posUser())return;
+  const rl=sc.flows[sc.fi]&&sc.flows[sc.fi].realLead,lid=rl&&rl.id?rl.id:null;
+  const v=sc.view,vx=Math.round(v.x),vy=Math.round(v.y),vk=+v.k.toFixed(4);
+  const sig=`${S.scene}|${S.sel}|${lid||''}|${vx},${vy},${vk},${sc.touched?1:0}`;
+  if(sig===_lastViewK&&!imm)return;
+  const write=()=>{_lastViewK=sig;const patch={scene:S.scene,sel:S.sel,views:{[sc.id]:{x:vx,y:vy,k:vk,touched:!!sc.touched,sw:stage.clientWidth,sh:stage.clientHeight}}};if(lid)patch.leadId=lid;saveUiView(patch);};
+  clearTimeout(_pvT);
+  if(imm)write();else _pvT=setTimeout(write,300);
+}
+window.addEventListener('pagehide',()=>persistView(true));
+window.addEventListener('beforeunload',()=>persistView(true));
 let last=performance.now();S.anim=0;
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.1,(now-last)/1000);last=now;
   S.anim=(S.anim||0)+dt;
   if(S.running)tick(dt*S.speed);
-  try{render();}catch(err){if(!S._errShown){S._errShown=1;console.error(err);}}
+  try{render();persistView(false);}catch(err){if(!S._errShown){S._errShown=1;console.error(err);}}
 }
 requestAnimationFrame(frame);
 /* 自测钩子：按模拟时钟快进（不影响演示） */

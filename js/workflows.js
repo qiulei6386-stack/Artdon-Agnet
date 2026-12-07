@@ -85,6 +85,7 @@ const WF=window.WF={
   /* 服务器上的布局：本机有还没存上去的改动时以本机为准并补存；否则只有内容不同（例如在另一台设备上改过）才应用 */
   applyServerWorkflows(){
     const list=B.workflows||[],local=loadNodePos();let changed=false;
+    if(typeof saveWfCache==='function')saveWfCache(list.filter(w=>!w.is_builtin));
     for(const wf of list){
       const k=wf.wf_key;
       if(!wf.is_builtin&&(!S.scenes[k]||S.scenes[k]._sig!==sigOf(wf))){syncCustomScene(wf);S.scenes[k]._sig=sigOf(wf);if(k===S.scene)changed=true;}
@@ -105,5 +106,17 @@ Object.assign(A,{
   wfEdit(k){A.wfbOpen(k);},
   wfSwitch(k){A.scene(k);renderScenesBar();}
 });
+{
+  const cached=typeof loadWfCache==='function'?loadWfCache():[],uv=typeof loadUiView==='function'?loadUiView():{};
+  if(B.tok&&cached.length){
+    for(const wf of cached){if(!wf.is_builtin&&!S.scenes[wf.wf_key]){syncCustomScene(wf);S.scenes[wf.wf_key]._sig=sigOf(wf);}}
+    if(uv.scene&&S.scenes[uv.scene]&&S.scene!==uv.scene){
+      S.scene=uv.scene;
+      const sc=S.scenes[uv.scene],sv=uv.views&&uv.views[uv.scene];
+      if(sv&&sv.k>0&&(sv.touched||(sv.sw===stage.clientWidth&&sv.sh===stage.clientHeight))){sc.view={x:sv.x,y:sv.y,k:sv.k};sc.fitted=true;sc.touched=!!sv.touched;}
+      if(typeof build==='function')build();
+    }
+  }
+}
 renderScenesBar();
 })();

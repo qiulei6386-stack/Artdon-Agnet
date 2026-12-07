@@ -48,15 +48,18 @@ function mapLeadToFlow(sc,l){
 SAPI.syncCanvasFromReal=function(){
   const sc=S.scenes.lead;if(!sc||!B.tok)return;
   const prev=sc.flows[sc.fi],prevId=prev&&prev.realLead?prev.realLead.id:null;
+  const savedId=!initialDone&&typeof loadUiView==='function'?loadUiView().leadId:null;
   sc.flows=(B.leads.length?B.leads:[BLANK]).map(l=>mapLeadToFlow(sc,l));
   let idx=prevId?sc.flows.findIndex(f=>f.realLead.id===prevId):-1;
+  if(idx<0&&savedId)idx=sc.flows.findIndex(f=>f.realLead.id===savedId);
   if(idx<0)idx=Math.max(0,sc.flows.findIndex(f=>needsMe(sc,f)));
   sc.fi=idx;
   const run=B.runs.find(r=>r.status==='running'),src=sc.agg.src;
   if(run||B.busy.src)running(src,'src',B.busy.src||'联网搜客中',10);
   else{delete B.t0.src;Object.assign(src,B.campaigns.some(c=>c.enabled)?{status:'wait',label:'每日巡航中',progress:1}:{status:'done',label:'已就绪',progress:1});}
   if(!initialDone){initialDone=true;
-    if(!S.sel&&S.scene==='lead'){const fr=B.leads.length?frontier(sc,sc.flows[sc.fi]):null;S.sel=fr?fr.id:'src';}}
+    const uv=typeof loadUiView==='function'?loadUiView():{};
+    if(!('sel' in uv)&&S.sel===null&&S.scene==='lead'){const fr=B.leads.length?frontier(sc,sc.flows[sc.fi]):null;S.sel=fr?fr.id:'src';}}
   if(S.scene==='lead'&&!els.n.src)build();
   /* 后端有任务在跑时每 3 秒刷新一次，跑完自动停 */
   const rsActive=Object.values(B.rsStates||{}).some(s=>s&&(s.task_status==='running'||s.task_status==='queued'));
