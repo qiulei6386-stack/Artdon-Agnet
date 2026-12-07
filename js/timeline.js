@@ -201,7 +201,7 @@ function render(){
     <div class="tl-fbar">
       ${pills.map(([k,l])=>`<button class="tl-pill${ST.filter===k?' on':''}" data-tl="flt:${k}">${l}</button>`).join('')}
       <button class="sm" data-tl="sort">${ST.sort==='desc'?'时间倒序 ↓':'时间正序 ↑'}</button>
-      <input class="tl-search" id="tlQ" value="${esc(ST.q)}" placeholder="搜索公司、域名、国家、摘要…">
+      <input class="tl-search" id="tlQ" type="search" name="tl_kw_filter" autocomplete="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" value="${esc(ST.q)}" placeholder="搜索公司、域名、国家、摘要…">
     </div>
     ${ST.autoNotice?`<div class="tl-note"><span>💡 ${esc(ST.autoNotice)}</span>${quickDays}</div>`:''}
     <div class="tl-body">${body}</div>`;

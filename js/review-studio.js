@@ -95,7 +95,7 @@ function renderAll(){
     <div class="rv-main">
       <div class="rv-left">
         <div class="rv-ctrl">
-          <input id="rvQ" value="${esc(ST.q)}" placeholder="搜索公司、域名、国家…">
+          <input id="rvQ" type="search" name="rv_kw_filter" autocomplete="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')" value="${esc(ST.q)}" placeholder="搜索公司、域名、国家…">
           <div class="rv-flt">${flts.map(([k,t])=>`<button class="${ST.flt===k?'on':''}" data-rv="flt:${k}">${t}</button>`).join('')}</div>
           <div class="rv-qsel">
             <button class="sm" data-rv="sel85">全选 ≥85分</button>
