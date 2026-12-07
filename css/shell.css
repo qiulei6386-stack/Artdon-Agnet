@@ -17,6 +17,7 @@
 .sd-f button{flex:1;padding:2px 4px;font-size:12px;color:var(--mut)}
 .sd-f button.on{border-color:var(--acc);color:var(--fg);background:rgba(125,139,255,.14)}
 #sdList{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px 4px;display:flex;flex-direction:column;gap:4px}
+#sdList>*{flex-shrink:0}
 .sd-it{display:grid;grid-template-columns:22px 1fr auto;column-gap:7px;row-gap:1px;align-items:center;width:100%;text-align:left;white-space:normal;padding:7px 8px;background:transparent;border-color:transparent;border-radius:9px;position:relative}
 .sd-it:hover{background:var(--panel2)}
 .sd-it.on{background:rgba(125,139,255,.13);border-color:rgba(125,139,255,.55)}
