@@ -6,11 +6,18 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 BLOCKED_EXACT = {
-    "facebook.com", "linkedin.com", "instagram.com", "youtube.com", "tiktok.com",
+    "facebook.com", "linkedin.com", "instagram.com", "youtube.com", "youtu.be", "tiktok.com",
     "twitter.com", "x.com", "pinterest.com", "reddit.com", "wikipedia.org",
     "alibaba.com", "made-in-china.com", "globalsources.com", "google.com",
     "tokopedia.com", "tiki.vn", "trustpilot.com", "kompass.com", "dnb.com",
     "zoominfo.com", "vertexaisearch.cloud.google.com",
+    "discord.com", "discord.gg", "t.me", "telegram.me", "telegram.org",
+    "wa.me", "whatsapp.com", "line.me", "zalo.me", "linktr.ee", "linktree.com",
+    "beacons.ai", "bit.ly", "tinyurl.com", "goo.gl", "twitch.tv", "patreon.com",
+    "ko-fi.com", "github.com", "medium.com", "blogspot.com", "wordpress.com",
+    "taobao.com", "1688.com", "aliexpress.com", "bukalapak.com", "blibli.com",
+    "qoo10.sg", "carousell.com", "carousell.sg", "carousell.com.my",
+    "mudah.my", "lelong.com.my", "sendo.vn", "kaidee.com", "pantip.com",
 }
 BLOCKED_PREFIXES = ("amazon.", "shopee.", "lazada.", "yelp.", "yellowpages.", "tripadvisor.")
 JUNK_EMAIL_RE = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|css|js)$|example\.com|sentry|wixpress|noreply|no-reply", re.I)
