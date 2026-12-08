@@ -22,6 +22,18 @@ TLD_COUNTRY = {"vn": "Vietnam", "th": "Thailand", "sg": "Singapore", "my": "Mala
 PHONE_COUNTRY = {"84": "Vietnam", "66": "Thailand", "65": "Singapore", "60": "Malaysia", "62": "Indonesia", "63": "Philippines",
                  "855": "Cambodia", "856": "Laos", "95": "Myanmar", "61": "Australia", "971": "United Arab Emirates", "49": "Germany", "44": "United Kingdom"}
 PLATFORM_KINDS = ("linkedin_company", "youtube_channel", "youtube_video", "instagram_profile")
+LIGHTING_RE = re.compile(
+    r"light|lamp|led\b|luminair|fixture|downlight|spotlight|tracklight|chandelier|pendant|sconce|"
+    r"illumination|đèn|chiếu sáng|โคมไฟ|แสงสว่าง|lampu|pencahayaan|照明|灯具|灯饰",
+    re.I,
+)
+GENERIC_TITLES = {"home", "homepage", "welcome", "index", "main", "untitled", "official site", "official website", "start", "page"}
+
+
+def is_lighting_relevant(crawled: dict[str, Any]) -> bool:
+    pages_txt = " ".join(p.get("text", "") for p in (crawled.get("pages") or [])[:3])[:3000]
+    blob = " ".join(filter(None, [crawled.get("domain") or "", crawled.get("title") or "", pages_txt]))
+    return bool(LIGHTING_RE.search(blob))
 
 
 def locate(crawled: dict[str, Any]) -> dict[str, Any]:
@@ -115,6 +127,9 @@ class Verifier:
         crawled = await self.crawl(site)
         if not crawled.get("reachable"):
             return {"verify_status": "unreachable", "verify_reason": f"官网无法访问：{crawled.get('error', '')}", "verified_domain": crawled.get("domain", "")}
+        if not self.cfg.get("sample") and not is_lighting_relevant(crawled):
+            return {"verify_status": "irrelevant", "verify_reason": "官网内容与照明业务无关（已自动过滤）",
+                    "verified_domain": crawled["domain"], "verified_url": crawled["final_url"]}
         out = {"verify_status": "verified", "verify_reason": f"官网可访问：{crawled['final_url']}", "verified_domain": crawled["domain"],
                "verified_url": crawled["final_url"], "located_json": locate(crawled), "_crawled": crawled}
         if kind in PLATFORM_KINDS:
@@ -141,8 +156,13 @@ def create_lead(cur: Any, run: dict[str, Any], hit: dict[str, Any], v: dict[str,
     cfg, crawled, loc = run["config_json"], v["_crawled"], v["located_json"]
     tz = ZoneInfo(cfg["market"]["timezone"] or "UTC")
     offset = int((datetime.now(timezone.utc).astimezone(tz).utcoffset().total_seconds()) // 3600)
-    name = hit.get("claimed_name") if hit["source_kind"] not in PLATFORM_KINDS else ""
-    name = (name or crawled.get("title") or crawled["domain"]).split("|")[0].split(" - ")[0].strip()[:120]
+    raw_claimed = (hit.get("claimed_name") or "").strip() if hit["source_kind"] not in PLATFORM_KINDS else ""
+    raw_title = (crawled.get("title") or "").split("|")[0].split(" - ")[0].strip()
+    name = raw_claimed if (raw_claimed and raw_claimed.lower() not in GENERIC_TITLES) else raw_title
+    if not name or name.lower() in GENERIC_TITLES or len(name) <= 2:
+        stem = crawled["domain"].split(".")[0]
+        name = stem.capitalize() if len(stem) > 2 else crawled["domain"]
+    name = name[:120]
     email0 = (crawled.get("emails") or [""])[0]
     phone0 = (crawled.get("phones") or [""])[0]
     country = loc.get("country") or ""

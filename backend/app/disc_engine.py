@@ -221,8 +221,11 @@ async def execute(run_id: int, only: list[int] | None = None) -> None:
                     rcfg, desc = expand_cfg_for_round(cfg, rounds_used)
                     await event(run_id, "round_expand", f"第 {rounds_used - 1} 轮净新增 {cur_new} 家，未达保底 {min_new} 家（上限 {target_new} 家）→ 自动启动{desc}")
                     known_doms, gz_dom_map, gz_name_map, excl_doms, excl_names = _known_leads(rcfg["market"]["country"], run_id)
+                    dead = {f"{r['channel']}:{r['method']}" for r in (_q("SELECT channel, method FROM discovery_channel_runs WHERE run_id=%s AND status IN ('quota','unauthorized','not_configured')", (run_id,), many=True) or [])}
                     crs2 = []
                     for key in plan_methods(rcfg):
+                        if key in dead:
+                            continue
                         ch, method = key.split(":")
                         row = _q("""INSERT INTO discovery_channel_runs (run_id, channel, method, provider, attempt, user_terms)
                                     VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
@@ -265,11 +268,16 @@ async def _finish(run: dict[str, Any], rounds_used: int = 1, pre_deduped: int = 
     prior_ok = _q("SELECT 1 FROM discovery_channel_runs WHERE run_id=%s AND status IN ('ok','zero') LIMIT 1", (run["id"],), one=True)
     status = "done" if st["channels"] and len(ok) == len(st["channels"]) else ("partial" if (ok or prior_ok) else "failed")
     details = _q("SELECT title AS name, verified_domain AS domain, outcome AS status, lead_id FROM discovery_hits WHERE run_id=%s ORDER BY id", (run["id"],), many=True)
+    grouped_err: dict[str, list[str]] = {}
+    for k, v in st["channels"].items():
+        if v["status"] in FAILED:
+            grouped_err.setdefault(str(v["error"] or "失败"), []).append(CHANNEL_ZH.get(k.split(":")[0], k))
+    err_summary = "；".join(f"{'/'.join(ch_names)}：{msg[:110]}" for msg, ch_names in grouped_err.items())[:240]
     _q("""UPDATE lead_discovery_runs SET status=%s, stats_json=%s::jsonb, found_raw=%s, verified_sites=%s, created_leads=%s, skipped_duplicates=%s,
               details_json=%s::jsonb, error=%s, finished_at=NOW(), heartbeat_at=NOW() WHERE id=%s""",
        (status, json.dumps(st, ensure_ascii=False), sum(st["channel_hits"].values()),
         len({d["domain"] for d in details if d["domain"]}), st["new"], st["existing"], json.dumps(details, ensure_ascii=False, default=str),
-        "；".join(f"{k}：{v['error']}" for k, v in st["channels"].items() if v["status"] in FAILED)[:240], run["id"]))
+        err_summary, run["id"]))
     if run.get("campaign_id"):
         _q("UPDATE lead_search_campaigns SET last_run_at = NOW() WHERE id = %s", (run["campaign_id"],))
     # 初筛：只用已保存的证据重新计分；首次达到阈值才自动建立深度背调任务（不再对每家新客户自动背调）

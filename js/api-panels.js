@@ -55,7 +55,7 @@ function pSrc(){
   const det=run?loadRunDet(run.id):null,comps=(det&&det.companies)||[];
   const found=comps.filter(c=>c.lead_id&&(c.outcome==='new'||c.outcome==='existing'||c.legacy_status==='created'));
   const chips=found.length?`<div class="run-chips">${found.slice(0,4).map(x=>`<button class="run-chip" data-act="discViewResearch" data-v="${x.lead_id}" title="${esc(x.domain||'')}"><b>${esc(x.name)}</b><span class="mut">${x.outcome==='existing'?'已有':'新增'}</span></button>`).join('')}${found.length>4?`<button class="run-chip" data-act="agOpen" data-v="run:${run.id}">+${found.length-4}</button>`:''}</div>`:'';
-  const lastAt=run?(run.finished&&run.finished.local)||(run.started&&run.started.local)||fmtTime(run.finished_at||run.started_at):'—';
+  const lastAt=run?(run.finished&&(run.finished.bjt||run.finished.local))||(run.started&&(run.started.bjt||run.started.local))||fmtTime(run.finished_at||run.started_at):'—';
   const sum=run?meta([`#${run.id} ${esc(run.country||'—')}`,`候选 ${run.candidates??run.verified_sites??0}`,`新增 <b>${run.new??run.created_leads??0}</b>`,`已有 ${run.existing??run.skipped_duplicates??0}`]):'暂无运行记录';
   const top=live.length?hero('run',`正在搜索：运行 #${live.map(r=>r.id).join('、#')}`,`各渠道查询与官网核验会实时更新；命中 ≥${cfg.auto_research_min_score} 分将自动背调。`,live.map(r=>btn(`查看运行 #${r.id}`,'agOpen','run:'+r.id,1)).join(''),1)
     :busy?hero('run',esc(busy),'','',1)

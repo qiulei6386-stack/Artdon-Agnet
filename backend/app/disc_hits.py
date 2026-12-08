@@ -86,7 +86,9 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
         outcome, reason, lead_id, review = "unverified", v["verify_reason"], None, {}
         with pool.connection() as conn:
             with conn.cursor() as cur:
-                if v["verify_status"] == "verified":
+                if v["verify_status"] == "irrelevant":
+                    outcome = "irrelevant"
+                elif v["verify_status"] == "verified":
                     dom = v["verified_domain"]
                     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (dom,))  # 同一官网同时只允许一个事务决定新增或关联
                     existing = find_by_domain(cur, dom)
@@ -151,7 +153,7 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
         await event(run["id"], "verify", f"{CHANNEL_ZH[ch]} · {h['title'] or h['url']}：{v['verify_reason']}", ch, h["channel_run_id"], h["id"],
                     payload={"status": v["verify_status"]})
         first_new = outcome == "new" and reason == "新公司，已进入待确认"
-        msg = {"new": "新增待确认客户" if first_new else "补充来源证据", "existing": "发现已有客户（只增加来源记录）", "pending_review": "待人工确认", "skipped": "跳过", "unverified": "未核验，保留待复查"}[outcome]
+        msg = {"new": "新增待确认客户" if first_new else "补充来源证据", "existing": "发现已有客户（只增加来源记录）", "pending_review": "待人工确认", "skipped": "跳过", "irrelevant": "已过滤无关网站", "unverified": "未核验，保留待复查"}[outcome]
         await event(run["id"], "lead_new" if first_new else "match", f"{msg}：{h['title'] or h['url']} · {reason}", ch, h["channel_run_id"], h["id"], lead_id)
 
 
