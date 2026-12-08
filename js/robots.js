@@ -40,6 +40,7 @@ function robotSVG(scene,id,slot){
     `<circle class="rb-orbit-2" cx="26" cy="26" r="20.5" stroke-dasharray="18 22 10 18"/>`+
     `<ellipse class="rb-thrust" cx="26" cy="48.5" rx="9.5" ry="2.2"/>`+
     RB_WORK+`<g class="rb-all">${body}</g>`+
+    `<g class="rb-link"><circle cx="9" cy="14" r="1.5"/><path d="M5.2 14.8a4 4 0 0 1 3-4.4"/><path d="M1.6 15.6a7.6 7.6 0 0 1 5.8-8.6"/></g>`+
     `<g class="rb-medallion"><circle class="rb-med-bg" cx="44" cy="44" r="7.2"/><g class="rb-tool">${RB_ROLE[r[0]]||RB_ROLE.gear}</g></g>`+
     `<g class="rb-flag rb-flag-rev"><polygon points="45,4 50.5,9.5 45,15 39.5,9.5"/><path d="M45 6.8v3.1M45 11.4v.5"/></g>`+
     `<g class="rb-flag rb-flag-fail"><circle cx="45" cy="9.5" r="5.2"/><path d="M45 6.8v3.1M45 11.4v.5"/></g>`+

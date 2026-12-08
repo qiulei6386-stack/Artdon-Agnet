@@ -1,0 +1,132 @@
+/* AGENT 外观（8 种，[data-skin] 作用于 #nodes 与面板预览）+ 联动同步效果。卡片占位始终是同一个矩形，所以布局与连线不受外观影响 */
+
+/* ============ 共用：用两层伪元素画异形卡片（外层 = 描边色，内层 = 底色），发光用 drop-shadow 跟随外形 ============ */
+[data-skin=hex] .node:not(.res),[data-skin=armor] .node:not(.res),[data-skin=slant] .node:not(.res),[data-skin=orb] .node:not(.res){
+  background:none;border-color:transparent;box-shadow:none;border-radius:0;isolation:isolate}
+[data-skin=hex] .node:not(.res)::before,[data-skin=armor] .node:not(.res)::before,[data-skin=hex] .node:not(.res)::after,[data-skin=armor] .node:not(.res)::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;border-radius:0;animation:none;opacity:1}
+[data-skin=hex] .node:not(.res)::before,[data-skin=armor] .node:not(.res)::before{inset:-1px;background:linear-gradient(160deg,var(--hc),rgba(56,189,248,.16) 45%,var(--hc))}
+[data-skin=hex] .node:not(.res)::after,[data-skin=armor] .node:not(.res)::after{inset:.5px;
+  background:repeating-linear-gradient(0deg,rgba(125,211,252,.022) 0 1px,transparent 1px 4px),linear-gradient(158deg,rgba(15,28,50,.985),rgba(7,12,24,.99) 70%)}
+[data-skin=hex] .node.st-run::after,[data-skin=armor] .node.st-run::after{
+  background:linear-gradient(180deg,transparent,rgba(125,211,252,.16) 50%,transparent) 0 -60px/100% 54px no-repeat,linear-gradient(158deg,rgba(13,38,68,.985),rgba(7,15,30,.99) 72%);animation:sk-scan 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
+[data-skin=hex] .node.st-run,[data-skin=armor] .node.st-run,[data-skin=orb] .node.st-run{filter:drop-shadow(0 0 calc(5px + 8px*var(--pulse,0)) rgba(56,189,248,.6))}
+[data-skin=hex] .node.st-rev,[data-skin=armor] .node.st-rev,[data-skin=orb] .node.st-rev{filter:drop-shadow(0 0 calc(4px + 7px*var(--pulse,0)) rgba(251,191,36,.55))}
+[data-skin=hex] .node.sel,[data-skin=armor] .node.sel,[data-skin=orb] .node.sel{filter:drop-shadow(0 0 9px rgba(125,211,252,.85))}
+
+/* —— ① 蜂巢六边：左右收尖 —— */
+[data-skin=hex] .node:not(.res){padding:12px 30px 0}
+[data-skin=hex] .node:not(.res)::before,[data-skin=hex] .node:not(.res)::after{clip-path:polygon(24px 0,calc(100% - 24px) 0,100% 50%,calc(100% - 24px) 100%,24px 100%,0 50%)}
+[data-skin=hex] .node .bar{left:30px;right:30px}
+[data-skin=hex] .node .n-rz{right:26px}
+
+/* —— ② 切角装甲：对角切掉，左上一条斜向能量棱 —— */
+[data-skin=armor] .node:not(.res)::before,[data-skin=armor] .node:not(.res)::after{clip-path:polygon(20px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%,0 20px)}
+[data-skin=armor] .node:not(.res)::before{background:linear-gradient(135deg,var(--hc) 0 26px,rgba(56,189,248,.14) 26px 62%,var(--hc))}
+[data-skin=armor] .node .nm{letter-spacing:.06em}
+[data-skin=armor] .node .n-rz{right:22px;bottom:3px}
+[data-skin=armor] .node .bar{right:28px}
+
+/* —— ③ 疾速斜切：平行四边形 + 左侧能量条（真实边框，直接用 box-shadow 发光）—— */
+[data-skin=slant] .node:not(.res){padding:12px 26px 0 30px}
+[data-skin=slant] .node:not(.res)::before{content:"";position:absolute;inset:0 7px;z-index:-1;pointer-events:none;opacity:1;animation:none;border-radius:5px;transform:skewX(-9deg);
+  border:1px solid var(--hc);background:linear-gradient(120deg,rgba(15,30,54,.985),rgba(7,12,24,.99) 75%);box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 22px rgba(56,189,248,.05)}
+[data-skin=slant] .node:not(.res)::after{content:"";position:absolute;inset:0 auto 0 8px;width:6px;z-index:-1;pointer-events:none;opacity:1;animation:none;border-radius:3px 0 0 3px;transform:skewX(-9deg);
+  background:linear-gradient(180deg,var(--hc),transparent 130%)}
+[data-skin=slant] .node.st-run::before{box-shadow:0 10px 26px rgba(0,0,0,.5),0 0 calc(8px + 16px*var(--pulse,0)) rgba(56,189,248,calc(.2 + .25*var(--pulse,0))),inset 0 0 26px rgba(56,189,248,.1)}
+[data-skin=slant] .node.st-run::after{background:linear-gradient(180deg,#e0f2fe,#38bdf8 40%,transparent 130%);box-shadow:0 0 12px #38bdf8}
+[data-skin=slant] .node.sel::before{border-color:#7dd3fc;box-shadow:0 0 0 1px rgba(56,189,248,.7),0 0 26px rgba(56,189,248,.3),0 12px 30px rgba(0,0,0,.55)}
+[data-skin=slant] .node .bar{left:30px;right:30px;transform:skewX(-9deg)}
+[data-skin=slant] .node .n-rz{right:16px}
+
+/* —— ④ 能量胶囊：圆头舱体，机器人在发光圆舱里 —— */
+[data-skin=capsule] .node:not(.res){border-radius:67px;padding:12px 30px 0 18px}
+[data-skin=capsule] .node:not(.res)::before{display:none}
+[data-skin=capsule] .node:not(.res)::after{border-radius:67px}
+[data-skin=capsule] .node .ic{border-radius:50%;border-color:var(--hc);box-shadow:0 0 0 3px rgba(56,189,248,.08),inset 0 0 10px rgba(56,189,248,.2)}
+[data-skin=capsule] .node.st-run .ic{box-shadow:0 0 0 3px rgba(56,189,248,.16),0 0 14px rgba(56,189,248,.5),inset 0 0 10px rgba(56,189,248,.3)}
+[data-skin=capsule] .node .bar{left:52px;right:52px}
+[data-skin=capsule] .node .n-rz{right:34px;bottom:7px}
+
+/* —— ⑤ 全息圆核：圆形能量核心 + 右侧悬浮文字 —— */
+[data-skin=orb] .node:not(.res){padding:14px 8px 0 146px;border-radius:67px 10px 10px 67px;background:linear-gradient(90deg,transparent 96px,rgba(8,14,27,.78) 150px,rgba(8,14,27,.42))}
+[data-skin=orb] .node:not(.res)::before,[data-skin=orb] .node:not(.res)::after{content:"";position:absolute;pointer-events:none;z-index:-1;border-radius:50%;opacity:1;animation:none}
+[data-skin=orb] .node:not(.res)::before{left:0;top:0;right:auto;bottom:auto;width:134px;height:134px;background:conic-gradient(from 0deg,var(--hc),transparent 28%,var(--hc) 50%,transparent 78%,var(--hc))}
+[data-skin=orb] .node:not(.res)::after{left:3px;top:3px;right:auto;bottom:auto;width:128px;height:128px;background:radial-gradient(circle at 50% 34%,#16305a,#070c18 72%)}
+[data-skin=orb] .node.st-run::before{animation:sk-spin 3.2s linear infinite}
+[data-skin=orb] .node.st-wait::before,[data-skin=orb] .node.st-rev::before{animation:sk-spin 9s linear infinite}
+[data-skin=orb] .node .ic{position:absolute;left:20px;top:18px;width:94px;height:94px;margin:0;background:none;border:0;box-shadow:none}
+[data-skin=orb] .node .ic .bot{width:100%;height:100%}
+[data-skin=orb] .node .nm{text-shadow:0 1px 6px #040810}
+[data-skin=orb] .node .ty{display:none}
+[data-skin=orb] .node .nf .badge{max-width:74px}
+[data-skin=orb] .node .bar{left:146px;right:10px}
+
+/* —— ⑥ 星芒徽章：叶片形卡片，机器人身后是旋转的星芒 —— */
+[data-skin=star] .node:not(.res){border-radius:24px 5px 24px 5px}
+[data-skin=star] .node:not(.res)::before{content:"";inset:auto;right:14px;top:-10px;width:20px;height:20px;border-radius:0;background:var(--hc);opacity:1;
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:sk-twinkle 2.4s ease-in-out infinite}
+[data-skin=star] .node:not(.res)::after{border-radius:24px 5px 24px 5px}
+[data-skin=star] .node .ic{background:none;border:0;box-shadow:none;isolation:isolate}
+[data-skin=star] .node .ic::before{content:"";position:absolute;inset:-13px;z-index:-1;background:linear-gradient(160deg,var(--hc),rgba(56,189,248,.1));opacity:.55;
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);animation:sk-spin 26s linear infinite}
+[data-skin=star] .node.st-run .ic::before{opacity:.9;animation-duration:5s}
+[data-skin=star] .node.st-idle .ic::before{opacity:.28;animation:none}
+
+/* —— ⑦ 线框终端：透明虚线框 + 等宽字 —— */
+[data-skin=wire] .node:not(.res){background:rgba(8,14,27,.34);border:1px dashed var(--hc);border-radius:2px;box-shadow:none}
+[data-skin=wire] .node.st-run{border-style:solid;background:rgba(10,30,56,.5);box-shadow:0 0 calc(6px + 12px*var(--pulse,0)) rgba(56,189,248,calc(.14 + .2*var(--pulse,0)))}
+[data-skin=wire] .node.sel{border-style:solid;border-color:#7dd3fc;box-shadow:0 0 0 1px rgba(56,189,248,.5)}
+[data-skin=wire] .node .nm,[data-skin=wire] .node .tk{font-family:var(--mono);letter-spacing:0}
+[data-skin=wire] .node .nm::before{content:"> ";color:var(--hc)}
+[data-skin=wire] .node .ic{background:none;border:1px dashed rgba(56,189,248,.3);border-radius:2px}
+
+/* 浅色主题：异形卡片的底色换成浅色 */
+html[data-theme=light] [data-skin=hex] .node:not(.res)::after,html[data-theme=light] [data-skin=armor] .node:not(.res)::after{background:linear-gradient(158deg,#fff,#f1f6fd)}
+html[data-theme=light] [data-skin=slant] .node:not(.res)::before{background:linear-gradient(120deg,#fff,#f1f6fd)}
+html[data-theme=light] [data-skin=orb] .node:not(.res){background:linear-gradient(90deg,transparent 96px,rgba(255,255,255,.9) 150px,rgba(255,255,255,.6))}
+html[data-theme=light] [data-skin=orb] .node:not(.res)::after{background:radial-gradient(circle at 50% 34%,#fff,#e3ecf8 72%)}
+html[data-theme=light] [data-skin=orb] .node .nm{text-shadow:none}
+html[data-theme=light] [data-skin=wire] .node:not(.res){background:rgba(255,255,255,.6)}
+
+/* ============ 联动同步：正在交接的一对 AGENT（上游已完成 → 下游在干活）同频显示 ============ */
+.n-lk{display:none;position:absolute;right:18px;top:-10px;z-index:3;align-items:center;gap:3px;padding:1px 7px 1px 6px;border-radius:3px;pointer-events:none;
+  font:700 9.5px var(--mono);letter-spacing:.12em;color:#04121f;background:linear-gradient(90deg,#5eead4,#38bdf8);box-shadow:0 0 calc(4px + 10px*var(--pulse,0)) rgba(94,234,212,.75)}
+.n-lk i{display:block;width:2px;border-radius:1px;background:#04121f;animation:sk-bars .9s ease-in-out infinite}
+.n-lk i:nth-child(1){height:5px}.n-lk i:nth-child(2){height:8px;animation-delay:.15s}.n-lk i:nth-child(3){height:11px;animation-delay:.3s}
+#stage:not(.nosync) .node.lk .n-lk,.sk-prev .node.lk .n-lk{display:inline-flex}
+#stage:not(.nosync) .node.lk:not(.st-run){--hc:#5eead4;border-color:rgba(94,234,212,calc(.4 + .45*var(--pulse,0)))}
+#stage:not(.nosync) [data-skin=hex] .node.lk,#stage:not(.nosync) [data-skin=armor] .node.lk,#stage:not(.nosync) [data-skin=slant] .node.lk,#stage:not(.nosync) [data-skin=orb] .node.lk{border-color:transparent} /* 异形外观的描边在伪元素上，跟随 --hc 变色 */
+/* 机器人头侧的信号波：一对里两台机器人同时发射 */
+.rb-link{display:none;fill:none;stroke:#5eead4;stroke-width:1.5;stroke-linecap:round}
+.rb-link circle{fill:#5eead4;stroke:none}
+.rb-link path{opacity:.15;animation:sk-wave 1.2s ease-out infinite}
+.rb-link path:nth-of-type(2){animation-delay:.25s}
+#stage:not(.nosync) .node.lk .rb-link,.sk-prev .node.lk .rb-link{display:inline}
+/* 连线两端的对接环（随全局时钟同频呼吸）与反向回传的数据点 */
+.e-dock,.e-back{display:none;fill:none;pointer-events:none}
+.e-dock{stroke:#5eead4;stroke-width:1.8;transform-box:fill-box;transform-origin:center;transform:scale(calc(.75 + .8*var(--pulse,0)));opacity:calc(1 - .55*var(--pulse,0));filter:drop-shadow(0 0 4px #5eead4)}
+.e-back{stroke:#99f6e4;stroke-width:1.8;stroke-linecap:round;stroke-dasharray:2 22;opacity:.95}
+#stage.nosync .e-dock,#stage.nosync .e-back{display:none!important}
+#stage.paused .n-lk i,#stage.paused .rb-link path{animation-play-state:paused}
+
+/* ============ 外观选择面板 ============ */
+.sk-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px}
+.sk-tile{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 6px 6px;border-radius:8px;white-space:normal;overflow:hidden;border:1px solid rgba(148,163,184,.14);background:rgba(4,9,20,.6)}
+.sk-tile:hover{border-color:rgba(56,189,248,.6);background:rgba(56,189,248,.08)}
+.sk-tile.on{border-color:#38bdf8;box-shadow:inset 0 0 14px rgba(56,189,248,.14),0 0 12px rgba(56,189,248,.18)}
+.sk-tile b{font-size:12px;font-weight:600}
+.sk-tile.on b::after{content:" ✓";color:#38bdf8}
+.sk-prev{zoom:.58;pointer-events:none;--pulse:.6}
+.sk-prev .node{cursor:default}
+.sk-sync{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(94,234,212,.28);background:rgba(94,234,212,.05);font-size:12.5px;line-height:1.45;cursor:pointer}
+.sk-sync input{width:auto;margin-top:2px}
+.sk-sync small{display:block;color:var(--mut);font-size:11.5px}
+
+@keyframes sk-scan{0%{background-position:0 -60px,0 0}100%{background-position:0 calc(100% + 60px),0 0}}
+@keyframes sk-spin{to{transform:rotate(360deg)}}
+@keyframes sk-twinkle{0%,100%{transform:scale(1) rotate(0);opacity:1}50%{transform:scale(.55) rotate(45deg);opacity:.5}}
+@keyframes sk-bars{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+@keyframes sk-wave{0%{opacity:.1}30%{opacity:1}100%{opacity:.1}}
+#stage.paused .node::before,#stage.paused .node .ic::before{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){[data-skin] .node::before,[data-skin] .node::after,[data-skin] .node .ic::before,.n-lk i,.rb-link path{animation:none!important}}

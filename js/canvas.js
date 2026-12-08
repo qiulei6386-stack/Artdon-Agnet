@@ -10,7 +10,7 @@ function build(){
   for(const e of sc.edges){const g=document.createElementNS(NS,'path'),b=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'path');g.setAttribute('class','e-glow');b.setAttribute('class','e-base');f.setAttribute('class','e-flow');edgeG.append(g,b,f);els.e.push({e,g,b,f});}
   for(const id of sc.order){const d=sc.defs[id],l=sc.lay[id],el=document.createElement('div');el.dataset.id=id;
     if(d.kind==='res'){el.className='node res';el.innerHTML='<span class="nm" style="font-size:13px;font-weight:500"></span>';els.n[id]={el,nm:el.firstChild};}
-    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span><button class="n-go" data-act="agentWorkOpen" data-v="${id}" title="手动派活 · 查看智能推荐">▶ 派活</button></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span>`;
+    else{el.className='node';el.innerHTML=`<div class="nh"><span class="ic"></span><span class="no">${stepNo(sc,id)}</span><span class="nm"></span><span class="ty t-${d.type}" title="${TYPE[d.type][1]}">${TYPE[d.type][0]}</span></div><div class="tk"></div><div class="nf"><span class="badge"></span><span class="oth"></span><span class="pc"></span><button class="n-go" data-act="agentWorkOpen" data-v="${id}" title="手动派活 · 查看智能推荐">▶ 派活</button></div><div class="bar"><i></i></div><span class="n-rz" title="拖拽右下角调大/调小（双击恢复 100%）"></span><span class="n-lk" aria-hidden="true"><i></i><i></i><i></i><b>SYNC</b></span>`;
       els.n[id]={el,nm:el.querySelector('.nm'),ty:el.querySelector('.ty'),bd:el.querySelector('.badge'),tk:el.querySelector('.tk'),oth:el.querySelector('.oth'),pc:el.querySelector('.pc'),go:el.querySelector('.n-go'),bar:el.querySelector('.bar i')};
       el.querySelector('.ic').innerHTML=robotSVG(sc.id,id,'c');el.style.height=d.h+'px';}
     el.style.width=d.w+'px';nodesEl.append(el);}
@@ -125,6 +125,7 @@ function render(){
   }
   /* 能量流速：运行中最快、待审核脉冲、已完成缓慢回流；虚线周期均整除 72，偏移按 72 取模不会跳帧 */
   const off={act:-(clk*64%72),pend:-(clk*22%72),done:-(clk*14%72)};
+  const lk={}; /* 联动同步：正在交接的一对（上游已完成 → 下游在干活）两端都标记 */
   for(const o of els.e){const a=sc.lay[o.e.a],b=sc.lay[o.e.b],d=edgePath(a,b);
     if(o._d!==d){o._d=d;o.g.setAttribute('d',d);o.b.setAttribute('d',d);o.f.setAttribute('d',d);}
     let c='res';
@@ -132,8 +133,10 @@ function render(){
       c=activeRun[o.e.b]?'act':bs==='failed'?'fail':(A1&&(bs==='running'||bs==='queued')&&!B1.held)?'act':(A1&&(bs==='review'||bs==='wait')&&!B1.held)?'pend':(A1&&bs!=='idle')?'done':'idle';}
     if(o._c!==c){o._c=c;o.g.setAttribute('class','e-glow '+c);o.b.setAttribute('class','e-base '+c);o.f.setAttribute('class','e-flow '+c);if(c==='res')o.b.removeAttribute('marker-end');else o.b.setAttribute('marker-end',`url(#m-${c})`);}
     if(off[c]!=null)o.f.setAttribute('stroke-dashoffset',off[c].toFixed(1));
+    if(c==='act'){lk[o.e.a]=lk[o.e.b]=1;}
     fxEdge(o,c);
   }
+  for(const id in vs){const el=els.n[id].el,on=!!lk[id];if(el.classList.contains('lk')!==on)el.classList.toggle('lk',on);}
   renderTop(sc,f);renderSide(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
   fxNodes(sc,f,vs);fxUI();
 }
