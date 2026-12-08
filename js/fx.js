@@ -40,8 +40,12 @@ function fxNodes(sc,f,vs){
 function fxEdge(o,c){
   if(FXS.rm||o.e.res)return;
   if(!o.fx){const mk=(t,cl,r)=>{const e=document.createElementNS(NS,t);e.setAttribute('class',cl);if(r)e.setAttribute('r',r);edgeG.append(e);return e;};
-    o.fx={tr:mk('path','e-trail'),hd:mk('circle','e-comet',4.6),dots:[0,1,2].map(()=>mk('circle','e-dot',2.7))};}
-  const x=o.fx;if(x.d!==o._d){x.d=o._d;x.tr.setAttribute('d',o._d);x.len=o.b.getTotalLength();}
+    o.fx={tr:mk('path','e-trail'),hd:mk('circle','e-comet',4.6),dots:[0,1,2].map(()=>mk('circle','e-dot',2.7)),bk:mk('path','e-back'),dk:[mk('circle','e-dock',7),mk('circle','e-dock',7)]};}
+  const x=o.fx;if(x.d!==o._d){x.d=o._d;x.tr.setAttribute('d',o._d);x.bk.setAttribute('d',o._d);x.len=o.b.getTotalLength();
+    [0,x.len].forEach((at,i)=>{const p=o.b.getPointAtLength(at);x.dk[i].setAttribute('cx',p.x.toFixed(1));x.dk[i].setAttribute('cy',p.y.toFixed(1));});}
+  /* 联动同步：运行中的连线两端显示对接环，数据点沿线反向回传（与正向光脉冲形成双向流） */
+  const sy=c==='act';if(x.sy!==sy){x.sy=sy;const v=sy?'inline':'none';x.bk.style.display=v;x.dk[0].style.display=x.dk[1].style.display=v;}
+  if(sy)x.bk.setAttribute('stroke-dashoffset',(fxClock()*46%72).toFixed(1));
   const pend=c==='pend',act=c==='act'||pend,clk=fxClock(),sp=pend?.14:Math.min(.5,150/Math.max(120,x.len)),nd=pend?1:3;
   if(x.c!==c){x.c=c;for(const d of x.dots)d.setAttribute('class','e-dot'+(pend?' pend':''));}
   for(let i=0;i<3;i++){const d=x.dots[i];

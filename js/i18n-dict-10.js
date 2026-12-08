@@ -198,4 +198,36 @@
 把鼠标移到某个布局上看说明|Hover a layout to read about it
 点击即可切换|click to switch
 缩略图就是这条流程排出来的样子|each thumbnail is this flow arranged that way
-种布局|layouts`);
+种布局|layouts
+AGENT 外观 · 联动同步效果|Agent skins · Linked sync effect
+AGENT 外观|Agent skins
+保存在这台设备上|saved on this device
+HUD 标准|HUD standard
+四角定位框的全息面板|Holo panel with corner brackets
+能量胶囊|Energy capsule
+圆头舱体|Round-ended pod
+机器人在发光圆舱里|the robot sits in a glowing round bay
+蜂巢六边|Hex plate
+左右收尖的六边形装甲片|A hexagonal plate pointed at both ends
+切角装甲|Cut-corner armor
+对角切掉的赛博装甲板|A cyber armor plate with opposite corners cut
+疾速斜切|Speed slant
+向前倾的平行四边形|A forward-leaning parallelogram
+带能量条|with an energy bar
+全息圆核|Holo orb
+圆形能量核心加悬浮文字|A round energy core with floating text
+星芒徽章|Star badge
+机器人身后是旋转的星芒|A star burst spins behind the robot
+线框终端|Wire terminal
+透明虚线框与等宽字|Transparent dashed frame with monospace text
+最轻的一种|the lightest look
+联动同步|Linked sync
+干活时显示联动同步|Show linked sync while agents work
+交接中的一对|A pair that is handing off
+同时亮起|both light up a
+标记和信号波|tag and signal waves
+连线两端出现对接环|docking rings appear at both ends of the link
+并有数据点反向回传|and data points travel back along it
+已开启联动同步效果|Linked sync effect on
+已关闭联动同步效果|Linked sync effect off
+外观已切换为|skin switched to`);
