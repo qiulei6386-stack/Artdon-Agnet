@@ -1,0 +1,10 @@
+[Unit]
+Description=Run raxlio.com backup every day at 03:30 (server time, Asia/Shanghai)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

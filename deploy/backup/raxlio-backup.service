@@ -1,0 +1,12 @@
+[Unit]
+Description=Artdon AI Workflow (raxlio.com) daily backup: PostgreSQL + uploads/pdfs/secrets
+Documentation=https://github.com/qiulei6386-stack/Artdon-Agnet/tree/main/deploy/backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/raxlio-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
