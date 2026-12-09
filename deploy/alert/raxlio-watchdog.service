@@ -1,0 +1,9 @@
+[Unit]
+Description=raxlio.com host watchdog: API reachability, containers, disk, backup, TLS
+Documentation=https://github.com/qiulei6386-stack/Artdon-Agnet/tree/main/deploy/alert
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/raxlio-watchdog.py
+TimeoutStartSec=3min
