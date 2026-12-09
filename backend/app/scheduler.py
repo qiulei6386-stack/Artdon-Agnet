@@ -118,6 +118,11 @@ async def scheduler_loop() -> None:
         except Exception:
             pass
         try:
+            from .alerts import alert_tick  # 告警：内部每 5 分钟才真正检查一次；独立 try，前面出错也照常检查
+            await alert_tick()
+        except Exception:
+            pass
+        try:
             await asyncio.wait_for(_stop_event.wait(), timeout=TICK_SECONDS)
         except asyncio.TimeoutError:
             continue
