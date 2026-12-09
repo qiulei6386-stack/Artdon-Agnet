@@ -57,6 +57,10 @@ RULES: list[tuple[str, str, str, str, int, str]] = [
      "SELECT COUNT(*) AS n FROM lead_discovery_runs WHERE status = 'failed' AND COALESCE(finished_at, started_at) > NOW() - INTERVAL '6 hours'", 1, "warn"),
     ("research_failed", "背调任务失败", "过去 6 小时有深度背调任务失败",
      "SELECT COUNT(*) AS n FROM research_tasks WHERE status = 'failed' AND COALESCE(finished_at, created_at) > NOW() - INTERVAL '6 hours'", 1, "warn"),
+    ("imap_error", "收信失败", "有开启收信的邮箱连接 IMAP 失败（密码改了、客户端专用密码失效或服务商故障）",
+     "SELECT COUNT(*) AS n FROM outreach_mailboxes WHERE enabled AND imap_enabled AND imap_last_error <> ''", 1, "warn"),
+    ("mail_bounced", "开发信被退回", "过去 24 小时有开发信被退回（客户邮箱可能无效）",
+     "SELECT COUNT(*) AS n FROM mail_inbound_log WHERE kind = 'bounce' AND created_at > NOW() - INTERVAL '24 hours'", 1, "warn"),
     ("llm_errors", "模型调用连续出错", "过去 1 小时模型调用失败 ≥ 5 次（可能是额度用完、密钥失效或服务商故障）",
      "SELECT COUNT(*) AS n FROM llm_usage_logs WHERE NOT ok AND created_at > NOW() - INTERVAL '1 hour'", 5, "crit"),
 ]
