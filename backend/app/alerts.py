@@ -1,7 +1,9 @@
 """运维告警：规则检查（每 5 分钟）、去重、仍未恢复提醒、恢复通知，以及每日待办摘要。
 
+- 发送通道按主备顺序：WhatsApp 官方 Cloud API → WhatsApp CallMeBot → 群机器人 Webhook（见 alert_channels.py）
 - 规则只做计数查询，结果超过阈值即「触发」；同一规则触发后只发一次，12 小时仍未恢复再提醒，恢复时发「已恢复」
-- 告警关闭或没有 Webhook 时不检查、不记录状态，这样开启后第一次检查就能把当前的问题发出来
+- 同一轮检查里的多条变化合并成一条消息发送，避免刷屏
+- 告警关闭或没有任何通道时不检查、不记录状态，这样开启后第一次检查就能把当前的问题发出来
 - 每日摘要在设定的整点（北京时间）发一次，同时证明告警通道本身是通的
 - 服务器层面（API 挂掉、磁盘、备份、证书）由主机上的 deploy/alert/raxlio-watchdog.py 检查，记录写进同一张事件表
 """
@@ -30,6 +32,12 @@ DDL = [
            level TEXT NOT NULL DEFAULT 'warn', title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
            sent_ok BOOLEAN NOT NULL DEFAULT FALSE, error TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS ops_alert_events_created ON ops_alert_events (created_at DESC)",
+    "ALTER TABLE ops_alert_config ADD COLUMN IF NOT EXISTS wa_to TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ops_alert_config ADD COLUMN IF NOT EXISTS wa_template TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ops_alert_config ADD COLUMN IF NOT EXISTS wa_lang TEXT NOT NULL DEFAULT 'zh_CN'",
+    "ALTER TABLE ops_alert_config ADD COLUMN IF NOT EXISTS cmb_phone TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ops_alert_config ADD COLUMN IF NOT EXISTS cmb_apikey TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE ops_alert_events ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT ''",
     "INSERT INTO ops_alert_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
 ]
 
@@ -72,17 +80,17 @@ def load_config() -> dict[str, Any]:
         return cur.fetchone() or {"enabled": False, "webhook_url": "", "digest_hour": 9, "rules_json": {}}
 
 
-def record(key: str, kind: str, level: str, title: str, detail: str, ok: bool, err: str, source: str = "app") -> None:
+def record(key: str, kind: str, level: str, title: str, detail: str, ok: bool, err: str, channel: str = "", source: str = "app") -> None:
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("INSERT INTO ops_alert_events (source, key, kind, level, title, detail, sent_ok, error) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (source, key, kind, level, title[:120], detail[:500], ok, err[:200]))
+            cur.execute("INSERT INTO ops_alert_events (source, key, kind, level, title, detail, sent_ok, error, channel) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (source, key, kind, level, title[:120], detail[:500], ok, err[:300], channel))
         conn.commit()
 
 
 def notify(cfg: dict[str, Any], key: str, kind: str, level: str, title: str, lines: list[str]) -> bool:
-    ok, err = ch.send(cfg["webhook_url"], title, lines, level)
-    record(key, kind, level, title, " / ".join(lines), ok, err)
+    ok, err, via = ch.send(cfg, title, lines, level)
+    record(key, kind, level, title, " / ".join(lines), ok, err, via)
     return ok
 
 
@@ -120,39 +128,49 @@ def all_rules() -> list[tuple[str, str, str, int, str]]:
 
 
 def check_once(cfg: dict[str, Any]) -> list[str]:
-    """检查全部规则，按状态变化发送；返回本轮发出的标题。"""
+    """检查全部规则；本轮所有变化合并成一条消息发送，发送成功才更新「已发送」时间。返回本轮发出的标题。"""
     enabled_rules = cfg.get("rules_json") or {}
-    values, now, sent = evaluate(), datetime.now(timezone.utc), []
+    values, now = evaluate(), datetime.now(timezone.utc)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM ops_alert_state")
             state = {r["key"]: r for r in cur.fetchall()}
-        for key, name, desc, thr, level in all_rules():
-            n = values.get(key, -1)
-            if n < 0 or enabled_rules.get(key, True) is False:
-                continue
-            firing, prev = n >= thr, state.get(key) or {}
-            kind = ""
-            if firing and not prev.get("firing"):
-                kind = "fire"
-            elif firing and prev.get("last_sent") and now - prev["last_sent"] > REMIND_AFTER:
-                kind = "remind"
-            elif not firing and prev.get("firing"):
-                kind = "resolve"
-            last_sent = prev.get("last_sent")
-            if kind:
-                title = {"fire": name, "remind": f"{name}（仍未恢复）", "resolve": f"已恢复：{name}"}[kind]
-                lines = [f"> {desc}", f"当前数量：**{n}**" if kind != "resolve" else f"持续了 {_dur(prev.get('since'), now)}", "[打开系统后台](https://raxlio.com/#adm/system)"]
-                if notify(cfg, key, kind, "ok" if kind == "resolve" else level, title, lines):
-                    last_sent = now
-                    sent.append(title)
-                elif kind == "fire":
-                    continue  # 没发出去：保持未触发，下一轮再试
-            since = (prev.get("since") if prev.get("firing") else now) if firing else None
-            with conn.cursor() as cur:
+    changes, upd = [], {}
+    for key, name, desc, thr, level in all_rules():
+        n = values.get(key, -1)
+        if n < 0 or enabled_rules.get(key, True) is False:
+            continue
+        firing, prev = n >= thr, state.get(key) or {}
+        kind = "fire" if firing and not prev.get("firing") else \
+            "remind" if firing and prev.get("last_sent") and now - prev["last_sent"] > REMIND_AFTER else \
+            "resolve" if not firing and prev.get("firing") else ""
+        upd[key] = {"firing": firing, "value": n, "since": (prev.get("since") if prev.get("firing") else now) if firing else None,
+                    "last_sent": prev.get("last_sent"), "kind": kind, "prev_firing": bool(prev.get("firing"))}
+        if kind:
+            icon = {"fire": "🔴" if level == "crit" else "🟠", "remind": "⏰", "resolve": "✅"}[kind]
+            label = {"fire": name, "remind": f"{name}（仍未恢复）", "resolve": f"已恢复：{name}"}[kind]
+            extra = f"当前 **{n}**" if kind != "resolve" else f"持续了 {_dur(prev.get('since'), now)}"
+            changes.append((key, kind, "ok" if kind == "resolve" else level, label, f"{icon} {label} · {extra}", desc))
+    sent: list[str] = []
+    if changes:
+        title = changes[0][3] if len(changes) == 1 else f"{len(changes)} 条告警变化"
+        lines = [c[4] for c in changes] + ([f"> {changes[0][5]}"] if len(changes) == 1 else []) + ["[打开系统后台](https://raxlio.com/#adm/system)"]
+        level = "crit" if any(c[2] == "crit" for c in changes) else changes[0][2]
+        ok, err, via = ch.send(cfg, title, lines, level)
+        for key, kind, lv, label, line, _d in changes:
+            record(key, kind, lv, label, line, ok, err, via)
+            if ok:
+                upd[key]["last_sent"] = now
+            elif kind == "fire":
+                upd[key].update(firing=False, since=None)  # 没发出去：保持未触发，下一轮再试
+        if ok:
+            sent = [c[3] for c in changes]
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for key, u in upd.items():
                 cur.execute("""INSERT INTO ops_alert_state (key, firing, value, since, last_sent, updated_at) VALUES (%s,%s,%s,%s,%s,NOW())
                                ON CONFLICT (key) DO UPDATE SET firing=EXCLUDED.firing, value=EXCLUDED.value, since=EXCLUDED.since,
-                               last_sent=EXCLUDED.last_sent, updated_at=NOW()""", (key, firing, n, since, last_sent))
+                               last_sent=EXCLUDED.last_sent, updated_at=NOW()""", (key, u["firing"], u["value"], u["since"], u["last_sent"]))
         conn.commit()
     return sent
 
@@ -206,7 +224,7 @@ def tick_sync(force: bool = False) -> list[str]:
         return []
     _last_check = time.time()
     cfg = load_config()
-    if not cfg.get("enabled") or not ch.valid_url(cfg.get("webhook_url", "")):
+    if not cfg.get("enabled") or not ch.configured(cfg):
         return []
     sent = check_once(cfg)
     if maybe_digest(cfg):

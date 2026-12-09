@@ -146,3 +146,19 @@
 .al-sw input{width:auto;margin:0}
 .al-main{margin:8px 0 2px;font-size:13.5px;font-weight:600}
 .al-rules td{vertical-align:top}
+.al-ch{border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin:8px 0;background:rgba(148,163,184,.03)}
+.al-ch.ok{border-color:rgba(79,196,139,.35)}
+.al-ch-h,.al-more>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;cursor:default}
+.al-more>summary{cursor:pointer;margin:0}
+.al-more[open]>summary{margin-bottom:8px}
+.al-ch-h i,.al-more>summary i{font-style:normal;font:700 11px var(--mono);width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);color:var(--mut)}
+.al-ch.ok .al-ch-h i,.al-ch.ok>summary i{background:rgba(79,196,139,.2);color:var(--done)}
+.al-ch-h small,.al-more>summary small{flex-basis:100%;margin-left:26px}
+.al-row{display:flex;gap:6px}.al-row input{flex:1}.al-row select{width:auto}
+.al-full{display:block;font-size:12.5px}
+.al-help{margin-top:6px;font-size:12px}
+.al-help summary{cursor:pointer;color:var(--acc)}
+.al-help ol{margin:6px 0 4px;padding-left:18px;line-height:1.7}
+.al-help code{font:12px var(--mono);padding:0 4px;border-radius:3px;background:rgba(148,163,184,.12)}
+.al-test{margin:8px 0;display:grid;gap:4px;font-size:12.5px}
+

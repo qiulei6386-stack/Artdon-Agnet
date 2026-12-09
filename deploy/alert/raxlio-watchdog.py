@@ -2,12 +2,18 @@
 """raxlio.com 主机看门狗（systemd 定时器每 5 分钟运行一次，只用 Python 标准库）。
 
 检查应用自己发现不了的问题：公网能否访问 API、三个容器是否健康、磁盘、每日备份、TLS 证书。
-与应用共用系统后台里设置的群机器人 Webhook（从数据库读取，并在本机缓存一份，数据库挂了也能发）。
+与应用共用系统后台里的告警通道，按主备顺序：WhatsApp 官方 Cloud API → WhatsApp CallMeBot → 群机器人 Webhook。
+通道设置从数据库读取并缓存在本机（令牌仍是加密状态），数据库挂了也能发；官方通道的令牌用服务器上的密钥文件 + openssl 在本机解密。
+同一次检查里的多条变化合并成一条消息。
 状态变化时才发：触发发一次，6 小时仍未恢复再提醒，恢复时发「已恢复」；记录写进 ops_alert_events（来源=服务器）。
 用法：raxlio-watchdog.py [--dry-run]   （--dry-run 只打印检查结果，不发送、不改状态）
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -15,6 +21,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -28,6 +35,8 @@ CONTAINERS = ["backend-api-1", "backend-postgres-1", "backend-redis-1"]
 DISKS = ["/", "/data"]
 DISK_PCT, BACKUP_MAX_AGE_H, TLS_DAYS, REMIND_S, API_FAILS = 85, 26, 14, 6 * 3600, 2
 KEYWORD = "Artdon"
+SECRETS_ENV = "/data/secrets/backend.env"
+LABEL = {"whatsapp": "WhatsApp 官方", "callmebot": "CallMeBot", "webhook": "群机器人"}
 
 
 def sh(args: list[str], stdin: str | None = None, timeout: int = 20) -> tuple[int, str]:
@@ -51,17 +60,104 @@ def lit(text: str) -> str:
 
 def load_cfg() -> dict:
     cache = os.path.join(STATE_DIR, "config.json")
-    rc, out = psql("SELECT enabled, webhook_url FROM ops_alert_config WHERE id = 1;")
+    q = ("SELECT a.enabled, a.webhook_url, a.wa_to, a.wa_template, a.wa_lang, a.cmb_phone, a.cmb_apikey, "
+         "COALESCE(w.enabled, FALSE), COALESCE(w.phone_number_id, ''), COALESCE(w.graph_version, 'v22.0'), COALESCE(w.access_token_enc, '') "
+         "FROM ops_alert_config a LEFT JOIN whatsapp_config w ON w.id = 1 WHERE a.id = 1;")
+    rc, out = psql(q)
     if rc == 0 and out:
-        en, url = (out.split("\t") + [""])[:2]
-        cfg = {"enabled": en == "t", "webhook_url": url}
+        f = (out.split("\t") + [""] * 11)[:11]
+        cfg = {"enabled": f[0] == "t", "webhook_url": f[1], "wa_to": f[2], "wa_template": f[3], "wa_lang": f[4] or "zh_CN", "cmb_phone": f[5],
+               "cmb_apikey": f[6], "wa_enabled": f[7] == "t", "wa_phone_id": f[8], "wa_graph": f[9] or "v22.0", "wa_token_enc": f[10]}
         _write(cache, cfg)
         return cfg
     try:
-        with open(cache) as f:
-            return {**json.load(f), "cached": True}
+        with open(cache) as fh:
+            return {**json.load(fh), "cached": True}
     except Exception:
-        return {"enabled": False, "webhook_url": ""}
+        return {"enabled": False}
+
+
+def fernet_decrypt(token: str) -> str:
+    """解密应用用 Fernet 加密的令牌（密钥 = sha256("totp-v1:" + JWT_SECRET)），AES 部分交给系统 openssl。"""
+    try:
+        with open(SECRETS_ENV) as f:
+            jwt = next(l.split("=", 1)[1].strip().strip('"\'') for l in f if l.startswith("JWT_SECRET="))
+        key = hashlib.sha256(("totp-v1:" + jwt).encode()).digest()
+        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+        if raw[0] != 0x80 or not hmac.compare_digest(hmac.new(key[:16], raw[:-32], hashlib.sha256).digest(), raw[-32:]):
+            return ""
+        p = subprocess.run(["openssl", "enc", "-d", "-aes-128-cbc", "-K", key[16:].hex(), "-iv", raw[9:25].hex()], input=raw[25:-32], capture_output=True, timeout=10)
+        return p.stdout.decode() if p.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def nums(raw: str) -> list[str]:
+    return [p for p in (re.sub(r"\D", "", x) for x in re.split(r"[,，;；\n]+", raw or "")) if 7 <= len(p) <= 15]
+
+
+def wa_text(title: str, lines: list[str]) -> str:
+    body = re.sub(r"\[(.+?)\]\((.+?)\)", r"\1: \2", re.sub(r"\*\*(.+?)\*\*", r"*\1*", "\n".join(lines)))
+    return f"*{KEYWORD} · {title}*\n{body}"
+
+
+def http(url: str, data: dict | None = None, headers: dict | None = None, timeout: int = 15) -> tuple[int, str]:
+    body = json.dumps(data, ensure_ascii=False).encode("utf-8") if data is not None else None
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json; charset=utf-8", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 0, type(e).__name__
+
+
+def send_whatsapp(cfg: dict, title: str, lines: list[str]) -> tuple[bool, str]:
+    token = fernet_decrypt(cfg.get("wa_token_enc", ""))
+    if not token:
+        return False, "解不开 WhatsApp 令牌"
+    url, errs = f"https://graph.facebook.com/{cfg.get('wa_graph') or 'v22.0'}/{cfg['wa_phone_id']}/messages", []
+    flat = re.sub(r"\s{2,}", " ", re.sub(r"\s*\n+\s*", "；", wa_text(title, lines).replace("*", "")))[:1000]
+    for to in nums(cfg.get("wa_to", "")):
+        if cfg.get("wa_template"):
+            msg = {"messaging_product": "whatsapp", "to": to, "type": "template", "template": {"name": cfg["wa_template"], "language": {"code": cfg.get("wa_lang") or "zh_CN"},
+                   "components": [{"type": "body", "parameters": [{"type": "text", "text": flat}]}]}}
+        else:
+            msg = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": wa_text(title, lines)[:4000]}}
+        code, out = http(url, msg, {"Authorization": f"Bearer {token}"})
+        if code >= 300 or '"messages"' not in out:
+            errs.append(f"{to[-4:]}: HTTP {code} {out[:120]}")
+    return not errs, "；".join(errs)
+
+
+def send_callmebot(cfg: dict, title: str, lines: list[str]) -> tuple[bool, str]:
+    q = urllib.parse.urlencode({"phone": "+" + nums(cfg["cmb_phone"])[0], "text": wa_text(title, lines), "apikey": cfg["cmb_apikey"]})
+    code, out = http(f"{cfg.get('cmb_base') or 'https://api.callmebot.com'}/whatsapp.php?{q}", timeout=20)
+    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out))
+    ok = code < 300 and re.search(r"queued|sent", txt, re.I) and not re.search(r"error|invalid|not allowed", txt, re.I)
+    return bool(ok), "" if ok else txt.strip()[:160]
+
+
+def channels(cfg: dict) -> list[str]:
+    out = []
+    if cfg.get("wa_enabled") and cfg.get("wa_phone_id") and cfg.get("wa_token_enc") and nums(cfg.get("wa_to", "")):
+        out.append("whatsapp")
+    if nums(cfg.get("cmb_phone", "")) and cfg.get("cmb_apikey"):
+        out.append("callmebot")
+    if (cfg.get("webhook_url") or "").startswith(("https://", "http://127.0.0.1")):
+        out.append("webhook")
+    return out
+
+
+def send_all(cfg: dict, title: str, lines: list[str], level: str) -> tuple[bool, str, str]:
+    errs = []
+    for c in channels(cfg):
+        ok, err = send_whatsapp(cfg, title, lines) if c == "whatsapp" else send_callmebot(cfg, title, lines) if c == "callmebot" else send(cfg["webhook_url"], title, lines, level)
+        if ok:
+            return True, ("；".join(errs) + "（已改用备用通道）") if errs else "", c
+        errs.append(f"{LABEL[c]}：{err}")
+    return False, "；".join(errs) or "没有配置任何告警通道", ""
 
 
 def payload(url: str, title: str, lines: list[str], level: str) -> dict:
@@ -96,9 +192,9 @@ def send(url: str, title: str, lines: list[str], level: str) -> tuple[bool, str]
     return True, ""
 
 
-def record(key: str, kind: str, level: str, title: str, detail: str, ok: bool, err: str) -> None:
-    psql("INSERT INTO ops_alert_events (source, key, kind, level, title, detail, sent_ok, error) VALUES "
-         f"('host', {lit(key)}, {lit(kind)}, {lit(level)}, {lit(title[:120])}, {lit(detail[:500])}, {'TRUE' if ok else 'FALSE'}, {lit(err[:200])});")
+def record(key: str, kind: str, level: str, title: str, detail: str, ok: bool, err: str, channel: str = "") -> None:
+    psql("INSERT INTO ops_alert_events (source, key, kind, level, title, detail, sent_ok, error, channel) VALUES "
+         f"('host', {lit(key)}, {lit(kind)}, {lit(level)}, {lit(title[:120])}, {lit(detail[:500])}, {'TRUE' if ok else 'FALSE'}, {lit(err[:300])}, {lit(channel)});")
 
 
 # ---------------- 检查：返回 {key: (触发?, 名称, 说明, 级别)} ----------------
@@ -176,26 +272,38 @@ def main() -> int:
         for k, v in res.items():
             print(f"  {k}: {v[2]}")
         return 0
-    active = cfg.get("enabled") and cfg.get("webhook_url", "").startswith(("https://", "http://127.0.0.1"))
+    if not (cfg.get("enabled") and channels(cfg)):
+        _write(path, state)
+        return 0
+    changes = []
     for key, (firing, name, detail, level) in res.items():
-        prev = state.get(key, {})
-        if not active:
-            break
+        prev = state.setdefault(key, {})
         kind = "fire" if firing and not prev.get("firing") else "remind" if firing and now - prev.get("last_sent", now) > REMIND_S \
             else "resolve" if not firing and prev.get("firing") else ""
         if kind:
-            title = {"fire": name, "remind": f"{name}（仍未恢复）", "resolve": f"已恢复：{name}"}[kind]
-            lines = [f"> {detail}" if kind != "resolve" else f"> 持续了约 {int((now - prev.get('since', now)) // 60)} 分钟", f"服务器检查时间：{datetime.now().strftime('%m-%d %H:%M')}"]
-            ok, err = send(cfg["webhook_url"], title, lines, "ok" if kind == "resolve" else level)
-            record(key, kind, "ok" if kind == "resolve" else level, title, detail, ok, err)
-            print(f"  发送 {title}：{'成功' if ok else '失败 ' + err}")
-            if not ok and kind == "fire":
-                continue
-            if ok:
-                prev["last_sent"] = now
-        prev["since"] = (prev.get("since", now) if prev.get("firing") else now) if firing else None
-        prev["firing"] = firing
-        state[key] = {**state.get(key, {}), **prev}
+            label = {"fire": name, "remind": f"{name}（仍未恢复）", "resolve": f"已恢复：{name}"}[kind]
+            icon = {"fire": "🔴" if level == "crit" else "🟠", "remind": "⏰", "resolve": "✅"}[kind]
+            extra = detail if kind != "resolve" else f"持续了约 {int((now - (prev.get('since') or now)) // 60)} 分钟"
+            changes.append((key, kind, "ok" if kind == "resolve" else level, label, f"{icon} {label} · {extra}"))
+        prev["new_since"] = (prev.get("since") or now) if (firing and prev.get("firing")) else (now if firing else None)
+        prev["new_firing"] = firing
+    ok = False
+    if changes:
+        title = changes[0][3] if len(changes) == 1 else f"服务器 {len(changes)} 条告警变化"
+        lines = [c[4] for c in changes] + [f"服务器检查时间：{datetime.now().strftime('%m-%d %H:%M')}"]
+        ok, err, via = send_all(cfg, title, lines, "crit" if any(c[2] == "crit" for c in changes) else changes[0][2])
+        print(f"  发送 {title}：{'成功（' + LABEL.get(via, via) + '）' if ok else '失败 ' + err}")
+        for key, kind, lv, label, line in changes:
+            record(key, kind, lv, label, line, ok, err, via)
+    sent_kinds = {c[0]: c[1] for c in changes}
+    for key, prev in state.items():
+        if "new_firing" not in prev:
+            continue
+        if sent_kinds.get(key) == "fire" and not ok:
+            prev["new_firing"], prev["new_since"] = False, None  # 没发出去：下一次再试
+        if key in sent_kinds and ok:
+            prev["last_sent"] = now
+        prev["firing"], prev["since"] = prev.pop("new_firing"), prev.pop("new_since")
     _write(path, state)
     return 0
 
