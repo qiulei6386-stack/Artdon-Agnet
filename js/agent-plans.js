@@ -3,7 +3,7 @@
 (function(){
 const SAPI=window.__slApi,AG=window.AG;if(!SAPI||!AG)return;
 const {api}=SAPI;
-const TZS=['Asia/Ho_Chi_Minh','Asia/Bangkok','Asia/Singapore','Asia/Kuala_Lumpur','Asia/Jakarta','Asia/Manila','Asia/Shanghai','Asia/Dubai','Europe/Berlin','Europe/London','America/New_York','Australia/Sydney','UTC'];
+const TZS=['Asia/Ho_Chi_Minh','Asia/Bangkok','Asia/Singapore','Asia/Kuala_Lumpur','Asia/Jakarta','Asia/Manila','Africa/Cairo','Africa/Casablanca','Africa/Tunis','Asia/Riyadh','Asia/Shanghai','Asia/Dubai','Europe/Berlin','Europe/London','America/New_York','Australia/Sydney','UTC'];
 const clone=o=>JSON.parse(JSON.stringify(o));
 const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
 const put=(o,p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((a,k)=>a[k]=a[k]||{},o)[last]=v;};
@@ -16,7 +16,7 @@ const chanState=k=>{const c=AG.data.channels.find(x=>x.key===k);return c?AG.st(c
 function newDraft(kind,src){
   const m=(AG.data.meta||{}).markets||[];const base=src?clone(src.config):{market:{country:m[0]?.country||'Vietnam',city:m[0]?.city||'',timezone:m[0]?.timezone||'Asia/Ho_Chi_Minh'},search_lang:'en',
     customer_types:['distributor','contractor','showroom'],product_terms:'commercial lighting, track spotlight',local_synonyms:'',exclude_terms:'residential',
-    channels:{web:{enabled:true,sources:['company_site']},linkedin:{enabled:false,modes:['web_search']},instagram:{enabled:false},youtube:{enabled:false}},min_new:5,target_new:8,max_rounds:3,per_channel_limit:2,sample:''};
+    channels:{web:{enabled:true,sources:['company_site']},linkedin:{enabled:false,modes:['web_search']},instagram:{enabled:false},youtube:{enabled:false}},min_new:5,target_new:8,max_rounds:2,per_channel_limit:2,sample:''};
   delete base.summary;delete base.legacy_migrated;
   const rule=src&&src.rule&&src.rule.kind?clone(src.rule):{kind:'weekly',days:[0],time:'09:30',timezone:base.market.timezone};
   if(!rule.days)rule.days=[0];if(!rule.time)rule.time='09:30';

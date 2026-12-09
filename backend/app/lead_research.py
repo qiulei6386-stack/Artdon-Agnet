@@ -13,7 +13,10 @@ from .db import pool
 from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
-from .free_intel_service import fetch_free_deep_intel, merge_free_intel
+from .free_intel_service import REGISTRY_HINTS, fetch_free_deep_intel, merge_free_intel
+from .gemini_guard import (
+    check_grounding_budget, log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config,
+)
 from .llm_service import run_task
 from .social_intel_service import fetch_lead_social_intel, merge_social_intel, pick_best_email_and_contact
 from .streetview_service import fetch_lead_streetview
@@ -30,56 +33,53 @@ def _extract_json_obj(text: str) -> dict[str, Any] | None:
         return None
 
 
-async def external_search_company_gemini(name: str, domain: str, country: str, city: str) -> tuple[str, list[dict[str, str]]]:
+async def external_search_company_gemini(name: str, domain: str, country: str, city: str) -> tuple[str, list[dict[str, str]], dict[str, Any]]:
+    allowed, used, limit = check_grounding_budget()
+    if not allowed:
+        return (f"已达今日 Gemini 联网搜索上限（{used}/{limit} 次），本次背调仅基于官网抓取与免费情报完成。", [], {})
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider = 'gemini'")
             prov = cur.fetchone()
     if not prov or not prov["api_key"] or not prov["base_url"]:
-        return ("Gemini API key not configured; skipped external Google Search.", [])
+        return ("Gemini API key not configured; skipped external Google Search.", [], {})
 
     base = prov["base_url"].rstrip("/")
     model = prov["default_model"] or "gemini-3.8-flash"
     loc = f"{city}, {country}" if city else country
+    reg_hint = REGISTRY_HINTS.get((country or "").strip().lower(), "Search public business registry for official company registration ID, legal representative, incorporation date, and status.")
     prompt = (
-        f"Research B2B lighting company '{name}' (website: {domain}, location: {loc}) using Google Search.\n"
-        "Report ONLY verified facts found in search results (if unknown, write 'Not found'). Include:\n"
-        "1. Company overview, founding year, headquarters/showroom address, business model, scale, brands carried.\n"
-        "2. Main lighting product categories/series on their website.\n"
-        "3. Real lighting projects, commercial installations, or case studies (hotels, offices, retail, villas).\n"
-        "4. Publicly listed founders/directors/contacts or official Facebook/LinkedIn profiles."
+        f"Use Google Search to research B2B lighting company '{name}' (website: {domain}, location: {loc}).\n"
+        f"Report ONLY verified facts found in search results (leave unknown strings \"\" and unknown lists []). Include:\n"
+        f"1. Overview: business model, founding year, headquarters/showroom address, brands carried, decision makers.\n"
+        f"2. Lighting projects/installations, recent hiring (designer/sales/engineer), and lighting tenders.\n"
+        f"3. {reg_hint}\n"
+        f"4. Official LinkedIn company URL (linkedin.com/company/...) and Instagram handle URL if confirmed.\n"
+        'Return JSON: {"summary":"","projects":[""],"registry":{"reg_id":"","legal_rep":"","founded_date":"","reg_status":"","reg_address":"","source_url":""},"hiring":[""],"project_signals":[""],"socials":{"linkedin":"","instagram":""}}'
     )
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]}
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": thinking_gen_config(model, "LOW", max_output_tokens=2200),
+    }
     t0 = time.perf_counter()
-    tin = tout = 0
+    tin = tout = tth = gq = 0
     err = ""
     ok = False
     raw_json: dict[str, Any] = {}
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(
-                f"{base}/models/{model}:generateContent",
-                headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                json=body,
-            )
+        async with httpx.AsyncClient(timeout=65.0) as client:
+            resp = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", prov["api_key"], body)
             resp.raise_for_status()
             raw_json = resp.json()
-            meta = raw_json.get("usageMetadata") or {}
-            tin, tout = int(meta.get("promptTokenCount", 0)), int(meta.get("candidatesTokenCount", 0))
+            tin, tout, tth, gq = parse_gemini_usage(raw_json)
             ok = True
     except Exception as exc:
         err = str(exc)[:220]
-        return (f"External Google Search error: {err}", [])
+        return (f"External Google Search error: {err}", [], {})
     finally:
         ms = int((time.perf_counter() - t0) * 1000)
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, error)
-                       VALUES ('research', 'gemini', %s, %s, %s, %s, %s, %s)""",
-                    (model, ok, ms, tin, tout, err),
-                )
-            conn.commit()
+        log_gemini_usage("research", model, ok, ms, tokens_in=tin, tokens_out=tout, thoughts_tokens=tth, grounding_queries=gq, grounded=True, error=err)
 
     cand0 = (raw_json.get("candidates") or [{}])[0]
     parts = (cand0.get("content") or {}).get("parts") or []
@@ -93,7 +93,22 @@ async def external_search_company_gemini(name: str, domain: str, country: str, c
         if u and u not in seen_u:
             seen_u.add(u)
             sources.append({"title": title or u[:80], "url": u[:280]})
-    return (text[:3500], sources[:10])
+    obj = _extract_json_obj(text) or {}
+    extra: dict[str, Any] = {}
+    if obj:
+        extra = {
+            "status": "ok",
+            "registry": obj.get("registry") if isinstance(obj.get("registry"), dict) else {},
+            "hiring": obj.get("hiring") if isinstance(obj.get("hiring"), list) else [],
+            "project_signals": obj.get("project_signals") if isinstance(obj.get("project_signals"), list) else [],
+            "socials": obj.get("socials") if isinstance(obj.get("socials"), dict) else {},
+        }
+        lines = [str(obj.get("summary") or "").strip()]
+        projs = [str(p).strip() for p in (obj.get("projects") or []) if str(p).strip()]
+        if projs:
+            lines.append("Projects: " + "; ".join(projs[:6]))
+        text = "\n".join(x for x in lines if x) or text
+    return (text[:3500], sources[:10], extra)
 
 
 def _merge_verified_items(llm_items: list[Any], crawled_items: list[dict[str, str]], kind: str, limit: int) -> list[dict[str, str]]:
@@ -235,7 +250,7 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
         site_url = lead["domain"] or (lead.get("profile_json") or {}).get("site", {}).get("v") or ""
         img_dir = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}"
         crawled = await deep_crawl_company_site(site_url, img_dir)
-        ext_text, web_sources = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
+        ext_text, web_sources, ext_extra = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
         matched = pick_matching_products(lead, limit=3)
         research = await synthesize_dossier_with_llm(lead, crawled, ext_text, web_sources, matched)
         sv = await fetch_lead_streetview(lead, (research.get("company_profile") or {}).get("headquarters_address") or "", img_dir)
@@ -245,8 +260,8 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
             cp_obj["headquarters_address"] = sv["formatted_address"]
         old_hunter = ((lead.get("research_json") or {}).get("social_intel") or {}).get("hunter")
         intel, free_intel = await asyncio.gather(
-            fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85, existing_hunter=old_hunter),
-            fetch_free_deep_intel(lead, crawled.get("pdf_urls") or []),
+            fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85, existing_hunter=old_hunter, external_socials=ext_extra.get("socials")),
+            fetch_free_deep_intel(lead, crawled.get("pdf_urls") or [], external_registry=ext_extra),
         )
         merge_social_intel(research, intel)
         merge_free_intel(research, free_intel)

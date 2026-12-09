@@ -30,6 +30,10 @@ REGISTRY_HINTS = {
     "singapore": "Search Singapore ACRA / BizFile / sgpbusiness for exact UEN, company status, incorporation date, and directors.",
     "malaysia": "Search Malaysia SSM / CTOS / Malaysian business directories for Sdn Bhd registration number, incorporation date, and directors.",
     "thailand": "Search Thailand DBD / dataforthai for 13-digit Juristic Person ID, registration date, and authorized directors.",
+    "egypt": "Search Egypt Commercial Registry / Tax Registration / GAFI / business directories for registration ID, legal representative, founding date, and registered address.",
+    "morocco": "Search Morocco RC (Registre du Commerce) / ICE / Charika.ma / Kerix for exact RC/ICE number, manager/gérant, founding date, and address.",
+    "tunisia": "Search Tunisia RNE (Registre National des Entreprises) / Tunindex / business directories for RNE/MF ID, legal representative, and address.",
+    "saudi arabia": "Search Saudi Arabia Ministry of Commerce / CR (Commercial Registration) / Maroof / Wathq / Chambers for exact CR number, directors, and Riyadh/city address.",
 }
 
 
@@ -141,59 +145,27 @@ async def _parse_catalog_pdfs(pdf_urls: list[str], site_url: str) -> dict[str, A
     return {"status": "ok", "pdfs": parsed, "chips": chips[:8], "drivers": drivers[:8], "controls": controls[:8], "specs": specs[:10]}
 
 
-async def _fetch_registry_and_signals(name: str, domain: str, country: str, city: str) -> dict[str, Any]:
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider='gemini'")
-            prov = cur.fetchone()
-    if not prov or not prov.get("api_key") or not prov.get("base_url"):
-        return {"status": "no_key", "registry": {}, "hiring": [], "project_signals": []}
-    base = prov["base_url"].rstrip("/")
-    model = prov.get("default_model") or "gemini-2.5-flash"
-    hint = REGISTRY_HINTS.get((country or "").strip().lower(), "Search public business registry for official company registration ID, legal representative, incorporation date, and status.")
-    loc = f"{city}, {country}" if city else country
-    prompt = (
-        f"Use Google Search to investigate B2B company '{name}' (website: {domain}, location: {loc}):\n"
-        f"1. {hint}\n"
-        "2. Search for recent job postings (hiring lighting designer, sales, project engineer) and recent lighting projects/tenders/developer partnerships.\n"
-        "STRICT RULE: Report ONLY verified facts observed in search results; leave unknown strings \"\" and unknown lists [].\n"
-        'Return ONLY JSON: {"registry":{"reg_id":"","legal_rep":"","founded_date":"","reg_status":"","reg_address":"","source_url":""},"hiring":[""],"project_signals":[""]}'
-    )
-    try:
-        async with httpx.AsyncClient(timeout=55.0) as client:
-            r = await client.post(
-                f"{base}/models/{model}:generateContent",
-                headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                json={"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]},
-            )
-        if r.status_code != 200:
-            return {"status": "error", "registry": {}, "hiring": [], "project_signals": []}
-        cand = ((r.json() or {}).get("candidates") or [{}])[0]
-        txt = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
-        pos = txt.find("{")
-        obj = json.JSONDecoder().raw_decode(txt[pos:])[0] if pos >= 0 else {}
-        if not isinstance(obj, dict):
-            obj = {}
-        reg = obj.get("registry") if isinstance(obj.get("registry"), dict) else {}
-        return {
-            "status": "ok",
-            "registry": {k: str(reg.get(k) or "").strip()[:220] for k in ("reg_id", "legal_rep", "founded_date", "reg_status", "reg_address", "source_url")},
-            "hiring": [str(x).strip()[:160] for x in (obj.get("hiring") or []) if str(x).strip()][:4],
-            "project_signals": [str(x).strip()[:180] for x in (obj.get("project_signals") or []) if str(x).strip()][:4],
-        }
-    except Exception:
-        return {"status": "error", "registry": {}, "hiring": [], "project_signals": []}
+def _normalize_external_registry(ext: dict[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(ext, dict) or not ext:
+        return {"status": "skipped", "registry": {}, "hiring": [], "project_signals": []}
+    reg = ext.get("registry") if isinstance(ext.get("registry"), dict) else {}
+    return {
+        "status": str(ext.get("status") or "ok"),
+        "registry": {k: str(reg.get(k) or "").strip()[:220] for k in ("reg_id", "legal_rep", "founded_date", "reg_status", "reg_address", "source_url")},
+        "hiring": [str(x).strip()[:160] for x in (ext.get("hiring") or []) if str(x).strip()][:4],
+        "project_signals": [str(x).strip()[:180] for x in (ext.get("project_signals") or []) if str(x).strip()][:4],
+    }
 
 
-async def fetch_free_deep_intel(lead: dict[str, Any], pdf_urls: list[str] | None = None) -> dict[str, Any]:
+async def fetch_free_deep_intel(
+    lead: dict[str, Any],
+    pdf_urls: list[str] | None = None,
+    external_registry: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     site = str(lead.get("domain") or (lead.get("profile_json") or {}).get("site", {}).get("v") or "").strip()
     dom = normalize_domain(site)
-    name, ctry, city = lead.get("name") or dom, lead.get("country") or "", lead.get("city") or ""
-    dom_h, pdfs, reg_sig = await asyncio.gather(
-        _fetch_domain_health(dom),
-        _parse_catalog_pdfs(pdf_urls or [], site),
-        _fetch_registry_and_signals(name, dom, ctry, city),
-    )
+    dom_h, pdfs = await asyncio.gather(_fetch_domain_health(dom), _parse_catalog_pdfs(pdf_urls or [], site))
+    reg_sig = _normalize_external_registry(external_registry)
     return {"fetched_at": datetime.now(timezone.utc).isoformat(), "domain_health": dom_h, "pdf_catalog": pdfs, **reg_sig}
 
 

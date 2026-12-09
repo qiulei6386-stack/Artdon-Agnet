@@ -1,14 +1,15 @@
 """Vision OCR extractor for single-product / inquiry screenshot quotes -> Guangzhou ERP match."""
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import re
+import time
 from typing import Any
 import httpx
 from fastapi import HTTPException
 from .db import pool
+from .gemini_guard import log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config
 from .gz_quote_engine import PCT_LEVEL, _extract_regex, match_and_calculate_parsed
 
 MAX_IMG_BYTES = 10 * 1024 * 1024
@@ -69,21 +70,27 @@ async def _vision_gemini(prov: dict[str, str], b64: str, mime: str, prompt: str)
     base = (prov.get("base_url") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
     model = (prov.get("default_model") or "gemini-3.8-flash").strip()
     key = (prov.get("api_key") or "").strip()
-    payload = {
-        "contents": [{"parts": [{"text": prompt}, {"inlineData": {"mimeType": mime, "data": b64}}]}],
-        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
-    }
-    async with httpx.AsyncClient(timeout=45) as c:
-        for attempt in range(2):
-            r = await c.post(f"{base}/models/{model}:generateContent", params={"key": key}, json=payload)
-            if r.status_code not in (429, 503) or attempt == 1:
-                break
-            await asyncio.sleep(1.5)
-    if r.status_code != 200:
-        raise RuntimeError(f"Gemini {r.status_code}: {r.text[:160]}")
-    parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
-    txt = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
-    return model, _parse_json(txt)
+    gc = thinking_gen_config(model, "MINIMAL", max_output_tokens=1500, json_mode=True)
+    gc["temperature"] = 0.1
+    payload = {"contents": [{"parts": [{"text": prompt}, {"inlineData": {"mimeType": mime, "data": b64}}]}], "generationConfig": gc}
+    t0, ok, err, tin, tout, tth = time.perf_counter(), False, "", 0, 0, 0
+    try:
+        async with httpx.AsyncClient(timeout=45) as c:
+            r = await post_gemini_generate(c, f"{base}/models/{model}:generateContent", key, payload)
+        if r.status_code != 200:
+            raise RuntimeError(f"Gemini {r.status_code}: {r.text[:160]}")
+        raw = r.json()
+        tin, tout, tth, _ = parse_gemini_usage(raw)
+        ok = True
+        parts = (((raw.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+        txt = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+        return model, _parse_json(txt)
+    except Exception as exc:
+        err = str(exc)[:220]
+        raise
+    finally:
+        log_gemini_usage("quote_img", model, ok, int((time.perf_counter() - t0) * 1000),
+                         tokens_in=tin, tokens_out=tout, thoughts_tokens=tth, grounded=False, error=err)
 
 
 async def _vision_openai(prov: dict[str, str], b64: str, mime: str, prompt: str) -> tuple[str, dict[str, Any]]:

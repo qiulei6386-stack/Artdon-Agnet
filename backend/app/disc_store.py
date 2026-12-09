@@ -32,14 +32,16 @@ def migrate(cur: Any) -> None:
         cfg["per_channel_limit"] = max(int(cfg.get("per_channel_limit") or 1), 2)
         cur.execute("UPDATE lead_search_campaigns SET config_json=%s::jsonb, max_results=%s WHERE id=%s",
                     (json.dumps(cfg, ensure_ascii=False), tnew, row["id"]))
-    cur.execute("SELECT COUNT(*) AS n FROM discovery_presets")
-    if int(cur.fetchone()["n"]) == 0:
-        for label, country, city, tz, lang, local in SEA_MARKETS:
-            cfg = json.loads(json.dumps(DEFAULT_CONFIG))
-            cfg["market"] = {"country": country, "city": city, "timezone": tz}
-            cfg["search_lang"] = "en"
-            cfg["local_synonyms"] = local
-            cur.execute("INSERT INTO discovery_presets (name, config_json) VALUES (%s, %s::jsonb)", (label, json.dumps(cfg, ensure_ascii=False)))
+    cur.execute("SELECT name FROM discovery_presets")
+    existing_presets = {r["name"] for r in cur.fetchall()}
+    for label, country, city, tz, lang, local in SEA_MARKETS:
+        if label in existing_presets:
+            continue
+        cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+        cfg["market"] = {"country": country, "city": city, "timezone": tz}
+        cfg["search_lang"] = lang if lang in ("en", "fr") else "en"
+        cfg["local_synonyms"] = local
+        cur.execute("INSERT INTO discovery_presets (name, config_json) VALUES (%s, %s::jsonb)", (label, json.dumps(cfg, ensure_ascii=False)))
 
 
 def q(sql: str, args: tuple = (), one: bool = False) -> Any:
