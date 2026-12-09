@@ -28,6 +28,8 @@ from .routes_workflows import router as workflows_router
 from .routes_telemetry import router as telemetry_router
 from .routes_timeline import router as timeline_router
 from .routes_alerts import router as alerts_router
+from .routes_mail_inbound import router as mail_inbound_router
+from .mail_inbound import ensure_schema as ensure_mail_schema
 from .alerts import ensure_schema as ensure_alert_schema
 from .scheduler import scheduler_loop, stop_scheduler
 from .system_telemetry import record_gz_bridge
@@ -38,6 +40,7 @@ from .viewer_guard import guard as viewer_guard
 async def lifespan(_app: FastAPI):
     init_db()
     ensure_alert_schema()
+    ensure_mail_schema()
     sched_task = asyncio.create_task(scheduler_loop())
     try:
         yield
@@ -75,6 +78,7 @@ async def _track_gz_bridges(request, call_next):
 app.include_router(telemetry_router)
 app.include_router(timeline_router)
 app.include_router(alerts_router)
+app.include_router(mail_inbound_router)
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)

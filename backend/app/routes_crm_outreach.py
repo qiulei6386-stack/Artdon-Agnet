@@ -91,8 +91,8 @@ async def approve_outreach(lead_id: int, req: ApproveOutreachReq | None = None, 
     return {"scheduled": len(rows), "touches": rows}
 
 
-@router.post("/leads/{lead_id}/outreach/opt-out")
-async def opt_out(lead_id: int, user: dict = Depends(require_user)):
+async def mark_opt_out(lead_id: int) -> int:
+    """客户拒收：取消未发送的触达并标记客户（也供收信模块在识别到退订邮件时调用）。"""
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE outreach_touches SET status = 'cancelled_optout' WHERE lead_id = %s AND status IN ('pending_approval', 'scheduled') RETURNING id", (lead_id,))
@@ -100,11 +100,22 @@ async def opt_out(lead_id: int, user: dict = Depends(require_user)):
             cur.execute("UPDATE crm_leads SET status = 'opt_out', updated_at = NOW() WHERE id = %s", (lead_id,))
         conn.commit()
     await emit_event("lead", "lead", lead_id, "rev", f"客户拒收：已取消 {cancelled} 条未发送触达")
-    return {"cancelled": cancelled}
+    return cancelled
+
+
+@router.post("/leads/{lead_id}/outreach/opt-out")
+async def opt_out(lead_id: int, user: dict = Depends(require_user)):
+    return {"cancelled": await mark_opt_out(lead_id)}
 
 
 @router.post("/leads/{lead_id}/messages/inbound")
 async def inbound_message(lead_id: int, req: InboundMsgReq, user: dict = Depends(require_user)):
+    return await handle_inbound(lead_id, req.channel, req.body, req.attachment)
+
+
+async def handle_inbound(lead_id: int, channel: str, body: str, attachment: str = "") -> dict:
+    """收到客户消息：记录、取消未发送跟进、生成回复草稿待审批（也供收信模块调用）。"""
+    req = InboundMsgReq(channel=channel, body=body, attachment=attachment)
     extracted = parse_command(req.body)
     missing = [k for k in ("product", "power", "qty", "currency") if not extracted.get(k)]
     reply_draft = (

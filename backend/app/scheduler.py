@@ -118,6 +118,11 @@ async def scheduler_loop() -> None:
         except Exception:
             pass
         try:
+            from .mail_inbound import mail_tick  # 收信：内部每 5 分钟才真正连一次邮箱
+            await mail_tick()
+        except Exception:
+            pass
+        try:
             from .alerts import alert_tick  # 告警：内部每 5 分钟才真正检查一次；独立 try，前面出错也照常检查
             await alert_tick()
         except Exception:
