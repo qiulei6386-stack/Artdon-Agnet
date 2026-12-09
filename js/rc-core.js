@@ -35,8 +35,8 @@ RC.refresh=()=>load(need());
 RC.count=async()=>{try{RC.unread=(await api('/research/unread-count')).unread;}catch(_){}paintBadge();};
 function paintBadge(){
   let b=document.getElementById('bRc');
-  if(!b){b=document.createElement('button');b.id='bRc';b.dataset.act='rcOpen';b.dataset.v='list';const ib=document.getElementById('bInbox');ib.parentNode.insertBefore(b,ib);}
-  b.hidden=!B.tok;setText(b,'未读背调 '+RC.unread);b.classList.toggle('has',RC.unread>0);
+  if(!b){b=document.createElement('button');b.id='bRc';b.dataset.act='rcOpen';b.dataset.v='list';const w=document.getElementById('tmWork'),ib=document.getElementById('bInbox');if(w)w.appendChild(b);else ib.parentNode.insertBefore(b,ib);}
+  b.hidden=!B.tok;setText(b,'🧾 未读背调 '+RC.unread);b.classList.toggle('has',RC.unread>0);
 }
 function toHash(){if(!RC.open){if(location.hash.startsWith('#rc'))history.replaceState(null,'',location.pathname+location.search);return;}
   const id=RC.tab==='report'?RC.reportId:RC.tab==='lead'?RC.leadId:null;const h='#rc/'+RC.tab+(id?'/'+id:'');if(location.hash!==h)history.replaceState(null,'',h);}

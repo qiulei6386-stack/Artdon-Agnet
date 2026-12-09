@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="css/review-studio.css?v=20261214x">
 <link rel="stylesheet" href="css/search-studio.css?v=20261215a">
 <link rel="stylesheet" href="css/quote-studio.css?v=20261215d">
+<link rel="stylesheet" href="css/topmenu.css?v=20261220b">
 </head>
 <body>
 <header id="top">
@@ -36,20 +37,31 @@
     <span>Artdon AI Workflow Center</span>
     <span class="tag tg-f" id="liveBadge">实时系统</span>
   </div>
-  <nav class="seg" id="scenes" aria-label="流程切换">
-    <button data-act="scene" data-v="lead">① 获客到订单</button>
-    <button data-act="scene" data-v="quote">② 一句话报价</button>
-    <button data-act="scene" data-v="doc">③ 技术资料</button>
-  </nav>
+  <div class="tm-dd" id="ddScene">
+    <button class="tm-trig" aria-haspopup="true" aria-expanded="false" title="切换流程"><small>流程</small><b id="tmSceneLbl">① 获客到订单</b><i class="tm-car"></i></button>
+    <nav class="tm-menu" id="scenes" aria-label="流程切换">
+      <button data-act="scene" data-v="lead">① 获客到订单</button>
+      <button data-act="scene" data-v="quote">② 一句话报价</button>
+      <button data-act="scene" data-v="doc">③ 技术资料</button>
+    </nav>
+  </div>
   <span class="sp"></span>
-  <button id="bSearch" data-act="dsOpen" title="客户搜索管理中心：流水线视图、批量/重复执行、结果详查、新建任务">🔍 客户搜索</button>
-  <button id="bQuote" data-act="qzOpen" title="广州同款智能报价工作台：一句话 / 图片识图报价、配置现改、实时预览官方报价单">💰 智能报价</button>
-  <button id="bTimeline" data-act="tlOpen" title="客户发现日结 / 周结 / 自定义时间线">📅 日结周结</button>
-  <button id="bReview" data-act="rvOpen" title="独立审核入库工作台：逐家看图详审并批量导入 CRM">📥 审核入库</button>
+  <div class="tm-dd tm-r" id="ddWork">
+    <button class="tm-trig" aria-haspopup="true" aria-expanded="false" title="客户搜索、智能报价、日结周结、审核入库、未读背调">🧰 工作台<span class="tm-dot" id="tmWorkDot"></span><i class="tm-car"></i></button>
+    <div class="tm-menu" id="tmWork">
+      <button id="bSearch" data-act="dsOpen" title="客户搜索管理中心：流水线视图、批量/重复执行、结果详查、新建任务">🔍 客户搜索</button>
+      <button id="bQuote" data-act="qzOpen" title="广州同款智能报价工作台：一句话 / 图片识图报价、配置现改、实时预览官方报价单">💰 智能报价</button>
+      <button id="bTimeline" data-act="tlOpen" title="客户发现日结 / 周结 / 自定义时间线">📅 日结周结</button>
+      <button id="bReview" data-act="rvOpen" title="独立审核入库工作台：逐家看图详审并批量导入 CRM">📥 审核入库</button>
+    </div>
+  </div>
   <button id="bInbox" data-act="inbox">待我处理 0</button>
-  <div class="seg" id="prefs" aria-label="界面">
-    <button id="bLang" data-act="lang" data-notr title="切换中英文界面">EN</button>
-    <button id="bTheme" data-act="theme" title="切换浅色或深色界面">☀ 浅色</button>
+  <div class="tm-dd tm-r" id="ddPrefs">
+    <button class="tm-trig tm-ico" aria-haspopup="true" aria-expanded="false" title="界面设置">⋯</button>
+    <div class="tm-menu" id="prefs" aria-label="界面设置">
+      <button id="bLang" data-act="lang" data-notr title="切换中英文界面">🌐 English</button>
+      <button id="bTheme" data-act="theme" title="切换浅色或深色界面">☀ 浅色</button>
+    </div>
   </div>
   <div id="ctrl">
     <span id="conn" class="conn">未连接</span>
@@ -163,13 +175,13 @@
 <script defer src="js/i18n-dict-2.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-3.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-4.js?v=20261208m"></script>
-<script defer src="js/i18n-dict-5.js?v=20261208m"></script>
+<script defer src="js/i18n-dict-5.js?v=20261220a"></script>
 <script defer src="js/i18n-dict-6.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-7.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-8.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-9.js?v=20261208m"></script>
 <script defer src="js/i18n-dict-10.js?v=20261215a"></script>
-<script defer src="js/i18n.js?v=20261208m"></script>
+<script defer src="js/i18n.js?v=20261220a"></script>
 <script defer src="js/app.js?v=20261214z"></script>
 <script defer src="js/api.js?v=20261214z"></script>
 <script defer src="js/api-panels.js?v=20261215e"></script>
@@ -191,7 +203,7 @@
 <script defer src="js/agent-channels.js?v=20261214t"></script>
 <script defer src="js/agent-timeline.js?v=20261208m"></script>
 <script defer src="js/agent-results.js?v=20261208m"></script>
-<script defer src="js/rc-core.js?v=20261214y"></script>
+<script defer src="js/rc-core.js?v=20261220b"></script>
 <script defer src="js/rc-list.js?v=20261208m"></script>
 <script defer src="js/rc-report.js?v=20261208m"></script>
 <script defer src="js/rc-timeline.js?v=20261208m"></script>
@@ -216,5 +228,6 @@
 <script defer src="js/review-studio.js?v=20261214v"></script>
 <script defer src="js/search-studio-ui.js?v=20261215a"></script>
 <script defer src="js/search-studio.js?v=20261215a"></script>
+<script defer src="js/topmenu.js?v=20261220b"></script>
 </body>
 </html>

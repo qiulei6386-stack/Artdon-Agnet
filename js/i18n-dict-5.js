@@ -297,4 +297,8 @@
 选择会保存在本浏览器|the choice is saved in this browser
 英文界面下|In the English interface
 发给模型的提示词与客户数据保持原样|prompts sent to models and customer data stay unchanged
-界面|Interface`);
+界面|Interface
+工作台|Workbench
+流程|Workflow
+切换流程|Switch workflow
+界面设置|Interface settings`);

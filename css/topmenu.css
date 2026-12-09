@@ -1,0 +1,32 @@
+/* 顶栏下拉菜单：流程 / 工作台 / 界面设置 */
+#top{position:relative;z-index:60}
+.tm-dd{position:relative;flex:none}
+.tm-trig{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 12px;font-size:13px;white-space:nowrap}
+.tm-trig small{font-size:11px;color:var(--mut);font-weight:400}
+.tm-trig b{font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.tm-car{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.6;transition:transform .15s}
+.tm-dd.open .tm-car{transform:translateY(1px) rotate(225deg)}
+.tm-dd.open>.tm-trig{border-color:var(--acc);background:rgba(125,139,255,.14)}
+.tm-ico{padding:4px 11px;font-size:16px;line-height:1;letter-spacing:1px}
+.tm-dot{width:7px;height:7px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.2);display:none}
+.tm-dot.on{display:inline-block}
+
+.tm-menu{position:fixed;top:56px;left:0;min-width:200px;display:none;flex-direction:column;gap:2px;padding:6px;
+  background:#1d2029;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.45);z-index:70}
+.tm-dd.open .tm-menu{display:flex;animation:tm-in .14s ease-out}
+@keyframes tm-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+html #top .tm-menu>button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;
+  padding:8px 11px;border:0;border-radius:7px;background:transparent;color:var(--fg);font-size:13px;white-space:nowrap}
+html #top .tm-menu>button:hover{background:rgba(125,139,255,.14)}
+html #top .tm-menu>button.on{background:#2c3247;color:#fff}
+html #top .tm-menu>button.on::after{content:"✓";font-size:12px;opacity:.8}
+html #top .tm-menu>button.has{color:#ffd58a}
+html #top #scenes>button[data-act="wfOpen"]{margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 7px 7px;color:var(--mut)}
+#scenes .sc-ed{margin-left:auto}
+
+html[data-theme=light] .tm-menu{background:#fff;box-shadow:0 14px 36px rgba(15,23,42,.16)}
+html[data-theme=light] #top .tm-menu>button.on{background:#e0e7ff;color:#3730a3}
+html[data-theme=light] #top .tm-menu>button.has{color:#8a5a00}
+html[data-theme=light] .tm-dd.open>.tm-trig{background:#eef2ff}
+
+@media (max-width:760px){.brand>span:not(.tag){display:none}.tm-trig small{display:none}.tm-trig b{max-width:120px}}
