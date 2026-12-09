@@ -8,6 +8,9 @@ import httpx
 from .crawler import crawl_company_site, is_blocked_directory, normalize_domain
 from .db import pool
 from .events import emit_event
+from .gemini_guard import (
+    check_grounding_budget, log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config,
+)
 from .lead_research import run_batch_research
 from .llm_service import run_task
 
@@ -50,6 +53,9 @@ def _extract_json_obj(text: str) -> dict[str, Any] | None:
 
 
 async def search_candidates_gemini(country: str, city: str, keywords: str, max_results: int) -> list[dict[str, str]]:
+    allowed, used, limit = check_grounding_budget()
+    if not allowed:
+        raise RuntimeError(f"已达今日 Gemini 联网搜索上限（{used}/{limit} 次）")
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider = 'gemini'")
@@ -58,7 +64,7 @@ async def search_candidates_gemini(country: str, city: str, keywords: str, max_r
         raise RuntimeError("请先在「服务端模型」中配置 Google Gemini API Key")
 
     base = prov["base_url"].rstrip("/")
-    model = prov["default_model"] or "gemini-2.5-flash"
+    model = prov["default_model"] or "gemini-3.8-flash"
     loc = f"{city}, {country}" if city else country
     prompt = (
         f"Use Google Search to find {max_results} real, independent commercial lighting distributors, "
@@ -67,37 +73,29 @@ async def search_candidates_gemini(country: str, city: str, keywords: str, max_r
         "Return ONLY a JSON array of objects with exact fields: "
         '[{"name":"Company Name","website":"https://...","city":"City","summary":"1-sentence note"}].'
     )
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]}
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": thinking_gen_config(model, "LOW", max_output_tokens=2000),
+    }
     t0 = time.perf_counter()
-    tin = tout = 0
+    tin = tout = tth = gq = 0
     err = ""
     raw_json: dict[str, Any] = {}
     ok = False
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(
-                f"{base}/models/{model}:generateContent",
-                headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                json=body,
-            )
+            resp = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", prov["api_key"], body)
             resp.raise_for_status()
             raw_json = resp.json()
-            meta = raw_json.get("usageMetadata") or {}
-            tin, tout = int(meta.get("promptTokenCount", 0)), int(meta.get("candidatesTokenCount", 0))
+            tin, tout, tth, gq = parse_gemini_usage(raw_json)
             ok = True
     except Exception as exc:
         err = str(exc)[:220]
         raise RuntimeError(f"Gemini 联网搜客调用失败：{err}")
     finally:
         ms = int((time.perf_counter() - t0) * 1000)
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, error)
-                       VALUES ('discover', 'gemini', %s, %s, %s, %s, %s, %s)""",
-                    (model, ok, ms, tin, tout, err),
-                )
-            conn.commit()
+        log_gemini_usage("discover", model, ok, ms, tokens_in=tin, tokens_out=tout, thoughts_tokens=tth, grounding_queries=gq, grounded=True, error=err)
 
     cand0 = (raw_json.get("candidates") or [{}])[0]
     parts = (cand0.get("content") or {}).get("parts") or []

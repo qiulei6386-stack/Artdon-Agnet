@@ -21,7 +21,7 @@ BASELINE_PROVIDERS = [
 ]
 
 BASELINE_TASKS = [
-    ("enr", "客户资料补全与分析", "demo", "gemini", ""),
+    ("enr", "客户资料补全与分析", "demo", "gemini", "gemini-3.1-flash-lite"),
     ("letter", "开发信起草", "demo", "openai", ""),
     ("reply", "需求提取与回复草稿", "demo", "gemini", ""),
     ("cmd", "一句话指令解析", "demo", "openai", ""),
@@ -129,6 +129,9 @@ def init_db() -> None:
                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                    )"""
             )
+            cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS thoughts_tokens INT NOT NULL DEFAULT 0")
+            cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS grounding_queries INT NOT NULL DEFAULT 0")
+            cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS grounded BOOLEAN NOT NULL DEFAULT FALSE")
             pw_hash = hash_password(settings.admin_password)
             cur.execute(
                 """INSERT INTO users (username, display_name, password_hash, role, status, require_2fa, source)
@@ -160,6 +163,10 @@ def init_db() -> None:
                        VALUES (%s, %s, %s, %s, %s) ON CONFLICT (task_key) DO NOTHING""",
                     (key, name, mode, prov, model),
                 )
+            cur.execute(
+                """UPDATE llm_task_routes SET model = 'gemini-3.1-flash-lite'
+                   WHERE task_key = 'enr' AND provider = 'gemini' AND model = ''"""
+            )
             for key, name, desc, status in BASELINE_SYSTEMS:
                 cur.execute(
                     """INSERT INTO system_configs (sys_key, display_name, description, status)
@@ -169,6 +176,11 @@ def init_db() -> None:
             cur.execute(
                 """INSERT INTO system_configs (sys_key, display_name, description, endpoint_url, status)
                    VALUES ('auto_research_min_score', '自动背调触发分数线', '初筛评分≥该分值自动触发深度背调', '85', 'enabled')
+                   ON CONFLICT (sys_key) DO NOTHING"""
+            )
+            cur.execute(
+                """INSERT INTO system_configs (sys_key, display_name, description, endpoint_url, status)
+                   VALUES ('gemini_daily_grounding_limit', 'Gemini 每日联网搜索上限', '每天最多允许执行的 Gemini Google Search 联网调用次数（0 或 disabled 为不限）', '40', 'enabled')
                    ON CONFLICT (sys_key) DO NOTHING"""
             )
             for cur_code, rate in BASELINE_FX:

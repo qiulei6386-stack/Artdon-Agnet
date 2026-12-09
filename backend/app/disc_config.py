@@ -13,9 +13,9 @@ WEB_SOURCES = {
     "association": "行业协会",
     "directory": "经销商名录",
 }
-LANGS = {"en": "English", "vi": "Tiếng Việt", "th": "ไทย", "id": "Bahasa Indonesia", "ms": "Bahasa Melayu", "zh": "中文", "tl": "Filipino"}
+LANGS = {"en": "English", "vi": "Tiếng Việt", "th": "ไทย", "id": "Bahasa Indonesia", "ms": "Bahasa Melayu", "zh": "中文", "tl": "Filipino", "ar": "العربية", "fr": "Français"}
 
-# 保留原有 6 个东南亚选项，作为内置市场预设的起点
+# 内置市场预设的起点（东南亚 + 中东/北非）
 SEA_MARKETS = [
     ("越南 · 胡志明市", "Vietnam", "Ho Chi Minh City", "Asia/Ho_Chi_Minh", "vi", "đèn chiếu sáng thương mại, đèn ray, đèn rọi"),
     ("泰国 · 曼谷", "Thailand", "Bangkok", "Asia/Bangkok", "th", "โคมไฟส่องสว่างเชิงพาณิชย์, ไฟราง"),
@@ -23,6 +23,10 @@ SEA_MARKETS = [
     ("马来西亚 · 吉隆坡", "Malaysia", "Kuala Lumpur", "Asia/Kuala_Lumpur", "ms", "lampu komersial, lampu trek"),
     ("印尼 · 雅加达", "Indonesia", "Jakarta", "Asia/Jakarta", "id", "lampu komersial, lampu sorot rel"),
     ("菲律宾 · 马尼拉", "Philippines", "Manila", "Asia/Manila", "en", ""),
+    ("埃及 · 开罗", "Egypt", "Cairo", "Africa/Cairo", "en", "إضاءة تجارية, كشافات تراك لايت, داون لايت"),
+    ("摩洛哥 · 卡萨布兰卡", "Morocco", "Casablanca", "Africa/Casablanca", "fr", "éclairage commercial, luminaire professionnel, spot sur rail, downlight LED"),
+    ("突尼斯 · 突尼斯市", "Tunisia", "Tunis", "Africa/Tunis", "fr", "éclairage commercial, luminaire architectural, spot sur rail LED"),
+    ("沙特 · 利雅得", "Saudi Arabia", "Riyadh", "Asia/Riyadh", "en", "إضاءة تجارية, إنارة معمارية, تراك لايت, داون لايت"),
 ]
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -40,7 +44,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "min_new": 5,
     "target_new": 8,
-    "max_rounds": 3,
+    "max_rounds": 2,
     "per_channel_limit": 2,
     "sample": "",
 }
@@ -91,7 +95,7 @@ def normalize(cfg: dict[str, Any] | None) -> dict[str, Any]:
     min_new = min(target_new, 5) if raw_min in (None, "") else max(0, min(target_new, int(raw_min)))
     out["min_new"] = min_new
     out["target_new"] = target_new
-    out["max_rounds"] = max(1, min(5, int(src.get("max_rounds") or 3)))
+    out["max_rounds"] = max(1, min(5, int(src.get("max_rounds") or 2)))
     out["per_channel_limit"] = max(1, min(5, int(src.get("per_channel_limit") or 2)))
     out["sample"] = str(src.get("sample") or "")
     return out

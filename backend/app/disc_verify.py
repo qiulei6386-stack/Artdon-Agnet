@@ -18,13 +18,16 @@ from .crawler import crawl_company_site, is_blocked_directory, normalize_domain
 from .db import pool
 
 TLD_COUNTRY = {"vn": "Vietnam", "th": "Thailand", "sg": "Singapore", "my": "Malaysia", "id": "Indonesia", "ph": "Philippines",
-               "kh": "Cambodia", "la": "Laos", "mm": "Myanmar", "au": "Australia", "ae": "United Arab Emirates", "de": "Germany", "uk": "United Kingdom"}
+               "kh": "Cambodia", "la": "Laos", "mm": "Myanmar", "au": "Australia", "ae": "United Arab Emirates", "de": "Germany", "uk": "United Kingdom",
+               "eg": "Egypt", "ma": "Morocco", "tn": "Tunisia", "sa": "Saudi Arabia"}
 PHONE_COUNTRY = {"84": "Vietnam", "66": "Thailand", "65": "Singapore", "60": "Malaysia", "62": "Indonesia", "63": "Philippines",
-                 "855": "Cambodia", "856": "Laos", "95": "Myanmar", "61": "Australia", "971": "United Arab Emirates", "49": "Germany", "44": "United Kingdom"}
+                 "855": "Cambodia", "856": "Laos", "95": "Myanmar", "61": "Australia", "971": "United Arab Emirates", "49": "Germany", "44": "United Kingdom",
+                 "20": "Egypt", "212": "Morocco", "216": "Tunisia", "966": "Saudi Arabia"}
 PLATFORM_KINDS = ("linkedin_company", "youtube_channel", "youtube_video", "instagram_profile")
 LIGHTING_RE = re.compile(
     r"light|lamp|led\b|luminair|fixture|downlight|spotlight|tracklight|chandelier|pendant|sconce|"
-    r"illumination|đèn|chiếu sáng|โคมไฟ|แสงสว่าง|lampu|pencahayaan|照明|灯具|灯饰",
+    r"illumination|đèn|chiếu sáng|โคมไฟ|แสงสว่าง|lampu|pencahayaan|照明|灯具|灯饰|"
+    r"éclairage|eclairage|luminaire|lustre|إنارة|إضاءة|اضاءة|مصابيح",
     re.I,
 )
 GENERIC_TITLES = {"home", "homepage", "welcome", "index", "main", "untitled", "official site", "official website", "start", "page"}

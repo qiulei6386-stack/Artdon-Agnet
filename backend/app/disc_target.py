@@ -2,12 +2,16 @@
 import asyncio
 import json
 import re
+import time
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import httpx
 from .crawler import crawl_company_site, is_blocked_directory, normalize_domain
 from .db import pool
 from .events import emit_event
+from .gemini_guard import (
+    check_grounding_budget, log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config,
+)
 from .gz_crm_index import clean_crm_domain, match_gz_customer, norm_company_name
 from .lead_research import run_batch_research
 
@@ -16,11 +20,14 @@ TZ_MAP = {
     "vietnam": 7, "thailand": 7, "indonesia": 7, "cambodia": 7, "laos": 7,
     "singapore": 8, "malaysia": 8, "philippines": 8, "china": 8, "hong kong": 8, "taiwan": 8,
     "japan": 9, "korea": 9, "south korea": 9, "india": 5, "uae": 4, "united arab emirates": 4,
-    "saudi arabia": 3, "germany": 1, "france": 1, "uk": 0, "united kingdom": 0, "australia": 10,
+    "saudi arabia": 3, "egypt": 2, "morocco": 1, "tunisia": 1, "germany": 1, "france": 1, "uk": 0, "united kingdom": 0, "australia": 10,
 }
 
 
 async def _find_website_gemini(name: str, country: str, city: str) -> dict[str, str]:
+    allowed, _, _ = check_grounding_budget()
+    if not allowed:
+        return {}
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider='gemini'")
@@ -34,22 +41,35 @@ async def _find_website_gemini(name: str, country: str, city: str) -> dict[str, 
         'Return ONLY JSON: {"website":"","city":"","summary":"","linkedin":"","instagram":""}'
     )
     base, model = prov["base_url"].rstrip("/"), prov.get("default_model") or "gemini-3.8-flash"
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": thinking_gen_config(model, "LOW", max_output_tokens=600),
+    }
+    t0 = time.perf_counter()
+    ok, err, tin, tout, tth, gq = False, "", 0, 0, 0, 0
     try:
         async with httpx.AsyncClient(timeout=35.0) as client:
-            r = await client.post(
-                f"{base}/models/{model}:generateContent",
-                headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                json={"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]},
-            )
+            r = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", prov["api_key"], body)
         if r.status_code != 200:
+            err = f"HTTP {r.status_code}: {r.text[:140]}"
             return {}
-        cand = ((r.json() or {}).get("candidates") or [{}])[0]
+        raw = r.json() or {}
+        tin, tout, tth, gq = parse_gemini_usage(raw)
+        ok = True
+        cand = (raw.get("candidates") or [{}])[0]
         txt = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
         pos = txt.find("{")
         obj = json.JSONDecoder().raw_decode(txt[pos:])[0] if pos >= 0 else {}
         return {k: str(obj.get(k) or "").strip() for k in ("website", "city", "summary", "linkedin", "instagram")} if isinstance(obj, dict) else {}
-    except Exception:
+    except Exception as exc:
+        err = str(exc)[:180]
         return {}
+    finally:
+        log_gemini_usage(
+            "target_search", model, ok, int((time.perf_counter() - t0) * 1000),
+            tokens_in=tin, tokens_out=tout, thoughts_tokens=tth, grounding_queries=gq, grounded=True, error=err,
+        )
 
 
 async def _find_website_ddg(name: str, country: str) -> str:
@@ -77,13 +97,13 @@ async def _find_website_ddg(name: str, country: str) -> str:
 
 
 async def _find_official_website(name: str, country: str, city: str) -> tuple[str, str, dict[str, str]]:
+    ddg_url = await _find_website_ddg(name, country)
+    if ddg_url:
+        return ddg_url, "duckduckgo", {}
     meta = await _find_website_gemini(name, country, city)
     dom = clean_crm_domain(meta.get("website") or "")
     if dom and not is_blocked_directory(dom):
         return (meta["website"] if "://" in meta["website"] else f"https://{dom}"), "gemini_search", meta
-    ddg_url = await _find_website_ddg(name, country)
-    if ddg_url:
-        return ddg_url, "duckduckgo", meta
     return "", "none", meta
 
 

@@ -3,6 +3,7 @@ import time
 from typing import Any
 import httpx
 from .db import pool
+from .gemini_guard import parse_gemini_usage, post_gemini_generate, thinking_gen_config
 from .system_telemetry import track_llm_call
 
 
@@ -70,7 +71,7 @@ async def run_task(task_key: str, system_prompt: str, user_prompt: str) -> dict[
     base = prov["base_url"].rstrip("/")
     headers = _prov_headers(provider, prov["api_key"])
     t0 = time.perf_counter()
-    tin = tout = 0
+    tin = tout = tth = 0
     err = ""
     text = ""
     ok = False
@@ -78,17 +79,18 @@ async def run_task(task_key: str, system_prompt: str, user_prompt: str) -> dict[
         with track_llm_call(provider, model, task_key):
             async with httpx.AsyncClient(timeout=45.0) as client:
                 if provider == "gemini":
+                    lvl = "MINIMAL" if task_key in ("enr", "cmd") else "LOW"
                     body = {
                         "systemInstruction": {"parts": [{"text": system_prompt}]},
                         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                        "generationConfig": thinking_gen_config(model, lvl, max_output_tokens=2400),
                     }
-                    r = await client.post(f"{base}/models/{model}:generateContent", headers=headers, json=body)
+                    r = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", prov["api_key"], body)
                     r.raise_for_status()
                     j = r.json()
                     parts = (((j.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
                     text = "".join(p.get("text", "") for p in parts)
-                    meta = j.get("usageMetadata") or {}
-                    tin, tout = int(meta.get("promptTokenCount", 0)), int(meta.get("candidatesTokenCount", 0))
+                    tin, tout, tth, _ = parse_gemini_usage(j)
                 elif provider == "claude":
                     body = {"model": model, "max_tokens": 2000, "system": system_prompt, "messages": [{"role": "user", "content": user_prompt}]}
                     r = await client.post(f"{base}/messages", headers=headers, json=body)
@@ -113,9 +115,9 @@ async def run_task(task_key: str, system_prompt: str, user_prompt: str) -> dict[
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, error)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (task_key, provider, model, ok, ms, tin, tout, err),
+                """INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, thoughts_tokens, error)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (task_key, provider, model, ok, ms, tin, tout, tth, err),
             )
         conn.commit()
     return {"used_llm": ok, "reason": "" if ok else (err or "empty_output"), "text": text, "provider": provider, "model": model, "ms": ms}

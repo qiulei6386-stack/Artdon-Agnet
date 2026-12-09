@@ -17,9 +17,8 @@ from .crawler import normalize_domain
 from .db import pool
 from .disc_channels_extra import apollo_key, hunter_key, run_instagram_web
 from .disc_config import WEB_SOURCES, location_text, queries_for
-from .disc_search_fallback import (
-    _log_usage, gemini_in_cooldown, google_maps_places_search, mark_gemini_quota_hit, openai_web_search, pace_gemini,
-)
+from .disc_search_fallback import gemini_in_cooldown, google_maps_places_search, mark_gemini_quota_hit, openai_web_search, pace_gemini
+from .gemini_guard import check_grounding_budget, log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config
 
 YT_BASE = "https://www.googleapis.com/youtube/v3"
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.I)
@@ -84,12 +83,8 @@ def gemini_provider() -> dict[str, Any] | None:
         return cur.fetchone()
 
 
-def youtube_key() -> str:
-    return _cred("youtube", "YOUTUBE_API_KEY")
-
-
-def google_maps_key() -> str:
-    return _cred("google_maps", "GOOGLE_MAPS_API_KEY")
+def youtube_key() -> str: return _cred("youtube", "YOUTUBE_API_KEY")
+def google_maps_key() -> str: return _cred("google_maps", "GOOGLE_MAPS_API_KEY")
 
 
 def _classify_google_error(resp: httpx.Response) -> ChannelError:
@@ -138,27 +133,40 @@ def _json_array(text: str) -> list[dict[str, Any]]:
         return []
 
 
+async def _fallback_openai(prompt: str, prefix: str) -> tuple[str, list[str]]:
+    try:
+        return await openai_web_search(prompt)
+    except Exception as exc:
+        raise ChannelError("quota", f"{prefix}（OpenAI 备援：{str(exc)[:85]}）")
+
+
 async def _gemini_search(ctx: Ctx, prompt: str) -> tuple[str, list[str]]:
-    if not ctx.transport and gemini_in_cooldown():
-        try:
-            return await openai_web_search(prompt)
-        except Exception as exc:
-            raise ChannelError("quota", f"配额不足：Gemini 限流冷却中（OpenAI 备援：{str(exc)[:90]}）")
+    if not ctx.transport:
+        allowed, used, limit = check_grounding_budget()
+        if not allowed:
+            return await _fallback_openai(prompt, f"已达今日 Gemini 联网搜索上限（{used}/{limit} 次）")
+        if gemini_in_cooldown():
+            return await _fallback_openai(prompt, "配额不足：Gemini 限流冷却中")
     prov = gemini_provider()
     if not ctx.transport and (not prov or not prov.get("api_key") or not prov.get("base_url")):
         raise ChannelError("not_configured", "未配置：服务端 Gemini API Key 为空")
     if not ctx.transport:
         await pace_gemini()
     base = ((prov or {}).get("base_url") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-    model = (prov or {}).get("default_model") or "gemini-2.5-flash"
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]}
-    t0 = time.perf_counter()
-    ok, err = False, ""
+    model = (prov or {}).get("default_model") or "gemini-3.8-flash"
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}],
+            "generationConfig": thinking_gen_config(model, "LOW", max_output_tokens=2200)}
+    t0, ok, err, tin, tout, tth, gq = time.perf_counter(), False, "", 0, 0, 0, 0
     try:
-        async with httpx.AsyncClient(timeout=60.0, transport=ctx.transport) as client:
-            resp = await _request(client, "POST", f"{base}/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": (prov or {}).get("api_key") or "sample", "content-type": "application/json"}, json=body)
+        async with httpx.AsyncClient(timeout=75.0, transport=ctx.transport) as client:
+            try:
+                resp = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", (prov or {}).get("api_key") or "sample", body)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                raise ChannelError("failed", f"网络超时或连接失败：{str(exc)[:120]}")
+            if resp.status_code >= 400:
+                raise _classify_google_error(resp)
         data = resp.json()
+        tin, tout, tth, gq = parse_gemini_usage(data)
         ok = True
     except ChannelError as exc:
         err = str(exc)
@@ -172,17 +180,16 @@ async def _gemini_search(ctx: Ctx, prompt: str) -> tuple[str, list[str]]:
         raise
     finally:
         if not ctx.transport:
-            _log_usage("discover", "gemini", model, ok, int((time.perf_counter() - t0) * 1000), err)
+            log_gemini_usage("discover", model, ok, int((time.perf_counter() - t0) * 1000),
+                             tokens_in=tin, tokens_out=tout, thoughts_tokens=tth, grounding_queries=gq, grounded=True, error=err)
     cand = (data.get("candidates") or [{}])[0]
     text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
-    returned = [str(q) for q in (cand.get("groundingMetadata") or {}).get("webSearchQueries") or []]
-    return text, returned
+    return text, [str(q) for q in (cand.get("groundingMetadata") or {}).get("webSearchQueries") or []]
 
 
 def _kind_for_url(url: str, default: str) -> str:
     d = normalize_domain(url)
-    if d.endswith("linkedin.com"):
-        return "linkedin_company"
+    if d.endswith("linkedin.com"): return "linkedin_company"
     if d.endswith("youtube.com") or d.endswith("youtu.be"):
         return "youtube_video" if "watch" in url or "youtu.be" in d else "youtube_channel"
     return "instagram_profile" if d.endswith("instagram.com") else default
@@ -192,6 +199,7 @@ async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
     res = ChannelResult(provider="gemini", returned=[])
     budget, want, last_err = cfg["per_channel_limit"], max(ctx.need_new + 4, 8), None
     gm_key = "" if ctx.transport else google_maps_key()
+    used_maps = used_gem = False
     for source in cfg["channels"]["web"]["sources"]:
         for q in queries_for(cfg, "web", source):
             if len(res.sent) >= budget:
@@ -202,38 +210,39 @@ async def run_web(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
                     if len(sq) + len(d) + 7 <= 260:
                         sq += f" -site:{d}"
             res.sent.append(sq)
+            before = len(res.hits)
+            if gm_key:
+                try:
+                    gm_hits = await google_maps_places_search(q, location_text(cfg), gm_key, limit=want)
+                    if gm_hits:
+                        res.hits.extend(gm_hits)
+                        used_maps = True
+                except Exception:
+                    pass
+            if len(res.hits) - before >= min(want, 6):
+                continue
             prompt = (
                 f"Use Google Search: {sq}\nFind at least {want} DIFFERENT, REAL, NEW commercial lighting companies located in {location_text(cfg)} "
                 f"({WEB_SOURCES[source]} sources). Exclude B2B marketplaces." + _excl_block(ctx) + "\n"
                 'Return ONLY a JSON array: [{"name":"","website":"https://...","source_url":"page where you found it",'
                 '"source_type":"company_site|trade_show|association|directory","summary":""}]'
             )
-            before = len(res.hits)
             try:
                 text, returned = await _gemini_search(ctx, prompt)
+                used_gem = True
                 res.returned = (res.returned or []) + returned
                 for it in _json_array(text):
                     site, src_url = str(it.get("website") or "").strip(), str(it.get("source_url") or it.get("website") or "").strip()
                     if not src_url.startswith("http"):
                         continue
                     st = str(it.get("source_type") or "")
-                    res.hits.append({
-                        "source_kind": _kind_for_url(src_url, st if st in WEB_SOURCES else source), "url": src_url[:500],
-                        "title": str(it.get("name") or "")[:160], "snippet": str(it.get("summary") or "")[:400],
-                        "claimed_name": str(it.get("name") or "")[:160],
-                        "claimed_website": site if normalize_domain(site) and not normalize_domain(site).endswith(SOCIAL) else "",
-                        "query_sent": q, "platform_id": "",
-                    })
+                    res.hits.append({"source_kind": _kind_for_url(src_url, st if st in WEB_SOURCES else source), "url": src_url[:500],
+                                     "title": str(it.get("name") or "")[:160], "snippet": str(it.get("summary") or "")[:400],
+                                     "claimed_name": str(it.get("name") or "")[:160], "query_sent": q, "platform_id": "",
+                                     "claimed_website": site if normalize_domain(site) and not normalize_domain(site).endswith(SOCIAL) else ""})
             except ChannelError as exc:
                 last_err = exc
-            if len(res.hits) == before and gm_key:
-                try:
-                    gm_hits = await google_maps_places_search(q, location_text(cfg), gm_key, limit=want)
-                    if gm_hits:
-                        res.hits.extend(gm_hits)
-                        res.provider = "google_maps"
-                except Exception:
-                    pass
+    res.provider = "google_maps+gemini" if (used_maps and used_gem) else ("google_maps" if used_maps else "gemini")
     if not res.hits and last_err is not None:
         raise last_err
     return res
@@ -296,8 +305,7 @@ async def run_youtube(cfg: dict[str, Any], ctx: Ctx) -> ChannelResult:
         sid, sn = it.get("id") or {}, it.get("snippet") or {}
         cid = sn.get("channelId") or sid.get("channelId") or ""
         ch = channels.get(cid) or {}
-        desc = (ch.get("snippet") or {}).get("description") or ""
-        site = _site_from_text(desc)
+        site = _site_from_text((ch.get("snippet") or {}).get("description") or "")
         base = {"claimed_website": site, "query_sent": it["_q"], "snippet": (sn.get("description") or "")[:400],
                 "extra": {"channel_id": cid, "channel_title": (ch.get("snippet") or {}).get("title") or sn.get("channelTitle") or "",
                           "channel_country_self_declared": (ch.get("snippet") or {}).get("country") or "",
@@ -315,16 +323,11 @@ ADAPTERS = {"web:gemini_google_search": run_web, "linkedin:web_search": run_link
 
 
 def plan_methods(cfg: dict[str, Any]) -> list[str]:
-    ch = cfg["channels"]
-    out = []
-    if ch["web"]["enabled"]:
-        out.append("web:gemini_google_search")
-    if ch["linkedin"]["enabled"] and "web_search" in ch["linkedin"]["modes"]:
-        out.append("linkedin:web_search")
-    if (ch.get("instagram") or {}).get("enabled"):
-        out.append("instagram:web_search")
-    if ch["youtube"]["enabled"]:
-        out.append("youtube:data_api")
+    ch, out = cfg["channels"], []
+    if ch["web"]["enabled"]: out.append("web:gemini_google_search")
+    if ch["linkedin"]["enabled"] and "web_search" in ch["linkedin"]["modes"]: out.append("linkedin:web_search")
+    if (ch.get("instagram") or {}).get("enabled"): out.append("instagram:web_search")
+    if ch["youtube"]["enabled"]: out.append("youtube:data_api")
     return out
 
 

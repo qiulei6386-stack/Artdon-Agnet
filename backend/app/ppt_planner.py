@@ -8,6 +8,7 @@ import httpx
 from . import ga_files as F
 from .config import settings
 from .db import pool
+from .gemini_guard import parse_gemini_usage, post_gemini_generate, thinking_gen_config
 
 VALID_LAYOUTS = ("cover", "agenda", "bullets", "split_image", "gallery", "table", "metrics", "closing")
 
@@ -175,23 +176,22 @@ async def plan_ppt(owner: str, prompt: str, file_ids: list[int], lead_id: int | 
     cnt_note = f"严格控制在 {slide_count} 页左右" if slide_count > 0 else "按内容体量自动规划 6–10 页"
     user_msg = f"输出语言：{lang_note}\n目标页数：{cnt_note}\n\n{context}"
     t0 = time.perf_counter()
-    tin = tout = 0
+    tin = tout = tth = 0
     model = prov["default_model"]
     base = prov["base_url"].rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=75.0) as client:
             if pkey == "gemini":
-                r = await client.post(
-                    f"{base}/models/{model}:generateContent",
-                    headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                    json={"systemInstruction": {"parts": [{"text": SYS_PROMPT}]}, "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
-                          "generationConfig": {"responseMimeType": "application/json"}},
-                )
+                body = {
+                    "systemInstruction": {"parts": [{"text": SYS_PROMPT}]},
+                    "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
+                    "generationConfig": thinking_gen_config(model, "LOW", max_output_tokens=4096, json_mode=True),
+                }
+                r = await post_gemini_generate(client, f"{base}/models/{model}:generateContent", prov["api_key"], body)
                 r.raise_for_status()
                 j = r.json()
                 txt = "".join(p.get("text", "") for p in (((j.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or [])
-                um = j.get("usageMetadata") or {}
-                tin, tout = int(um.get("promptTokenCount", 0)), int(um.get("candidatesTokenCount", 0))
+                tin, tout, tth, _ = parse_gemini_usage(j)
             else:
                 r = await client.post(
                     f"{base}/chat/completions",
@@ -208,8 +208,8 @@ async def plan_ppt(owner: str, prompt: str, file_ids: list[int], lead_id: int | 
         ms = int((time.perf_counter() - t0) * 1000)
         with pool.connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, error) VALUES ('ppt',%s,%s,TRUE,%s,%s,%s,'')",
-                            (pkey, model, ms, tin, tout))
+                cur.execute("INSERT INTO llm_usage_logs (task_key, provider, model, ok, latency_ms, tokens_in, tokens_out, thoughts_tokens, error) VALUES ('ppt',%s,%s,TRUE,%s,%s,%s,%s,'')",
+                            (pkey, model, ms, tin, tout, tth))
             conn.commit()
         return {"outline": outline, "images": images, "provider": pkey, "model": model, "fallback_reason": ""}
     except Exception as exc:

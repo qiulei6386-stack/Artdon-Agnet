@@ -174,45 +174,9 @@ def _existing_hit_socials(lead_id: int) -> dict[str, str]:
     return out
 
 
-async def _fetch_gemini_socials(name: str, domain: str, country: str, missing: list[str]) -> dict[str, str]:
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT base_url, api_key, default_model FROM llm_providers WHERE provider='gemini'")
-            prov = cur.fetchone()
-    if not prov or not prov.get("api_key") or not prov.get("base_url") or not missing:
-        return {}
-    base = prov["base_url"].rstrip("/")
-    model = prov.get("default_model") or "gemini-2.5-flash"
-    prompt = (
-        f"Use Google Search to find official {', '.join(missing)} profile URLs ONLY for company '{name}' "
-        f"(website: {domain}, country: {country}). Never guess or fabricate URLs; leave empty if not confirmed in search results.\n"
-        'Return ONLY JSON: {"linkedin_url":"","instagram_url":""}'
-    )
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            r = await client.post(f"{base}/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": prov["api_key"], "content-type": "application/json"},
-                                  json={"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]})
-        if r.status_code != 200:
-            return {}
-        cand = ((r.json() or {}).get("candidates") or [{}])[0]
-        txt = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
-        m = re.search(r"\{[\s\S]*\}", txt)
-        obj = json.loads(m.group(0)) if m else {}
-        out: dict[str, str] = {}
-        li = str(obj.get("linkedin_url") or "").strip()
-        if "linkedin.com/company/" in li.lower():
-            out["linkedin"] = li.split("?")[0][:240]
-        ig = _clean_ig(str(obj.get("instagram_url") or ""))
-        if ig:
-            out["instagram"] = ig
-        return out
-    except Exception:
-        return {}
-
-
 async def fetch_lead_social_intel(lead: dict[str, Any], crawled_socials: list[dict[str, str]] | None = None, *,
-                                  include_hunter: bool = True, existing_hunter: dict[str, Any] | None = None) -> dict[str, Any]:
+                                  include_hunter: bool = True, existing_hunter: dict[str, Any] | None = None,
+                                  external_socials: dict[str, str] | None = None) -> dict[str, Any]:
     dom = normalize_domain(lead.get("domain") or (lead.get("profile_json") or {}).get("site", {}).get("v") or "")
     name, ctry = lead.get("name") or dom, lead.get("country") or ""
     ap, hn, yt = await asyncio.gather(_fetch_apollo(dom), _fetch_hunter(dom, include_hunter, existing_hunter), _fetch_youtube(name, dom, ctry))
@@ -243,10 +207,13 @@ async def fetch_lead_social_intel(lead: dict[str, Any], crawled_socials: list[di
         profs.setdefault(k, v)
     if yt.get("channels"):
         profs.setdefault("youtube", yt["channels"][0]["url"])
-    miss = [k for k in ("linkedin", "instagram") if k not in profs]
-    if miss:
-        for k, v in (await _fetch_gemini_socials(name, dom, ctry, miss)).items():
-            profs.setdefault(k, v)
+    ext_s = external_socials if isinstance(external_socials, dict) else {}
+    li = str(ext_s.get("linkedin") or ext_s.get("linkedin_url") or "").strip()
+    if "linkedin.com/company/" in li.lower():
+        profs.setdefault("linkedin", li.split("?")[0][:240])
+    ig = _clean_ig(str(ext_s.get("instagram") or ext_s.get("instagram_url") or ""))
+    if ig:
+        profs.setdefault("instagram", ig)
     return {"fetched_at": datetime.now(timezone.utc).isoformat(), "apollo": ap, "hunter": hn, "youtube": yt, "profiles": profs}
 
 
