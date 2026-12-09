@@ -81,9 +81,22 @@ if ($mode === 'send') {
         'To: <' . $to . '>',
         'Subject: ' . $encSubj,
         'Message-ID: ' . $msgId,
+    ];
+    // 可选：回复客户时接在原邮件往来下面（只保留 <...> 形式的 ID，去掉换行，防止邮件头注入）
+    $cleanIds = static function (string $v): string {
+        preg_match_all('/<[A-Za-z0-9._%+\-=$!#&*\/?^`{|}~]+@[A-Za-z0-9.\-]+>/', $v, $m);
+        return implode(' ', array_slice(array_unique($m[0]), -20));
+    };
+    $inReplyTo = $cleanIds((string) ($input['in_reply_to'] ?? ''));
+    $references = $cleanIds((string) ($input['references'] ?? ''));
+    if ($inReplyTo !== '') {
+        $hdr[] = 'In-Reply-To: ' . explode(' ', $inReplyTo)[0];
+        $hdr[] = 'References: ' . ($references !== '' ? $references : $inReplyTo);
+    }
+    $hdr = array_merge($hdr, [
         'MIME-Version: 1.0',
         'Content-Type: multipart/related; boundary="' . $bRel . '"',
-    ];
+    ]);
     $parts = [
         "--{$bRel}",
         'Content-Type: multipart/alternative; boundary="' . $bAlt . '"',

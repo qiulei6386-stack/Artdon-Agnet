@@ -36,6 +36,13 @@ DDL = [
     "ALTER TABLE outreach_mailboxes ADD COLUMN IF NOT EXISTS imap_last_check TIMESTAMPTZ",
     "ALTER TABLE outreach_mailboxes ADD COLUMN IF NOT EXISTS imap_last_error TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS email_status TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE lead_messages ADD COLUMN IF NOT EXISTS email_message_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE lead_messages ADD COLUMN IF NOT EXISTS email_references TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE lead_messages ADD COLUMN IF NOT EXISTS email_subject TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE lead_messages ADD COLUMN IF NOT EXISTS mailbox_id INT",
+    "ALTER TABLE lead_messages ADD COLUMN IF NOT EXISTS reply_touch_id INT",
+    "ALTER TABLE outreach_touches ADD COLUMN IF NOT EXISTS in_reply_to TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE outreach_touches ADD COLUMN IF NOT EXISTS references_hdr TEXT NOT NULL DEFAULT ''",
     """CREATE TABLE IF NOT EXISTS mail_inbound_log (
            id SERIAL PRIMARY KEY, mailbox_id INT REFERENCES outreach_mailboxes(id) ON DELETE CASCADE, uid BIGINT NOT NULL DEFAULT 0,
            message_id TEXT NOT NULL DEFAULT '', from_addr TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL,
@@ -189,10 +196,14 @@ async def handle_message(mb: dict[str, Any], uid: int, raw: bytes) -> str:
         await emit_event("lead", "lead", lead_id, "fail", f"开发信被退回（{diag or '邮箱可能无效'}），已停止 {n} 条后续跟进")
     elif kind in ("reply", "optout") and lead_id:
         from .routes_crm_outreach import handle_inbound, mark_opt_out
-        await handle_inbound(lead_id, "email", f"Subject: {subj}\n\n{strip_quoted(full)}", attachments(msg))
+        res = await handle_inbound(lead_id, "email", f"Subject: {subj}\n\n{strip_quoted(full)}", attachments(msg))
+        chain = re.findall(r"<[^<>\s]+>", msg.get("References", "") or "") + re.findall(r"<[^<>\s]+>", msg.get("In-Reply-To", "") or "")
+        refs = " ".join(dict.fromkeys(chain))[-900:]  # 回复时接在原邮件往来下面：按时间顺序（最早在前）、去重
         with pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("UPDATE crm_leads SET email_status='ok' WHERE id=%s AND email_status<>'bounced'", (lead_id,))
+                cur.execute("UPDATE lead_messages SET email_message_id=%s, email_references=%s, email_subject=%s, mailbox_id=%s WHERE id=%s",
+                            (mid, refs, subj, mb["id"], ((res or {}).get("message") or {}).get("id")))
             conn.commit()
         if kind == "optout":
             await mark_opt_out(lead_id)
