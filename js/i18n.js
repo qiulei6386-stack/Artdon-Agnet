@@ -34,5 +34,5 @@ const CMD_ZH=$('#cmd').value,CMD_EN='Quote for Mestar Lighting: 20W track spotli
 function setLang(l){S.lang=l;try{localStorage.setItem('sl_lang',l);}catch(_){}
   document.documentElement.lang=l==='en'?'en':'zh-CN';document.title='Artdon AI Workflow Center';
   const cm=$('#cmd');if(l==='en'&&cm.value===CMD_ZH)cm.value=CMD_EN;else if(l==='zh'&&cm.value===CMD_EN)cm.value=CMD_ZH;
-  if(l==='en')trTree(document.body);else unTree(document.body);$('#bLang').textContent=l==='en'?'中文':'EN';}
+  if(l==='en')trTree(document.body);else unTree(document.body);$('#bLang').textContent=l==='en'?'🌐 中文':'🌐 English';}
 function setTheme(t){S.theme=t;document.documentElement.dataset.theme=t;try{localStorage.setItem('sl_theme',t);}catch(_){}$('#bTheme').textContent=t==='light'?'☾ 深色':'☀ 浅色';}
