@@ -62,7 +62,8 @@ def pick_mailbox(mailbox_id: int | None = None) -> dict[str, Any] | None:
 
 
 def build_mime_bytes(
-    from_email: str, from_name: str, to_email: str, subject: str, text_body: str, html_body: str, card_path: str = ""
+    from_email: str, from_name: str, to_email: str, subject: str, text_body: str, html_body: str, card_path: str = "",
+    in_reply_to: str = "", references: str = "",
 ) -> tuple[str, bytes]:
     domain = from_email.split("@", 1)[1] if "@" in from_email else "artdonlighting.com"
     msg_id = make_msgid(domain=domain)
@@ -72,6 +73,9 @@ def build_mime_bytes(
     root["To"] = to_email
     root["Date"] = formatdate(localtime=True)
     root["Message-ID"] = msg_id
+    if in_reply_to:  # 回复客户时接在原邮件往来下面
+        root["In-Reply-To"] = in_reply_to
+        root["References"] = references or in_reply_to
 
     alt = MIMEMultipart("alternative")
     alt.attach(MIMEText(text_body or "", "plain", "utf-8"))
@@ -120,6 +124,7 @@ async def send_custom_smtp_touch(mailbox: dict[str, Any], touch: dict[str, Any],
     msg_id, raw = build_mime_bytes(
         mailbox["email"], mailbox.get("display_name") or mailbox.get("gz_owner_name") or "Artdon Lighting",
         to_email, touch["subject"], touch.get("body") or "", touch.get("html_body") or "", touch.get("card_image_path") or "",
+        touch.get("in_reply_to") or "", touch.get("references_hdr") or "",
     )
     try:
         receipt = await asyncio.to_thread(_smtp_deliver_sync, mailbox, to_email, raw)

@@ -30,6 +30,7 @@ from .routes_timeline import router as timeline_router
 from .routes_alerts import router as alerts_router
 from .routes_mail_inbound import router as mail_inbound_router
 from .routes_funnel import router as funnel_router
+from .mail_reply import router as mail_reply_router
 from .mail_inbound import ensure_schema as ensure_mail_schema
 from .alerts import ensure_schema as ensure_alert_schema
 from .scheduler import scheduler_loop, stop_scheduler
@@ -81,6 +82,7 @@ app.include_router(timeline_router)
 app.include_router(alerts_router)
 app.include_router(mail_inbound_router)
 app.include_router(funnel_router)
+app.include_router(mail_reply_router)
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)

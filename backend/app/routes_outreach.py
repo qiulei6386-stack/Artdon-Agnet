@@ -268,7 +268,7 @@ def erp_get_outreach_outbox(_tok: str = Depends(require_sync_token)):
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT t.id AS touch_id, t.lead_id, t.touch_name, t.subject, t.body, t.html_body,
-                          t.card_image_path, t.mailbox_id, t.sender_email, t.target_email_override,
+                          t.card_image_path, t.mailbox_id, t.sender_email, t.target_email_override, t.in_reply_to, t.references_hdr,
                           l.email AS lead_email, l.name AS lead_name,
                           m.gz_account_id, m.email AS mb_email, m.display_name AS mb_name, m.gz_owner_name
                    FROM outreach_touches t
@@ -293,6 +293,7 @@ def erp_get_outreach_outbox(_tok: str = Depends(require_sync_token)):
             "to_email": (r.get("target_email_override") or "").strip() or r["lead_email"],
             "subject": r["subject"], "body": r["body"], "html_body": r["html_body"], "card_png_b64": b64,
             "is_test": bool((r.get("target_email_override") or "").strip()),
+            "in_reply_to": r.get("in_reply_to") or "", "references": r.get("references_hdr") or "",
         })
     return {"pending": out}
 
