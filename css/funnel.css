@@ -1,0 +1,34 @@
+/* 系统后台「转化漏斗」：单色横向漏斗条（≤24px、数据端 4px 圆角）、每周小图（各自刻度）、拆分表、悬停提示 */
+.fn-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fn-filters select{width:auto;min-width:150px}
+.fn-card{--viz-1:#3987e5;--viz-grid:rgba(148,163,184,.22)}
+html[data-theme=light] .fn-card{--viz-1:#2a78d6;--viz-grid:rgba(100,116,139,.25)}
+.fn-hero{display:flex;align-items:baseline;gap:8px}
+.fn-hero b{font:700 26px var(--sans,inherit);letter-spacing:-.01em;color:var(--fg)}
+.fn-hero small{font-weight:400;color:var(--mut)}
+.fn-funnel{display:grid;gap:8px;margin:4px 0 10px}
+.fn-row{display:grid;grid-template-columns:96px 1fr 120px;align-items:center;gap:12px}
+.fn-lab{font-size:13px;color:var(--fg);text-align:right}
+.fn-track{position:relative;display:flex;align-items:center;gap:8px;height:24px;border-left:1px solid var(--viz-grid)}
+.fn-bar{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--viz-1);min-width:0;transition:width .35s ease}
+.fn-bar:hover{filter:brightness(1.15)}
+.fn-val{font:600 13px var(--mono);color:var(--fg);white-space:nowrap}
+.fn-conv{font:600 13px var(--mono);color:var(--fg)}
+.fn-conv small{font:400 11px inherit;color:var(--mut);margin-right:4px}
+.fn-conv .fn-skip{display:block;margin:1px 0 0}
+.fn-side{grid-template-columns:repeat(5,1fr)}
+.fn-side .adm-kpi{cursor:default}
+.fn-minis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.fn-mini-h b{display:block;font-size:12.5px}
+.fn-mini-h small{display:block;font-size:11px;color:var(--mut);margin-bottom:6px}
+.fn-mini svg{display:block;width:100%;height:64px;overflow:visible}
+.fn-col{fill:var(--viz-1)}
+.fn-hit{fill:transparent}
+g:hover>.fn-col{filter:brightness(1.2)}
+.fn-base{stroke:var(--viz-grid);stroke-width:1}
+.fn-mini-x{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mut);margin-top:3px}
+.fn-t td,.fn-t th{white-space:nowrap}
+.fn-tip{position:fixed;z-index:200;pointer-events:none;padding:5px 9px;border-radius:6px;font-size:12px;color:var(--fg);background:var(--panel2,#1e2433);border:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.fn-tip[hidden]{display:none}
+@media (max-width:900px){.fn-minis{grid-template-columns:repeat(2,1fr)}.fn-side{grid-template-columns:repeat(3,1fr)}.fn-row{grid-template-columns:76px 1fr 90px}}
+@media (prefers-reduced-motion:reduce){.fn-bar{transition:none}}

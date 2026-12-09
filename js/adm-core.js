@@ -4,7 +4,7 @@
 const SAPI=window.__slApi,AG=window.AG;if(!SAPI||!AG)return;
 const {B,api,refreshData}=SAPI;
 const ADM=window.ADM={open:false,view:'overview',sel:{},f:{},q:{},tab:{},views:{},users:null,audit:null,roles:null,err:''};
-const NAV=[['overview','总览','◎'],['todo','待办','☑'],['quotes','报价与订单','¥'],['crm','客户','◈'],['docs','技术资料','▤'],['users','账号与权限','♟'],['system','系统与模型','⚙'],['me','我的账号','☺']];
+const NAV=[['overview','总览','◎'],['funnel','转化漏斗','▽'],['todo','待办','☑'],['quotes','报价与订单','¥'],['crm','客户','◈'],['docs','技术资料','▤'],['users','账号与权限','♟'],['system','系统与模型','⚙'],['me','我的账号','☺']];
 const ROLE={super_admin:['x','超级管理员'],admin:['x','管理员'],manager:['i','主管'],sales:['m','外贸业务'],engineer:['f','工程技术'],viewer:['u','只读访客']};
 ADM.roleTag=r=>{const v=ROLE[r]||['u',r];return tag(v[0],v[1]);};
 /* 权限沿用服务端 RBAC（B.me.perms）；write = 除只读访客外都可以做的日常操作 */
