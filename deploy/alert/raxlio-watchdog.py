@@ -29,6 +29,7 @@ from urllib.parse import urlparse
 COMPOSE = os.environ.get("RAXLIO_COMPOSE", "/data/soulighting-workflow/backend/docker-compose.yml")
 STATE_DIR = os.environ.get("RAXLIO_WD_STATE", "/var/lib/raxlio-watchdog")
 HEALTH_URL = "https://raxlio.com/api/v1/health"
+LOCAL_HEALTH = "http://127.0.0.1:8100/api/v1/health"  # API 容器只发布在本机 8100 端口
 TLS_HOST = "raxlio.com"
 BACKUP_STATUS = "/var/backups/raxlio.com/last-status.json"
 CONTAINERS = ["backend-api-1", "backend-postgres-1", "backend-redis-1"]
@@ -198,15 +199,26 @@ def record(key: str, kind: str, level: str, title: str, detail: str, ok: bool, e
 
 
 # ---------------- 检查：返回 {key: (触发?, 名称, 说明, 级别)} ----------------
-def check_api(state: dict) -> tuple[bool, str]:
+def _status(url: str) -> int:
     try:
-        with urllib.request.urlopen(HEALTH_URL, timeout=12) as r:
-            ok = r.status == 200
+        with urllib.request.urlopen(url, timeout=12) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
     except Exception:
-        ok = False
+        return 0
+
+
+def check_api(state: dict) -> tuple[bool, str]:
+    """两段都要通：本机直连 API 必须 200；公网入口（nginx + HTTPS）有响应且不是 5xx。
+    网站开了 IP 白名单，服务器自己访问公网地址会得到 403，这说明 nginx 和证书正常，算通过。"""
+    local, edge = _status(LOCAL_HEALTH), _status(HEALTH_URL)
+    ok = local == 200 and 0 < edge < 500
     fails = 0 if ok else int(state.get("api", {}).get("fails", 0)) + 1
     state.setdefault("api", {})["fails"] = fails
-    return fails >= API_FAILS, (f"公网访问 {HEALTH_URL} 连续 {fails} 次失败（每次间隔 5 分钟）" if fails else "正常")
+    if ok:
+        return False, "正常"
+    return fails >= API_FAILS, f"API 本机 {local or '无响应'}，网站入口 {edge or '无响应'}；连续 {fails} 次（每次间隔 5 分钟）"
 
 
 def checks(state: dict) -> dict:
