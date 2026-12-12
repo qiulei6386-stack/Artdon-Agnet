@@ -6,6 +6,15 @@ from typing import Any
 from .ga_llm import CapError, chat, mode_of, q
 from .ga_tools import RUN, TOOLS
 
+# 「生成 / 画 / 设计 … 图片、效果图、海报」这类出图请求（不含图表、流程图）
+IMG_GEN = re.compile(r"(生成|画|做|出|设计|制作|渲染|创作|来一?张|给我一?张).{0,24}?(图片|效果图|照片|海报|插画|渲染图|示意图|壁纸|图)(?![表])"
+                     r"|效果图|出图|配图|文生图|generate.{0,24}(image|picture|photo)|draw (a|an|me)\b", re.I)
+IMG_NOT = re.compile(r"图表|流程图|架构图|思维导图|统计图|chart|diagram|提示词|prompt", re.I)
+
+
+def wants_image(text: str) -> bool:
+    return bool(IMG_GEN.search(text or "")) and not IMG_NOT.search(text or "")
+
 
 def _files_by_type(owner: str, ids: list[int]) -> dict[str, list[dict]]:
     rows = q("SELECT id, name, mime FROM agent_files WHERE owner=%s AND id = ANY(%s)", (owner, ids), many=True) if ids else []
@@ -35,7 +44,7 @@ def rule_plan(goal: str, files: dict[str, list[dict]]) -> list[dict[str, Any]]:
             steps.append({"key": "image_edit", "tool": "edit_image", "args": {"file_id": f["id"], "prompt": goal}, "deps": [f"img{i}"]})
         elif has("放大", "高清", "超清", "变清晰", "清晰", "upscale", "hd") and i == 1:
             steps.append({"key": "upscale", "tool": "upscale_image", "args": {"file_id": f["id"]}, "deps": [f"img{i}"]})
-    if has("生成图", "画一张", "配图", "generate image") and not files["image"]:
+    if wants_image(goal) and not files["image"]:
         steps.append({"key": "image_gen", "tool": "generate_image", "args": {"prompt": goal}, "deps": []})
     for f in files["sheet"]:
         if has("求和", "合计", "总额", "sum", "total", "乘"):
