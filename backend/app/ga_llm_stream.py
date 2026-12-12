@@ -25,6 +25,15 @@ IMAGE_TOOL = {"type": "function", "name": "generate_image",
                   "orientation": {"type": "string", "enum": ["landscape", "portrait", "square"]}},
                   "required": ["prompt"]}}
 
+EDIT_TOOL = {"type": "function", "name": "edit_image",
+             "description": "Edit an EXISTING image from this conversation (a photo the user uploaded, or an earlier result): add, remove or change "
+                            "specific things while keeping everything else exactly as it is (same layout, products, background, angle, crop). Use this — "
+                            "not generate_image — whenever the user wants changes made on their own picture, e.g. 'add lights on these tracks'.",
+             "parameters": {"type": "object", "properties": {
+                 "file_id": {"type": "integer", "description": "Id of the image to edit, from the list of images in this conversation."},
+                 "prompt": {"type": "string", "description": "Exactly what to change, then an explicit instruction to keep every other part of the image unchanged."}},
+                 "required": ["file_id", "prompt"]}}
+
 
 def supports(cap: str = "stream") -> bool:
     """只有 OpenAI 的 GPT-6 系列走 Responses 流式 + 工具；其他服务商继续用原来的流式聊天。"""
@@ -48,10 +57,10 @@ def to_input(messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]
 
 
 async def respond(owner: str, messages: list[dict[str, Any]], *, conv: int | None = None, web: bool = True,
-                  images: bool = True, effort: str = EFFORT) -> AsyncIterator[dict[str, Any]]:
+                  functions: list[dict[str, Any]] | None = None, effort: str = EFFORT) -> AsyncIterator[dict[str, Any]]:
     c = config("stream")
     instructions, inp = to_input(messages)
-    tools: list[dict[str, Any]] = ([{"type": "web_search"}] if web else []) + ([IMAGE_TOOL] if images else [])
+    tools: list[dict[str, Any]] = ([{"type": "web_search"}] if web else []) + list(functions if functions is not None else [IMAGE_TOOL])
     body: dict[str, Any] = {"model": c["model"], "instructions": instructions, "input": inp, "stream": True, "reasoning": {"effort": effort},
                             "include": ["web_search_call.action.sources"] if web else []}
     if tools:

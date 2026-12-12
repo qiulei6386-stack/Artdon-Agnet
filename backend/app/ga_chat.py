@@ -13,12 +13,14 @@ from .ga_llm import CapError, chat, chat_stream, image_part, mode_of, q, web_sea
 from .ga_planner import wants_image
 from .ga_writer import write
 from . import ga_llm_stream as S
+from .ga_chat_smart import _model_name, _smart
 
 TOOL_WORDS = r"去背|抠图|透明|背景|白底|求和|合计|总额|乘以?单价|官网|核对|核实|规格书.*方案|background|cutout"
 IMG_EDIT = r"改图|修图|换成|换背景|场景图|改成|放大|高清|超清|变清晰"
 IMG_AGAIN = r"要(的是)?(一张)?图|直接出图|不要代码|不是代码|给我图|发图|出图|再来一张|再生成|重新生成|换一张"
 HISTORY = 30  # 带给模型的最近消息条数（更早的折叠成摘要）
-SYSTEM = """You are GPT Agent, the AI assistant inside the Artdon AI Workflow Center (Soulighting / Artdon Lighting team). Today is {today} (Asia/Shanghai).
+SYSTEM = """You are GPT Agent, the AI assistant inside the Artdon AI Workflow Center (Soulighting / Artdon Lighting team), running on OpenAI model {model}.
+Today is {today} (Asia/Shanghai).
 About the business: Artdon Lighting (artdonlighting.com) is a commercial LED lighting manufacturer — track spotlights, downlights, spotlights,
 linear and decorative lighting — selling B2B to distributors, contractors, designers, hotels and retail projects worldwide. The team uses this
 workspace to find customers, research them, write outreach, reply to inquiries and prepare quotations.
@@ -26,11 +28,13 @@ How to answer:
 - Reply in the user's language (usually Chinese). Be direct and specific; structure longer answers with short headings, lists or tables (Markdown).
 - Think through multi-step questions before answering. If a request is ambiguous, make a sensible assumption and say it, rather than refusing.
 - Use the web_search tool for anything time-sensitive, for facts about a specific company, product, standard or regulation, or when unsure; cite sources.
+- When the user wants changes on an existing picture (their uploaded photo or an earlier result), use edit_image on that image so the
+  original stays intact; use generate_image only for a brand-new picture.
 - Use the generate_image tool whenever the user wants a picture (rendering, scene, poster, product visual), including follow-ups such as
   "重新生成", "再来一张", "亮一点"; keep all details from earlier messages in the prompt. Never answer an image request with SVG or code.
 - Never invent prices, certifications, stock, lead times or customer facts; say what needs checking. Sending email/WhatsApp and writing to CRM
   are never done from this chat — drafts only.
-- Background removal, white-background versions and image upscaling of uploaded photos are handled by the workspace tools (the user attaches a photo)."""
+- Background removal and white-background product shots are handled by the workspace's own tools when the user asks for them with a photo attached."""
 MODE_HINT = {"生图": "generate an image", "去背": "remove the background", "润色": "polish", "沟通": "customer communication", "查资料": "web research", "读文件": "read the files"}
 
 
@@ -78,9 +82,9 @@ def image_goal(content: str, files: list[dict], conv_id: int, msg_id: int, mode:
     return ""
 
 
-def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
+def route(content: str, mode: str, files: list[dict], conv_id: int, smart: bool = False) -> str:
     text = content.lower()
-    if any(f["mime"].startswith("image/") for f in files) and re.search(IMG_EDIT, content):
+    if not smart and any(f["mime"].startswith("image/") for f in files) and re.search(IMG_EDIT, content):
         return "task"
     if mode == "查资料" or (mode == "auto" and re.search(r"最新|latest|今天|news|官网资料", text) and not files):
         return "web_search"
@@ -95,7 +99,7 @@ def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
 
 async def _context(owner: str, c: dict[str, Any], files: list[dict]) -> list[dict[str, Any]]:
     prefs = q("SELECT * FROM agent_prefs WHERE owner=%s AND enabled", (owner,), one=True)
-    sys = SYSTEM.format(today=__import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d"))
+    sys = SYSTEM.format(model=_model_name(), today=__import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d"))
     if prefs:
         sys += f"\nUser preference (enabled by the user): tone={prefs['tone'] or 'default'}, language={prefs['language'] or 'same as user'}."
     msgs: list[dict[str, Any]] = [{"role": "system", "content": sys}]
@@ -134,7 +138,7 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
         smart = False
     mode = user_msg["mode"] or "auto"
     gen = image_goal(user_msg["content"] or "", files, conv_id, user_msg["id"], mode) if (mode == "生图" or not smart) else ""
-    kind = "task" if gen else route(user_msg["content"], mode, files, conv_id)
+    kind = "task" if gen else route(user_msg["content"], mode, files, conv_id, smart)
     if smart and kind == "web_search" and mode != "查资料":
         kind = "chat"
     text, cites, note, task_id, status = "", [], "", None, "done"
@@ -234,41 +238,6 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
     q("UPDATE agent_conversations SET updated_at=NOW() WHERE id=%s", (conv_id,))
     await maybe_summarize(owner, conv_id)
     yield {"type": "done", "status": status, "task_id": task_id, "kind": kind, "note": note, "citations": cites}
-
-
-async def _smart(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id: int, msgs: list[dict[str, Any]], files: list[dict]) -> AsyncIterator[dict[str, Any]]:
-    """GPT-6 流式回复：模型可以自己联网检索（带出处）或调用生成图片（建出图任务）。"""
-    text, final, stopped = "", {}, False
-    async for ev in S.respond(owner, msgs, conv=conv_id, images=not any(f["mime"].startswith("image/") for f in files)):
-        if ev["type"] == "final":
-            final = ev
-            break
-        if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
-            stopped = True
-            break
-        if ev["type"] == "delta":
-            text += ev["text"]
-        yield ev
-    cites = final.get("citations") or [{"url": x["url"], "title": x["title"]} for x in final.get("sources") or []]
-    cites = [{"url": x["url"], "title": x.get("title") or ""} for x in cites if x.get("url")]
-    cites = list({x["url"]: x for x in cites}.values())
-    model = final.get("model") or ""
-    note = f"GPT 对话 · {model}" + (" · 已联网检索" if final.get("searched") else "")
-    kind, task_id, status = ("web_search" if final.get("searched") else "chat"), None, ("stopped" if stopped else "done")
-    call = next((x for x in final.get("calls") or [] if x["name"] == "generate_image" and (x["args"].get("prompt") or "").strip()), None)
-    if call and not stopped:
-        a = call["args"]
-        size = {"landscape": "1536x1024", "portrait": "1024x1536", "square": "1024x1024"}.get(a.get("orientation") or "", "")
-        args = {"prompt": a["prompt"][:4000], "final": True, **({"size": size} if size else {})}
-        task, _ = await create_task(owner, {"goal": user_msg["content"] or a["prompt"][:200], "input_file_ids": [], "conversation_id": conv_id, "message_id": assistant_id,
-                                            "source": {"kind": "chat", "label": "聊天", "conversation_id": conv_id}, "idem_key": f"msg:{user_msg['id']}",
-                                            "planner": "GPT 判断需要出图", "plan": [{"key": "image_gen", "tool": "generate_image", "args": args, "deps": []},
-                                            {"key": "check", "tool": "check_deliverables", "args": {}, "deps": ["image_gen"], "soft": True, "final": True}]})
-        task_id, kind, status = task["id"], "task", "task"
-        yield {"type": "status", "text": f"正在生成图片（任务 #{task_id}）"}
-        text = (text + "\n\n" if text.strip() else "") + f"正在生成图片（任务 #{task_id}），大约需要 20–60 秒，完成后图片会显示在下方。"
-        note = f"AI 生成图片 · 画面描述由 {model} 撰写"
-    yield {"type": "result", "text": text, "cites": cites, "note": note, "task_id": task_id, "status": status, "kind": kind}
 
 
 async def maybe_summarize(owner: str, conv_id: int, keep: int = HISTORY) -> None:
