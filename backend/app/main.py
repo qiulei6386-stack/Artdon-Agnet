@@ -30,9 +30,11 @@ from .routes_timeline import router as timeline_router
 from .routes_alerts import router as alerts_router
 from .routes_mail_inbound import router as mail_inbound_router
 from .routes_funnel import router as funnel_router
+from .routes_orch import router as orch_router
 from .mail_reply import router as mail_reply_router
 from .mail_inbound import ensure_schema as ensure_mail_schema
 from .alerts import ensure_schema as ensure_alert_schema
+from .orch_store import ensure_orch_schema
 from .scheduler import scheduler_loop, stop_scheduler
 from .system_telemetry import record_gz_bridge
 from .viewer_guard import guard as viewer_guard
@@ -43,6 +45,7 @@ async def lifespan(_app: FastAPI):
     init_db()
     ensure_alert_schema()
     ensure_mail_schema()
+    ensure_orch_schema()
     sched_task = asyncio.create_task(scheduler_loop())
     try:
         yield
@@ -82,6 +85,7 @@ app.include_router(timeline_router)
 app.include_router(alerts_router)
 app.include_router(mail_inbound_router)
 app.include_router(funnel_router)
+app.include_router(orch_router)
 app.include_router(mail_reply_router)
 
 app.include_router(auth_llm_router)

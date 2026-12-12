@@ -1,0 +1,128 @@
+-- Stage 1: Multi-Agent Orchestrator & Unified Model Router schema (additive, idempotent)
+
+CREATE TABLE IF NOT EXISTS wf_agents (
+    agent_key TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role_desc TEXT NOT NULL DEFAULT '',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    modality TEXT NOT NULL DEFAULT 'text',
+    complexity TEXT NOT NULL DEFAULT 'medium',
+    primary_provider TEXT NOT NULL DEFAULT '',
+    primary_model TEXT NOT NULL DEFAULT '',
+    fallback_provider TEXT NOT NULL DEFAULT '',
+    fallback_model TEXT NOT NULL DEFAULT '',
+    system_prompt TEXT NOT NULL DEFAULT '',
+    prompt_version INTEGER NOT NULL DEFAULT 1,
+    api_scopes_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    require_human_approval BOOLEAN NOT NULL DEFAULT FALSE,
+    timeout_s INTEGER NOT NULL DEFAULT 45,
+    max_retries INTEGER NOT NULL DEFAULT 1,
+    max_tokens INTEGER NOT NULL DEFAULT 2048,
+    daily_budget_usd NUMERIC(10, 4) NOT NULL DEFAULT 5.0000,
+    priority INTEGER NOT NULL DEFAULT 50,
+    trigger_modes_json JSONB NOT NULL DEFAULT '["manual","api"]'::jsonb,
+    updated_by TEXT NOT NULL DEFAULT 'system',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wf_agent_prompt_versions (
+    id SERIAL PRIMARY KEY,
+    agent_key TEXT NOT NULL REFERENCES wf_agents(agent_key) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    system_prompt TEXT NOT NULL DEFAULT '',
+    model_snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT 'system',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (agent_key, version)
+);
+
+CREATE TABLE IF NOT EXISTS wf_model_policies (
+    policy_key TEXT PRIMARY KEY,
+    provider TEXT NOT NULL DEFAULT '',
+    model_pattern TEXT NOT NULL DEFAULT '*',
+    input_usd_per_1m NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+    output_usd_per_1m NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+    max_concurrency INTEGER NOT NULL DEFAULT 4,
+    daily_budget_usd NUMERIC(10, 4) NOT NULL DEFAULT 15.0000,
+    monthly_budget_usd NUMERIC(10, 4) NOT NULL DEFAULT 250.0000,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wf_tasks (
+    id SERIAL PRIMARY KEY,
+    task_uid TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    trigger_type TEXT NOT NULL DEFAULT 'manual',
+    created_by TEXT NOT NULL DEFAULT 'admin',
+    customer_name TEXT NOT NULL DEFAULT '',
+    gz_customer_uuid TEXT NOT NULL DEFAULT '',
+    gz_customer_code TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued',
+    current_step_no INTEGER NOT NULL DEFAULT 0,
+    input_text TEXT NOT NULL DEFAULT '',
+    context_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    config_snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    error TEXT NOT NULL DEFAULT '',
+    total_tokens_in INTEGER NOT NULL DEFAULT 0,
+    total_tokens_out INTEGER NOT NULL DEFAULT 0,
+    total_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    gz_sync_status TEXT NOT NULL DEFAULT 'none',
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wf_task_nodes (
+    id SERIAL PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES wf_tasks(id) ON DELETE CASCADE,
+    step_no INTEGER NOT NULL,
+    agent_key TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    require_approval BOOLEAN NOT NULL DEFAULT FALSE,
+    approved_by TEXT NOT NULL DEFAULT '',
+    approved_at TIMESTAMPTZ,
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    prompt_version INTEGER NOT NULL DEFAULT 1,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    input_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    error TEXT NOT NULL DEFAULT '',
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    thoughts_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    idempotency_key TEXT NOT NULL DEFAULT '',
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (task_id, step_no)
+);
+
+CREATE TABLE IF NOT EXISTS wf_model_calls (
+    id SERIAL PRIMARY KEY,
+    task_id INTEGER,
+    node_id INTEGER,
+    agent_key TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    modality TEXT NOT NULL DEFAULT 'text',
+    is_fallback BOOLEAN NOT NULL DEFAULT FALSE,
+    ok BOOLEAN NOT NULL DEFAULT TRUE,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    thoughts_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_tasks_status_created ON wf_tasks (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wf_task_nodes_task_step ON wf_task_nodes (task_id, step_no);
+CREATE INDEX IF NOT EXISTS idx_wf_model_calls_created ON wf_model_calls (created_at DESC, agent_key, provider);

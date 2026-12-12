@@ -1,0 +1,151 @@
+/* Soulighting AI Workflow Center · js/orch-studio.js — 多 Agent 调度与统一模型中心控制器 */
+'use strict';
+(function(){
+const SAPI=window.__slApi,UI=window.__orchUI;if(!SAPI||!UI)return;
+const {B,api}=SAPI;
+
+const ST={
+  open:false,tab:'tasks',busy:false,q:'',flowKey:'requirement_demo',custDraft:'',inputDraft:'',
+  agents:[],policies:[],providers:[],flows:{},stats:{},tasks:[],taskDet:null,nodeStep:null,
+  selAgent:'orchestrator',agentDraft:null,isNewAgent:false,promptVers:[],testRes:null,poll:null,
+};
+let modal=null;
+
+function ensureModal(){
+  if(modal)return modal;
+  modal=document.createElement('div');modal.id='orchModal';modal.hidden=true;
+  modal.innerHTML='<div id="orchBox" role="dialog" aria-label="Agent 调度与统一模型中心"></div>';
+  document.body.appendChild(modal);
+  modal.addEventListener('click',e=>{if(e.target===modal)close();else onClick(e);});
+  modal.addEventListener('input',onInput);
+  modal.addEventListener('change',onChange);
+  return modal;
+}
+
+async function loadAll(silent){
+  if(!B.tok)return;
+  try{
+    const [ov,tk]=await Promise.all([api('/orch/overview'),api(`/orch/tasks?q=${encodeURIComponent(ST.q||'')}`)]);
+    ST.agents=ov.agents||[];ST.policies=ov.policies||[];ST.providers=ov.providers||[];
+    ST.flows=ov.flows||{};ST.stats=ov.stats||{};ST.tasks=tk.tasks||[];
+    if(!ST.agentDraft&&!ST.isNewAgent){
+      const cur=ST.agents.find(a=>a.agent_key===ST.selAgent)||ST.agents[0];
+      if(cur){ST.selAgent=cur.agent_key;ST.agentDraft={...cur,prompt_note:''};}
+    }
+    const curId=(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);
+    if(curId)ST.taskDet=await api(`/orch/tasks/${curId}`).catch(()=>ST.taskDet);
+    if(ST.selAgent&&ST.tab==='agents')loadPrompts(ST.selAgent);
+  }catch(e){if(!silent)toast(e.message);}
+  render();syncPoll();
+}
+
+async function loadPrompts(key){
+  try{const r=await api(`/orch/agents/${encodeURIComponent(key)}/prompts`);ST.promptVers=r.versions||[];if(ST.open&&ST.tab==='agents')render();}
+  catch(_){}
+}
+
+function syncPoll(){
+  const live=ST.open&&(ST.tasks.some(t=>t.status==='running'||t.status==='queued')||(ST.taskDet&&['running','queued'].includes(ST.taskDet.status)));
+  if(live&&!ST.poll)ST.poll=setInterval(()=>{if(ST.open&&B.tok)loadAll(true);},2500);
+  else if(!live&&ST.poll){clearInterval(ST.poll);ST.poll=null;}
+}
+
+function open(tab){
+  ensureModal();ST.open=true;if(tab)ST.tab=tab;
+  modal.hidden=false;render();
+  if(B.tok)loadAll(false);else toast('请先登录工作台');
+}
+function close(){if(modal)modal.hidden=true;ST.open=false;syncPoll();}
+
+function render(){
+  if(!modal||!ST.open)return;
+  const box=$('#orchBox');if(!box)return;
+  const rd=(ST.stats&&ST.stats.redis)||{};
+  const tabs=[['tasks',`🧩 任务与节点流 (${ST.tasks.length})`],['agents',`🤖 Agent 与提示词 (${ST.agents.length})`],['models','🎛 模型路由与费用看板']];
+  box.innerHTML=`
+    <div class="or-hd">
+      <h2>🤖 多 Agent 调度中心</h2>
+      <div class="or-tabs">${tabs.map(([k,t])=>`<button class="${ST.tab===k?'on':''}" data-or="tab:${k}">${t}</button>`).join('')}</div>
+      <span class="or-pill${rd.ok?'':' bad'}">${rd.ok?'Redis 队列已连通':'Redis 未连通'}</span>
+      <span class="sp"></span>
+      <button class="sm" data-or="refresh">↻ 刷新</button>
+      <button class="ghost" data-or="close" aria-label="关闭">✕</button>
+    </div>
+    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='agents'?UI.renderAgentsTab(ST):UI.renderModelsTab(ST)}</div>`;
+}
+
+function onInput(e){
+  const t=e.target;if(!t)return;
+  if(t.id==='orCust')ST.custDraft=t.value;
+  else if(t.id==='orInput')ST.inputDraft=t.value;
+  else if(t.id==='orQ'){ST.q=t.value;clearTimeout(t._tm);t._tm=setTimeout(()=>loadAll(true),300);}
+  else if(t.dataset&&t.dataset.ag&&ST.agentDraft){ST.agentDraft[t.dataset.ag]=t.type==='checkbox'?t.checked:t.value;}
+}
+
+function onChange(e){
+  const t=e.target;if(!t)return;
+  if(t.id==='orFlow')ST.flowKey=t.value;
+  else if(t.dataset&&t.dataset.ag&&ST.agentDraft){
+    const k=t.dataset.ag;
+    ST.agentDraft[k]=t.type==='checkbox'?t.checked:t.value;
+    if(k==='primary_provider'){ST.agentDraft.primary_model='';render();}
+    else if(k==='fallback_provider'){ST.agentDraft.fallback_model='';render();}
+  }
+}
+
+async function onClick(e){
+  const b=e.target.closest('[data-or]');if(!b)return;
+  const v=b.dataset.or;
+  if(v==='close')return close();
+  if(v==='refresh'){await loadAll(false);return toast('已刷新调度中心');}
+  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);render();return;}
+  if(v.startsWith('selNode:')){ST.nodeStep=+v.slice(8);render();return;}
+  if(v.startsWith('selAgent:')){
+    ST.isNewAgent=false;ST.selAgent=v.slice(9);
+    const cur=ST.agents.find(a=>a.agent_key===ST.selAgent);
+    ST.agentDraft=cur?{...cur,prompt_note:''}:null;
+    loadPrompts(ST.selAgent);render();return;
+  }
+  if(v==='newAgent'){
+    ST.isNewAgent=true;
+    ST.agentDraft={agent_key:'',name:'',role_desc:'',enabled:true,modality:'text',complexity:'medium',primary_provider:'openai',primary_model:'',fallback_provider:'gemini',fallback_model:'',system_prompt:'',prompt_note:'新建 Agent',timeout_s:45,max_retries:1,max_tokens:2048,daily_budget_usd:5,require_human_approval:false};
+    render();return;
+  }
+
+  ST.busy=true;render();
+  try{
+    if(v.startsWith('selTask:')){ST.taskDet=await api(`/orch/tasks/${+v.slice(8)}`);ST.nodeStep=null;}
+    else if(v==='createTask'){
+      if(!ST.inputDraft.trim())throw new Error('请先输入客户需求或指令');
+      ST.taskDet=await api('/orch/tasks',{method:'POST',json:{input_text:ST.inputDraft,customer_name:ST.custDraft,flow_key:ST.flowKey}});
+      ST.nodeStep=null;toast('任务已入队并开始调度');await loadAll(true);
+    }
+    else if(v.startsWith('pauseTask:')){ST.taskDet=await api(`/orch/tasks/${+v.slice(10)}/pause`,{method:'POST'});toast('任务已暂停');await loadAll(true);}
+    else if(v.startsWith('cancelTask:')){ST.taskDet=await api(`/orch/tasks/${+v.slice(11)}/cancel`,{method:'POST'});toast('任务已取消');await loadAll(true);}
+    else if(v.startsWith('approveNode:')){const [,tid,st]=v.split(':');ST.taskDet=await api(`/orch/tasks/${tid}/nodes/${st}/approve`,{method:'POST',json:{}});toast(`节点 #${st} 已审核通过，继续后续流程`);await loadAll(true);}
+    else if(v.startsWith('retryNode:')){const [,tid,st]=v.split(':');ST.taskDet=await api(`/orch/tasks/${tid}/nodes/${st}/retry`,{method:'POST'});toast(`已从节点 #${st} 重试执行`);await loadAll(true);}
+    else if(v==='saveAgent'){
+      const d=ST.agentDraft;if(!d||!d.agent_key.trim())throw new Error('请填写 Agent Key');
+      const path=ST.isNewAgent?'/orch/agents':`/orch/agents/${encodeURIComponent(d.agent_key)}`;
+      await api(path,{method:ST.isNewAgent?'POST':'PUT',json:d});
+      ST.isNewAgent=false;ST.selAgent=d.agent_key;ST.agentDraft=null;toast('Agent 配置与提示词版本已保存');await loadAll(false);
+    }
+    else if(v==='runModelTest'){
+      const ag=($('#orTestAg')&&$('#orTestAg').value)||'orchestrator';
+      ST.testRes=await api('/orch/model-test',{method:'POST',json:{agent_key:ag}});
+      await loadAll(true);
+    }
+    else if(v.startsWith('savePol:')){
+      const pk=v.slice(8),tr=modal.querySelector(`tr[data-pol="${pk}"]`),body={};
+      tr.querySelectorAll('[data-pf]').forEach(inp=>{body[inp.dataset.pf]=+inp.value;});
+      await api(`/orch/policies/${encodeURIComponent(pk)}`,{method:'PUT',json:body});
+      toast(`策略 ${pk} 已保存`);await loadAll(true);
+    }
+  }catch(err){toast(err.message);}
+  finally{ST.busy=false;render();syncPoll();}
+}
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ST.open&&!S.modal)close();});
+window.ORCH={open,close};
+Object.assign(A,{orchOpen:tab=>open(tab)});
+})();
