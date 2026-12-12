@@ -48,7 +48,7 @@ GA.stream=async(path,body,on)=>{
 };
 
 GA.loadConvs=async()=>{try{GA.convs=await api('/agent/conversations?search='+encodeURIComponent(GA.search));}catch(e){GA.err=e.message;}GA.render();};
-GA.loadConv=async id=>{try{const d=await api(`/agent/conversations/${id}`);GA.conv=d;d.files.forEach(f=>GA.files[f.id]=f);
+GA.loadConv=async id=>{try{const d=await api(`/agent/conversations/${id}`);if(!GA.conv||GA.conv.conversation.id!==id){GA.stick=true;GA.stickUntil=Date.now()+4000;}GA.conv=d;d.files.forEach(f=>GA.files[f.id]=f);
   for(const m of d.messages)if(m.task_id&&!GA.tasks[m.task_id])GA.loadTask(m.task_id);}catch(e){GA.err=e.message;GA.conv=null;}GA.render();};
 GA.loadTask=async id=>{try{const d=await api(`/agent/tasks/${id}`);GA.tasks[id]=d;d.files.forEach(f=>GA.files[f.id]=f);}catch(e){GA.tasks[id]={error:e.message};}GA.render();};
 GA.loadCaps=async()=>{try{GA.caps=await api('/agent/capabilities');}catch(e){GA.err=e.message;}GA.render();};
@@ -59,8 +59,9 @@ function fromHash(){const m=location.hash.match(/^#ga\/(\w+)(?:\/(\d+))?/);if(!m
   if(m[1]==='task'){GA.view='task';GA.taskId=+m[2];}else if(m[1]==='caps')GA.view='caps';else{GA.view='chat';GA.convId=+m[2]||null;}return true;}
 let root=null;
 function shell(){if(root)return root;root=document.createElement('div');root.id='gaw';root.hidden=true;
-  root.innerHTML=`<div class="ag-top"><button class="ghost" data-act="gaSide" title="会话列表">☰</button><b>GPT Agent</b><span class="tag tg-f">实时系统</span><nav class="seg ga-tabs"></nav><span class="sp"></span>
-    <span class="ag-err bad"></span><button class="ghost" data-act="gaClose" aria-label="关闭">✕</button></div><div class="ga-wrap"><aside class="ga-side"></aside><section class="ga-main"></section></div>`;
+  root.innerHTML=`<div class="ga-wrap"><aside class="ga-side"></aside><section class="ga-body"><div class="ag-top gc-top"><button class="gc-ib" data-act="gaSide" title="显示 / 隐藏侧栏" aria-label="侧栏"></button>
+    <b class="gc-brand">GPT Agent</b><span class="gc-title" data-notr></span><span class="sp"></span><span class="ag-err bad"></span><button class="gc-ib" data-act="gaClose" title="关闭" aria-label="关闭">✕</button></div>
+    <section class="ga-main"></section></section></div>`;
   document.body.append(root);
   root.addEventListener('dragover',e=>{if(GA.view==='chat'){e.preventDefault();root.classList.add('drop');}});
   root.addEventListener('dragleave',e=>{if(e.target===root||!root.contains(e.relatedTarget))root.classList.remove('drop');});
@@ -70,7 +71,9 @@ GA.render=()=>{
   ensureBtn();const r=shell();r.hidden=!GA.open;toHash();if(!GA.open)return;
   if(AG.open){AG.open=false;AG.render();}if(window.RC&&RC.open){RC.open=false;RC.render();}
   r.classList.toggle('noside',!GA.side);
-  setHTML(r.querySelector('.ga-tabs'),[['chat','对话'],['task',GA.taskId?`任务 #${GA.taskId}`:'任务'],['caps','能力']].map(([k,l])=>`<button class="${GA.view===k?'on':''}" data-act="gaView" data-v="${k}">${l}</button>`).join(''));
+  const sb=r.querySelector('[data-act=gaSide]');if(GA.icons&&!sb.innerHTML)sb.innerHTML=GA.icons.side;
+  const cv=GA.conv&&GA.conv.conversation&&GA.conv.conversation.id===GA.convId?GA.conv.conversation.title:'';
+  setText(r.querySelector('.gc-title'),GA.view==='task'?(GA.taskId?`任务 #${GA.taskId}`:'任务'):GA.view==='caps'?'能力与设置':cv&&cv!=='新对话'?cv:'');
   setText(r.querySelector('.ag-err'),GA.err||'');
   AG.blocks(r.querySelector('.ga-side'),GA.viewSide?GA.viewSide():[]);
   const fn={chat:GA.viewChat,task:GA.viewTask,caps:GA.viewCaps}[GA.view];AG.blocks(r.querySelector('.ga-main'),fn?fn():[]);
