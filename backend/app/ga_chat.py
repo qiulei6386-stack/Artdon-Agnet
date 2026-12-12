@@ -10,9 +10,12 @@ from typing import Any, AsyncIterator
 from . import ga_files as F
 from .ga_engine import create_task
 from .ga_llm import CapError, chat, chat_stream, image_part, mode_of, q, web_search
+from .ga_planner import wants_image
 from .ga_writer import write
 
 TOOL_WORDS = r"去背|抠图|透明|背景|白底|求和|合计|总额|乘以?单价|官网|核对|核实|规格书.*方案|background|cutout"
+IMG_EDIT = r"改图|修图|换成|换背景|场景图|改成|放大|高清|超清|变清晰"
+IMG_AGAIN = r"要(的是)?(一张)?图|直接出图|不要代码|不是代码|给我图|发图|出图|再来一张|再生成|重新生成|换一张"
 MODE_HINT = {"去背": "remove the background", "润色": "polish", "沟通": "customer communication", "查资料": "web research", "读文件": "read the files"}
 
 
@@ -44,8 +47,23 @@ def last_task(conv_id: int) -> dict[str, Any] | None:
     return q("SELECT * FROM agent_tasks WHERE conversation_id=%s ORDER BY id DESC LIMIT 1", (conv_id,), one=True)
 
 
+def image_goal(content: str, files: list[dict], conv_id: int, msg_id: int) -> str:
+    """出图请求的描述；追问（「我要的是图片」「再来一张」）沿用上一条出图请求的描述。不是出图请求时返回空。"""
+    if any(f["mime"].startswith("image/") for f in files):
+        return ""
+    if wants_image(content) and not re.search(r"^(你)?(能|会|可以)(不能)?.{0,8}(吗|么|嘛)?[？?]?$", content.strip()):
+        return content
+    if re.search(IMG_AGAIN, content):
+        prev = q("SELECT content FROM agent_messages WHERE conversation_id=%s AND role='user' AND id<%s AND NOT superseded ORDER BY id DESC LIMIT 4", (conv_id, msg_id), many=True)
+        base = next((m["content"] for m in prev if wants_image(m["content"] or "")), "")
+        return f"{base}\n{content}" if base else ""
+    return ""
+
+
 def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
     text = content.lower()
+    if any(f["mime"].startswith("image/") for f in files) and re.search(IMG_EDIT, content):
+        return "task"
     if mode == "查资料" or (mode == "auto" and re.search(r"最新|latest|今天|news|官网资料", text) and not files):
         return "web_search"
     if mode == "去背" or re.search(TOOL_WORDS, content, re.I) and (files or re.search(r"白底|改白|阴影", content)):
@@ -60,6 +78,8 @@ def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
 async def _context(owner: str, c: dict[str, Any], files: list[dict]) -> list[dict[str, Any]]:
     prefs = q("SELECT * FROM agent_prefs WHERE owner=%s AND enabled", (owner,), one=True)
     sys = "You are the Soulighting / Artdon lighting team's assistant. Be accurate; say when something is unknown; never invent prices, certifications or dates."
+    sys += (" This workspace CAN generate images: when the user wants a picture, ask them to describe it in one message, e.g. 「生成一张…的效果图」, "
+            "and the system will create a real image. Never answer an image request with SVG or other code.")
     if prefs:
         sys += f" User preference (enabled by the user): tone={prefs['tone'] or 'default'}, language={prefs['language'] or 'same as user'}."
     msgs: list[dict[str, Any]] = [{"role": "system", "content": sys}]
@@ -87,7 +107,8 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
     """Runs one assistant reply and yields stream events: status / delta / done (all saved to the message row)."""
     c = conv_of(owner, conv_id)
     files = [F.get(owner, fid) for fid in user_msg["file_ids"] or []]
-    kind = route(user_msg["content"], user_msg["mode"], files, conv_id)
+    gen = image_goal(user_msg["content"] or "", files, conv_id, user_msg["id"])
+    kind = "task" if gen else route(user_msg["content"], user_msg["mode"], files, conv_id)
     text, cites, note, task_id, status = "", [], "", None, "done"
 
     def save(**kw: Any) -> None:
@@ -100,7 +121,10 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
             goal = user_msg["content"] or MODE_HINT.get(user_msg["mode"], "")
             payload: dict[str, Any] = {"goal": goal, "input_file_ids": [f["id"] for f in files], "conversation_id": conv_id, "message_id": assistant_id,
                                        "source": {"kind": "chat", "label": "聊天", "conversation_id": conv_id}, "idem_key": f"msg:{user_msg['id']}"}
-            cut = q("SELECT output_json FROM agent_steps WHERE task_id=%s AND key='cutout' AND status='done'", (lt["id"],), one=True) if lt and not files else None
+            if gen:
+                payload.update(goal=gen, planner="出图请求", plan=[{"key": "image_gen", "tool": "generate_image", "args": {"prompt": gen}, "deps": []},
+                                                              {"key": "check", "tool": "check_deliverables", "args": {}, "deps": ["image_gen"], "soft": True, "final": True}])
+            cut = None if gen else q("SELECT output_json FROM agent_steps WHERE task_id=%s AND key='cutout' AND status='done'", (lt["id"],), one=True) if lt and not files else None
             if cut and re.search(r"白底|改白|white", goal, re.I):
                 orig = q("SELECT parent_file_id FROM agent_files WHERE id=%s", (cut["output_json"]["file_id"],), one=True)["parent_file_id"]
                 payload.update(input_file_ids=[orig, cut["output_json"]["file_id"]], parent_task_id=lt["id"],
@@ -110,7 +134,8 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
             task, _ = await create_task(owner, payload)
             task_id = task["id"]
             yield {"type": "status", "text": f"已交给 GPT Agent 执行（任务 #{task_id}），进度见下方"}
-            text, note = f"任务 #{task_id} 已开始：{goal[:120]}", "工具任务"
+            text, note = (f"正在生成图片（任务 #{task_id}），大约需要 20–60 秒，完成后图片会显示在下方。", "AI 生成图片") if gen else \
+                (f"任务 #{task_id} 已开始：{goal[:120]}", "工具任务")
             status = "task"
         elif kind == "web_search":
             yield {"type": "status", "text": "正在联网检索…"}

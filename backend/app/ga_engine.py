@@ -27,7 +27,7 @@ def ev(task_id: int, kind: str, message: str, step: str = "", tool: str = "", fi
 
 async def create_task(owner: str, payload: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     key = payload.get("idem_key") or idem_of(owner, payload)
-    explicit = payload.pop("plan", None)
+    explicit, planner = payload.pop("plan", None), payload.pop("planner", "追问（沿用上一任务的产物）")
     row = q("""INSERT INTO agent_tasks (owner, goal, input_file_ids, record_refs, source_json, deliverables_json, constraints_json, conversation_id, message_id, parent_task_id, idem_key, budget_json)
                VALUES (%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s,%s,%s,%s::jsonb)
                ON CONFLICT (owner, idem_key) WHERE idem_key IS NOT NULL DO NOTHING RETURNING *""",
@@ -37,7 +37,7 @@ async def create_task(owner: str, payload: dict[str, Any]) -> tuple[dict[str, An
     if not row:
         return q("SELECT * FROM agent_tasks WHERE owner=%s AND idem_key=%s", (owner, key), one=True), False
     if explicit:
-        q("UPDATE agent_tasks SET plan_json=%s::jsonb, planner='追问（沿用上一任务的产物）' WHERE id=%s", (json.dumps(explicit, ensure_ascii=False), row["id"]))
+        q("UPDATE agent_tasks SET plan_json=%s::jsonb, planner=%s WHERE id=%s", (json.dumps(explicit, ensure_ascii=False), planner, row["id"]))
         for s in explicit:
             q("INSERT INTO agent_steps (task_id, key, tool, args_json, depends_on) VALUES (%s,%s,%s,%s::jsonb,%s::jsonb) ON CONFLICT DO NOTHING",
               (row["id"], s["key"], s["tool"], json.dumps(s.get("args") or {}), json.dumps(s.get("deps") or [])))

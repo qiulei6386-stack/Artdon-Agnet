@@ -1,5 +1,6 @@
 """Image analysis, AI background removal, white-background & 3K upscale tools for GPT Agent."""
 import io
+import re
 from typing import Any
 from . import ga_files as F
 from .ga_image import alpha_of, check_ai_cutout, check_cutout, remove_background, rgba_to_white, white_version
@@ -70,11 +71,30 @@ async def t_edit_image(c: Any, a: dict) -> dict:
     return {"file_id": art["id"], "note": f"AI 改图完成（{mdl}）", "files": [art["id"]]}
 
 
+def gen_size(prompt: str) -> str:
+    """横版（效果图、全景、横幅）1536×1024，竖版（海报、手机）1024×1536，其余方图。"""
+    if re.search(r"竖|海报|手机|封面|portrait|poster|story", prompt, re.I):
+        return "1024x1536"
+    if re.search(r"横|宽屏|全景|效果图|大平层|客厅|餐厅|空间|banner|landscape|wide|interior", prompt, re.I):
+        return "1536x1024"
+    return "1024x1024"
+
+
 async def t_generate_image(c: Any, a: dict) -> dict:
-    mdl = config("image_generate")["model"]
-    png = await image_request(c.owner, "generate", a.get("prompt") or c.task["goal"], size="1024x1024", bg="auto", task=c.task["id"])
-    art = c.artifact("generated-image.png", png, "image_gen", "image/png", meta={"engine": f"OpenAI {mdl}"})
-    return {"file_id": art["id"], "note": f"AI 生成图片完成（{mdl}）", "files": [art["id"]]}
+    prompt, mdl = a.get("prompt") or c.task["goal"], config("image_generate")["model"]
+    size = a.get("size") or gen_size(prompt)
+    if mode_of("image_generate") == "sample":  # 本地没有配置 API Key：生成一张标明「测试样例」的占位图，流程照常走完
+        from PIL import Image, ImageDraw
+        w, h = (int(x) for x in size.split("x"))
+        im = Image.new("RGB", (w, h), (52, 58, 74))
+        ImageDraw.Draw(im).text((40, 40), "LOCAL SAMPLE - not a real AI image\n" + prompt[:80].encode("ascii", "ignore").decode(), fill=(230, 230, 240))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        art = c.artifact("generated-image-sample.png", buf.getvalue(), "image_gen", "image/png", meta={"engine": "本地测试样例", "sample": True})
+        return {"file_id": art["id"], "note": f"本地测试样例（未配置真实生图模型）· {size}", "files": [art["id"]]}
+    png = await image_request(c.owner, "generate", prompt, size=size, bg="auto", task=c.task["id"])
+    art = c.artifact("generated-image.png", png, "image_gen", "image/png", meta={"engine": f"OpenAI {mdl}", "size": size})
+    return {"file_id": art["id"], "note": f"AI 生成图片完成（{mdl} · {size}）", "files": [art["id"]]}
 
 
 async def t_upscale_image(c: Any, a: dict) -> dict:
