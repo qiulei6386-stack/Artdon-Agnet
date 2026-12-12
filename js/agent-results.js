@@ -64,15 +64,18 @@ AG.views.run=()=>{
   if(!AG.runId){const tl=AG.data.timeline.filter(t=>t.kind==='run').slice(0,8);
     return [['pick',`<div class="ag-card"><div class="note">先选择一次运行：从「时间线」或计划里点开，或点下面任意一条。</div>${tl.map(t=>`<button class="ag-tl" data-act="agRun" data-v="${t.run_id}">运行 #${t.run_id} · ${esc(t.plan_name||'临时搜索')} · ${AG.st(t.status)}</button>`).join('')}</div>`]];}
   const run=AG.data.runs[AG.runId];if(!run)return [['l','<div class="ag-card note">正在读取运行 #'+AG.runId+'…</div>']];
-  const view=AG.resView||'results';
+  const view=AG.resView||'results',hideEx=typeof getHideExisting==='function'&&getHideExisting();
   const tabs=`<div class="ag-card ag-subtabs">${['results','process'].map(k=>`<button class="${view===k?'on':''}" data-act="agResView" data-v="${k}">${k==='results'?'结果（按公司）':'运行过程'}</button>`).join('')}
-    <span class="sp"></span><select data-agres><option value="all">全部结果</option>${['new','existing','pending_review','unverified','skipped','irrelevant'].map(k=>`<option value="${k}"${AG.resFilter===k?' selected':''}>${AG.OUT_ZH[k]}</option>`).join('')}</select></div>`;
-  const cos=run.companies.filter(g=>AG.resFilter==='all'||g.outcome===AG.resFilter||g.sources.some(s=>s.outcome===AG.resFilter));
+    <span class="sp"></span><label class="ag-hide-ex" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-right:6px"><input type="checkbox" data-aghideex${hideEx?' checked':''}> 隐藏已有客户</label><select data-agres><option value="all">全部结果</option>${['new','existing','pending_review','unverified','skipped','irrelevant'].map(k=>`<option value="${k}"${AG.resFilter===k?' selected':''}>${AG.OUT_ZH[k]}</option>`).join('')}</select></div>`;
+  const cos=run.companies.filter(g=>{
+    if(hideEx&&AG.resFilter!=='existing'&&g.outcome==='existing')return false;
+    return AG.resFilter==='all'||g.outcome===AG.resFilter||g.sources.some(s=>s.outcome===AG.resFilter);
+  });
   const body=view==='process'?AG.processView(run):run.legacy?`<div class="ag-card">${run.companies.map(g=>`<div class="ag-co"><b data-notr>${esc(g.name)}</b> <small>${esc(g.domain)} · 旧状态 ${esc(g.legacy_status)}</small>${g.lead_id?' '+btn('打开客户','agLead',`${g.lead_id}:${run.run_id}:`):''}<div class="note">来源证据：历史未记录</div></div>`).join('')||'<div class="note">没有保存结果名单</div>'}</div>`
     :`<div class="ag-card">${cos.map(g=>company(g,run)).join('')||`<div class="note">${['queued','running'].includes(run.status)?'正在搜索，结果会逐步出现…':'这次运行没有符合条件的结果'}</div>`}</div>`;
   return [['h',header(run)],['t',tabs],['b'+view,body]];
 };
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.agres!==undefined&&t.closest('#agent')){AG.resFilter=t.value;AG.render();}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.agres!==undefined&&t.closest('#agent')){AG.resFilter=t.value;AG.render();}if(t.dataset&&t.dataset.aghideex!==undefined&&t.closest('#agent')){if(typeof setHideExisting==='function')setHideExisting(t.checked);AG.render();}});
 async function act(fn,ok){try{await fn();toast(ok);await AG.refresh();}catch(e){toast('没有成功：'+e.message);}}
 Object.assign(A,{
   agResView(v){AG.resView=v;AG.render();},

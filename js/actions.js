@@ -33,11 +33,14 @@ const A={
   close(){S.sel=null;},
   sel(v){S.sel=v;},
   pick(v){const sc=cur();sc.fi=+v;S.custOpen=false;const fr=frontier(sc,F());S.sel=fr?fr.id:null;S.inboxOpen=false;},
-  pickRel(dir){const sc=cur(),real=sc.flows.filter(x=>!(x.realLead&&x.realLead.id===0)&&x.id!=='loading');if(real.length<2)return;
+  pickRel(dir){const sc=cur(),all=sc.flows.filter(x=>!(x.realLead&&x.realLead.id===0)&&x.id!=='loading');
+    const vis=typeof getHideExisting==='function'&&getHideExisting()?all.filter(x=>!isSystemExistingLead(x.realLead)):all;
+    const real=vis.length?vis:all;if(real.length<2)return;
     const pos=Math.max(0,real.indexOf(F())),nxt=real[(pos+(+dir)+real.length)%real.length];sc.fi=sc.flows.indexOf(nxt);
     if(!S.sel){const fr=frontier(sc,nxt);S.sel=fr?fr.id:'src';}},
   custToggle(){S.custOpen=!S.custOpen;},
   custF(v){S.custF=v;},
+  custHideEx(){if(typeof setHideExisting==='function')setHideExisting(!getHideExisting());},
   findOpen(){if(S.scene!=='lead'){S.scene='lead';build();}S.custOpen=false;S.sel='src';},
   popReopen(){const sc=cur(),fr=frontier(sc,F());S.sel=fr?fr.id:sc.order[0];},
   sideF(v){S.custF=v;},

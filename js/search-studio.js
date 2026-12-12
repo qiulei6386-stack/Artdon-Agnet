@@ -281,6 +281,7 @@ async function onClick(e){
   if(v==='runTarget')return runTargetSearch();
   if(v==='clearImg'){saveTargetDraft();if(ST.targetImg&&ST.targetImg.preview)URL.revokeObjectURL(ST.targetImg.preview);ST.targetImg=null;render(true);return;}
   if(v==='keepNewOnly'){const img=ST.targetImg||{};const nw=(img.items||[]).filter(x=>x.pre_status==='new');saveTargetDraft();ST.targetDraft.nameText=formatExtractedLines(nw);toast(`已仅保留 ${nw.length} 家未建档新客户到下方名单`);render(true);return;}
+  if(v==='toggleHideEx'){if(typeof setHideExisting==='function')setHideExisting(!getHideExisting());if(ST.tab==='target'){saveTargetDraft();render(true);}else{const d=ST.runDet[ST.selRunId];if(d)renderCoList(d,ST);}return;}
   if(v==='resetFlt'){ST.country='';ST.q='';ST.stFlt='all';const q=$('#dsQ');if(q)q.value='';renderBody();return;}
   if(v.startsWith('tab:')){ST.tab=v.slice(4);render(true);return;}
   if(v.startsWith('rng:')){ST.range=v.slice(4);renderBody();return;}

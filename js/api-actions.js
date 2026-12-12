@@ -4,6 +4,7 @@
 const SAPI=window.__slApi;if(!SAPI)return;
 const {API,B,api,refreshData,rr}=SAPI;
 const lead=id=>B.leads.find(x=>x.id===+id);
+const pickedLevel=id=>{const el=$('#crmLevelSel');if(el&&+el.dataset.crmlvl===+id)return el.value;return typeof gzLevelOf==='function'?gzLevelOf(lead(id)):'P3';};
 /* 跳到某位客户的某一步（并关掉系统后台弹窗） */
 function go(id,node){
   const sc=S.scenes.lead;if(S.scene!=='lead'){S.scene='lead';build();}
@@ -68,13 +69,13 @@ Object.assign(A,{
   photoOpen(k){const u=SAPI.photoUrl(k);if(u)showModal('photo','客户实景与产品大图',`<img class="bigph" src="${u}" alt="">`,'',true);},
   /* —— ③ 审阅入库 —— */
   discReview(id){go(id,'crm');},
-  async realLeadOk(id){go(id,'crm');const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST'}),'已入库 CRM');if(r)S.sel='out';},
+  async realLeadOk(id){go(id,'crm');const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST',json:{customer_level:pickedLevel(id)}}),'已入库 CRM');if(r)S.sel='out';},
   discDropAsk(id){B.ui.dropAsk=id?+id:null;},
   discDrop(id){B.ui.dropAsk=null;job('crm:'+id,'正在标记',()=>api(`/leads/${id}/drop`,{method:'POST'}),'已标记为不跟进');},
   /* —— ④ 营销触达 —— */
   async discOnboardDraft(id){
     go(id,'crm');const l=lead(id);
-    if(l&&!l.in_crm){const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST'}));if(!r)return;}
+    if(l&&!l.in_crm){const r=await job('crm:'+id,'正在写入 CRM',()=>api(`/leads/${id}/confirm-crm`,{method:'POST',json:{customer_level:pickedLevel(id)}}));if(!r)return;}
     A.discDraft(id);
   },
   async discDraft(id){
@@ -94,5 +95,11 @@ Object.assign(A,{
     if(r){B.ui.edit=null;if(B.draft[id])B.draft[id].key='';}
   },
   discPopEmail(id){const d=B.draft[id],t=d&&d.touches[0];if(!t||!t.html_body)return;window.open(URL.createObjectURL(new Blob([t.html_body],{type:'text/html'})),'_blank');}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(!t||t.id!=='crmLevelSel')return;
+  const id=+t.dataset.crmlvl,val=t.value,l=lead(id);if(!id||!val)return;
+  if(l)l.customer_level=val;
+  api(`/leads/${id}/level`,{method:'PUT',json:{customer_level:val}}).then(()=>{toast(`已设客户等级：${(window.GZ_LEVEL_MAP&&GZ_LEVEL_MAP[val])||val}`);rr();}).catch(err=>toast(err.message));
 });
 })();

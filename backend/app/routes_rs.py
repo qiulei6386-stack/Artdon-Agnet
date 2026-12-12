@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from .auth import require_user
 from .disc_samples import samples_enabled
+from .routes_crm import _norm_gz_level, _suggest_gz_level
 from .rs_engine import create_task, retry, task_event
 from .rs_pdf import render_report_pdf
 from .rs_store import DEFAULTS, q, screen, set_setting, settings
@@ -28,6 +29,7 @@ class TaskReq(BaseModel):
 class ReviewItem(BaseModel):
     lead_id: int
     report_id: int
+    customer_level: str = ""
 
 
 class ReviewReq(BaseModel):
@@ -197,7 +199,7 @@ async def review(req: ReviewReq, user: dict = Depends(require_user)):
         raise HTTPException(status_code=400, detail="单次最多 200 家")
     results = []
     for lid, it in seen.items():
-        lead = q("SELECT id, name, in_crm, status FROM crm_leads WHERE id=%s", (lid,), one=True)
+        lead = q("SELECT id, name, in_crm, status, customer_level, research_json, profile_json FROM crm_leads WHERE id=%s", (lid,), one=True)
         rep = q("SELECT id, version, pending_verify FROM research_reports WHERE id=%s AND lead_id=%s", (it.report_id, lid), one=True)
         latest = q("SELECT id, version FROM research_reports WHERE lead_id=%s ORDER BY version DESC LIMIT 1", (lid,), one=True)
         if not lead or not rep:
@@ -213,14 +215,15 @@ async def review(req: ReviewReq, user: dict = Depends(require_user)):
         elif lead["in_crm"]:
             res, why = "already_onboarded", "此前已入库，未重复操作"
         else:
+            lvl = _norm_gz_level(it.customer_level) or _suggest_gz_level(lead)
             q("""UPDATE crm_leads
-                 SET in_crm=TRUE, status='confirmed',
+                 SET in_crm=TRUE, status='confirmed', customer_level=%s,
                      gz_sync_status = CASE WHEN gz_sync_status IN ('synced','linked_existing') THEN gz_sync_status ELSE 'pending' END,
                      gz_owner_name = CASE WHEN gz_owner_name = '' THEN 'SUKIE' ELSE gz_owner_name END,
                      gz_sync_error = '',
                      updated_at=NOW()
-                 WHERE id=%s AND NOT in_crm""", (lid,))
-            res, why = "onboarded", "已确认入库 CRM 并排队同步广州（SUKIE）；保留原 lead_id、来源证据与报告历史"
+                 WHERE id=%s AND NOT in_crm""", (lvl, lid))
+            res, why = "onboarded", f"已确认入库 CRM（{lvl}）并排队同步广州（SUKIE）；保留原 lead_id、来源证据与报告历史"
         q("INSERT INTO research_reviews (lead_id, report_id, decision, result, reason, batch_key, actor) VALUES (%s,%s,%s,%s,%s,%s,%s)",
           (lid, it.report_id if rep else None, req.decision, res, why, req.batch_key[:80], me(user)))
         if lead:
