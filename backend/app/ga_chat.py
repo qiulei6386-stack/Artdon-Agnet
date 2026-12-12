@@ -12,10 +12,25 @@ from .ga_engine import create_task
 from .ga_llm import CapError, chat, chat_stream, image_part, mode_of, q, web_search
 from .ga_planner import wants_image
 from .ga_writer import write
+from . import ga_llm_stream as S
 
 TOOL_WORDS = r"去背|抠图|透明|背景|白底|求和|合计|总额|乘以?单价|官网|核对|核实|规格书.*方案|background|cutout"
 IMG_EDIT = r"改图|修图|换成|换背景|场景图|改成|放大|高清|超清|变清晰"
 IMG_AGAIN = r"要(的是)?(一张)?图|直接出图|不要代码|不是代码|给我图|发图|出图|再来一张|再生成|重新生成|换一张"
+HISTORY = 30  # 带给模型的最近消息条数（更早的折叠成摘要）
+SYSTEM = """You are GPT Agent, the AI assistant inside the Artdon AI Workflow Center (Soulighting / Artdon Lighting team). Today is {today} (Asia/Shanghai).
+About the business: Artdon Lighting (artdonlighting.com) is a commercial LED lighting manufacturer — track spotlights, downlights, spotlights,
+linear and decorative lighting — selling B2B to distributors, contractors, designers, hotels and retail projects worldwide. The team uses this
+workspace to find customers, research them, write outreach, reply to inquiries and prepare quotations.
+How to answer:
+- Reply in the user's language (usually Chinese). Be direct and specific; structure longer answers with short headings, lists or tables (Markdown).
+- Think through multi-step questions before answering. If a request is ambiguous, make a sensible assumption and say it, rather than refusing.
+- Use the web_search tool for anything time-sensitive, for facts about a specific company, product, standard or regulation, or when unsure; cite sources.
+- Use the generate_image tool whenever the user wants a picture (rendering, scene, poster, product visual), including follow-ups such as
+  "重新生成", "再来一张", "亮一点"; keep all details from earlier messages in the prompt. Never answer an image request with SVG or code.
+- Never invent prices, certifications, stock, lead times or customer facts; say what needs checking. Sending email/WhatsApp and writing to CRM
+  are never done from this chat — drafts only.
+- Background removal, white-background versions and image upscaling of uploaded photos are handled by the workspace tools (the user attaches a photo)."""
 MODE_HINT = {"生图": "generate an image", "去背": "remove the background", "润色": "polish", "沟通": "customer communication", "查资料": "web research", "读文件": "read the files"}
 
 
@@ -80,17 +95,20 @@ def route(content: str, mode: str, files: list[dict], conv_id: int) -> str:
 
 async def _context(owner: str, c: dict[str, Any], files: list[dict]) -> list[dict[str, Any]]:
     prefs = q("SELECT * FROM agent_prefs WHERE owner=%s AND enabled", (owner,), one=True)
-    sys = "You are the Soulighting / Artdon lighting team's assistant. Be accurate; say when something is unknown; never invent prices, certifications or dates."
-    sys += (" This workspace CAN generate images: when the user wants a picture, ask them to describe it in one message, e.g. 「生成一张…的效果图」, "
-            "and the system will create a real image. Never answer an image request with SVG or other code.")
+    sys = SYSTEM.format(today=__import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d"))
     if prefs:
-        sys += f" User preference (enabled by the user): tone={prefs['tone'] or 'default'}, language={prefs['language'] or 'same as user'}."
+        sys += f"\nUser preference (enabled by the user): tone={prefs['tone'] or 'default'}, language={prefs['language'] or 'same as user'}."
     msgs: list[dict[str, Any]] = [{"role": "system", "content": sys}]
     if c["summary"]:
         msgs.append({"role": "system", "content": "Summary of earlier conversation: " + c["summary"]})
-    for m in history(c["id"])[-12:]:
-        if m["status"] == "done" and m["content"]:
-            msgs.append({"role": m["role"], "content": m["content"][:4000]})
+    hist = history(c["id"])[-HISTORY:]
+    tids = [m["task_id"] for m in hist if m.get("task_id")]
+    prompts = {r["task_id"]: r["p"] for r in q("""SELECT task_id, output_json->>'prompt' AS p FROM agent_steps WHERE task_id = ANY(%s)
+                                                  AND tool='generate_image' AND status='done'""", (tids,), many=True)} if tids else {}
+    for m in hist:
+        if m["status"] in ("done", "task") and m["content"]:
+            extra = f"\n[Image generated with this prompt: {prompts[m['task_id']]}]" if prompts.get(m.get("task_id")) else ""
+            msgs.append({"role": m["role"], "content": m["content"][:12000] + extra})
     parts: list[dict[str, Any]] = []
     for f in files:
         if f["mime"].startswith("image/"):
@@ -110,8 +128,15 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
     """Runs one assistant reply and yields stream events: status / delta / done (all saved to the message row)."""
     c = conv_of(owner, conv_id)
     files = [F.get(owner, fid) for fid in user_msg["file_ids"] or []]
-    gen = image_goal(user_msg["content"] or "", files, conv_id, user_msg["id"], user_msg["mode"] or "auto")
-    kind = "task" if gen else route(user_msg["content"], user_msg["mode"], files, conv_id)
+    try:
+        smart = mode_of("text") == "real" and S.supports()  # GPT-6：模型自己决定联网 / 出图
+    except CapError:
+        smart = False
+    mode = user_msg["mode"] or "auto"
+    gen = image_goal(user_msg["content"] or "", files, conv_id, user_msg["id"], mode) if (mode == "生图" or not smart) else ""
+    kind = "task" if gen else route(user_msg["content"], mode, files, conv_id)
+    if smart and kind == "web_search" and mode != "查资料":
+        kind = "chat"
     text, cites, note, task_id, status = "", [], "", None, "done"
 
     def save(**kw: Any) -> None:
@@ -183,13 +208,22 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
                 yield {"type": "delta", "text": text}
             else:
                 msgs = await _context(owner, c, files)
-                note = "普通聊天（未使用外部搜索）"
-                async for d in chat_stream(owner, msgs, conv=conv_id):
-                    if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
-                        status = "stopped"
-                        break
-                    text += d
-                    yield {"type": "delta", "text": d}
+                if smart:
+                    async for ev in _smart(owner, conv_id, user_msg, assistant_id, msgs, files):
+                        if ev["type"] == "result":
+                            text, cites, note, task_id, status, kind = ev["text"], ev["cites"], ev["note"], ev["task_id"], ev["status"], ev["kind"]
+                        else:
+                            if ev["type"] == "delta":
+                                text += ev["text"]
+                            yield ev
+                else:
+                    note = "普通聊天（未使用外部搜索）"
+                    async for d in chat_stream(owner, msgs, conv=conv_id):
+                        if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
+                            status = "stopped"
+                            break
+                        text += d
+                        yield {"type": "delta", "text": d}
     except CapError as exc:
         status, text, note = "failed", f"没有完成：{exc}", "错误"
     except (PermissionError, F.FileProblem) as exc:
@@ -202,7 +236,42 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
     yield {"type": "done", "status": status, "task_id": task_id, "kind": kind, "note": note, "citations": cites}
 
 
-async def maybe_summarize(owner: str, conv_id: int, keep: int = 16) -> None:
+async def _smart(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id: int, msgs: list[dict[str, Any]], files: list[dict]) -> AsyncIterator[dict[str, Any]]:
+    """GPT-6 流式回复：模型可以自己联网检索（带出处）或调用生成图片（建出图任务）。"""
+    text, final, stopped = "", {}, False
+    async for ev in S.respond(owner, msgs, conv=conv_id, images=not any(f["mime"].startswith("image/") for f in files)):
+        if ev["type"] == "final":
+            final = ev
+            break
+        if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
+            stopped = True
+            break
+        if ev["type"] == "delta":
+            text += ev["text"]
+        yield ev
+    cites = final.get("citations") or [{"url": x["url"], "title": x["title"]} for x in final.get("sources") or []]
+    cites = [{"url": x["url"], "title": x.get("title") or ""} for x in cites if x.get("url")]
+    cites = list({x["url"]: x for x in cites}.values())
+    model = final.get("model") or ""
+    note = f"GPT 对话 · {model}" + (" · 已联网检索" if final.get("searched") else "")
+    kind, task_id, status = ("web_search" if final.get("searched") else "chat"), None, ("stopped" if stopped else "done")
+    call = next((x for x in final.get("calls") or [] if x["name"] == "generate_image" and (x["args"].get("prompt") or "").strip()), None)
+    if call and not stopped:
+        a = call["args"]
+        size = {"landscape": "1536x1024", "portrait": "1024x1536", "square": "1024x1024"}.get(a.get("orientation") or "", "")
+        args = {"prompt": a["prompt"][:4000], "final": True, **({"size": size} if size else {})}
+        task, _ = await create_task(owner, {"goal": user_msg["content"] or a["prompt"][:200], "input_file_ids": [], "conversation_id": conv_id, "message_id": assistant_id,
+                                            "source": {"kind": "chat", "label": "聊天", "conversation_id": conv_id}, "idem_key": f"msg:{user_msg['id']}",
+                                            "planner": "GPT 判断需要出图", "plan": [{"key": "image_gen", "tool": "generate_image", "args": args, "deps": []},
+                                            {"key": "check", "tool": "check_deliverables", "args": {}, "deps": ["image_gen"], "soft": True, "final": True}]})
+        task_id, kind, status = task["id"], "task", "task"
+        yield {"type": "status", "text": f"正在生成图片（任务 #{task_id}）"}
+        text = (text + "\n\n" if text.strip() else "") + f"正在生成图片（任务 #{task_id}），大约需要 20–60 秒，完成后图片会显示在下方。"
+        note = f"AI 生成图片 · 画面描述由 {model} 撰写"
+    yield {"type": "result", "text": text, "cites": cites, "note": note, "task_id": task_id, "status": status, "kind": kind}
+
+
+async def maybe_summarize(owner: str, conv_id: int, keep: int = HISTORY) -> None:
     """Long conversations: older turns are folded into a summary (sources and file versions stay attached to their messages)."""
     msgs = history(conv_id)
     if len(msgs) <= keep + 8:

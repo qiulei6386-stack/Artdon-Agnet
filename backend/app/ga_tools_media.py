@@ -83,7 +83,10 @@ def gen_size(prompt: str) -> str:
 async def t_generate_image(c: Any, a: dict) -> dict:
     from .ga_imgprompt import compose
     raw, mdl = a.get("prompt") or c.task["goal"], config("image_generate")["model"]
-    prompt, base = await compose(c.task, raw)  # 「重新生成图片」这类追问会接上前面的画面描述
+    if a.get("final"):  # 对话里的 GPT 已经结合上下文写好了完整描述
+        prompt, base = raw, raw
+    else:
+        prompt, base = await compose(c.task, raw)  # 「重新生成图片」这类追问会接上前面的画面描述
     size = a.get("size") or (gen_size(base) if gen_size(base) != "1024x1024" else gen_size(prompt))
     if mode_of("image_generate") == "sample":  # 本地没有配置 API Key：生成一张标明「测试样例」的占位图，流程照常走完
         from PIL import Image, ImageDraw

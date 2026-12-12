@@ -67,8 +67,9 @@ GA.msgView=m=>{
   if(m.role==='user')return `<div class="gc-m u">${(m.file_ids||[]).length?`<div class="gc-ufiles">${m.file_ids.map(fileChip).join('')}</div>`:''}
     ${m.content?`<div class="gc-ub">${esc(m.content).replace(/\n/g,'<br>')}</div>`:''}
     <div class="gc-act">${m.mode&&m.mode!=='auto'?`<span class="gc-modet">${esc(m.mode)}</span>`:''}${m.id>0?ib(I.copy,'gaCopy',m.id,'复制')+ib(I.edit,'gaEdit',m.id,'编辑'):''}</div></div>`;
-  const live=m.status==='streaming',src=KIND[m.source_kind]||'';
-  const note=m.model_note?(m.model_note.startsWith(src)?m.model_note.slice(src.length).replace(/^\s*·\s*/,''):m.model_note):'';
+  const live=m.status==='streaming';let src=KIND[m.source_kind]||'';
+  let note=m.model_note?(m.model_note.startsWith(src)?m.model_note.slice(src.length).replace(/^\s*·\s*/,''):m.model_note):'';
+  if(/^(GPT 对话|AI 生成图片)/.test(note))src='';  /* 新的对话说明已经写明来源与模型 */
   const cites=(m.citations_json||[]).map((c,i)=>`<a href="${esc(c.url)}" target="_blank" rel="noopener" data-notr><b>${i+1}</b>${esc(c.title||c.url)}</a>`).join('');
   const body=m.task_id&&m.status==='task'?'':GA.md(m.content);
   return `<div class="gc-m a">${src||note?`<div class="gc-src">${esc(src)}${note?` · ${esc(note)}`:''}</div>`:''}
