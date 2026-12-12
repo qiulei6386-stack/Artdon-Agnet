@@ -76,6 +76,7 @@ def init_db() -> None:
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_customer_uuid TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_owner_name TEXT NOT NULL DEFAULT 'SUKIE'")
             cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS gz_sync_error TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS customer_level TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE outreach_touches ADD COLUMN IF NOT EXISTS html_body TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''")
             cur.execute("ALTER TABLE product_catalog ADD COLUMN IF NOT EXISTS scene_image_url TEXT NOT NULL DEFAULT ''")

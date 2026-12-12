@@ -155,8 +155,8 @@ function report(l){
     +fold('enr-match','可以推荐的 Artdon 产品',matched.length?`${matched.length} 款 · ${matched.slice(0,2).map(m=>esc(m.name)).join('、')}`:'暂无匹配',()=>`<table class="t"><tr><th>产品</th><th>推荐理由</th><th></th></tr>${matched.length?matched.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.reason||'')}</td><td>${m.url?ext(m.url,'打开'):''}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">暂无匹配记录</td></tr>'}</table>`,false);
 }
 /* 匹配度：分数 + 一句话结论，默认 3 行，点一下看全文 */
-function scoreBox(l){const rj=l.research_json||{},g=rj.fit_grade||'·',full=typeof PFOLD!=='undefined'&&PFOLD.isOpen('sumfull',false);
-  return `<div class="score${full?' full':''}" data-act="pfToggle" data-v="sumfull" title="${full?'收起':'展开全文'}"><span class="gr g-${g}" data-notr>${esc(g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
+function scoreBox(l){const rj=l.research_json||{},gl=l.customer_level||'',g=gl||rj.fit_grade||'·',full=typeof PFOLD!=='undefined'&&PFOLD.isOpen('sumfull',false);
+  return `<div class="score${full?' full':''}" data-act="pfToggle" data-v="sumfull" title="${full?'收起':'展开全文'}"><span class="gr ${gl?'pl-'+gl:'g-'+g}" data-notr>${esc(gl?gzLevelShort(gl):g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
 const rsDone=l=>!!((B.rsStates||{})[String(l.id)]||{}).report_id;
 function pEnr(l){
   const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},ns=(B.rsStates||{})[String(l.id)]||{};
@@ -188,13 +188,14 @@ function crmBody(l){
 }
 /* ③ 负责人审阅入库：决定卡片在最上面（分数、结论、同步目标、按钮），实拍图、联系方式、背调摘要、发现历史折叠 */
 function pCrm(l){
-  const gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`🏷️ 广州 CRM 已有 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
+  const lvl=gzLevelOf(l),gzSt=l.gz_sync_status||'none',gzLbl=gzSt==='synced'?`已同步 ${l.gz_customer_code}`:gzSt==='linked_existing'?`🏷️ 广州 CRM 已有 ${l.gz_customer_code}`:gzSt==='pending'?'排队写入广州…':gzSt==='failed'?'同步失败':'待入库后同步';
   const m=meta([`广州 CRM · ${esc(l.gz_owner_name||'SUKIE')}`,esc(gzLbl),l.gz_customer_code?`<span data-notr>${esc(l.gz_customer_code)}</span>`:'']);
+  const lvlRow=`<div class="crm-lvl-row"><label>广州客户等级 <select id="crmLevelSel" data-crmlvl="${l.id}">${gzLevelOpts(lvl)}</select></label><small class="mut">${l.customer_level?'已指定':'AI 建议，入库时同步广州'}</small></div>`;
   const ns=(B.rsStates||{})[String(l.id)],ask=B.ui.dropAsk===l.id;
   const drop=ask?`<button class="warn" data-act="discDrop" data-v="${l.id}">确认不跟进</button>`+btn('取消','discDropAsk',''):btn('不跟进','discDropAsk',l.id);
   const tail=()=>[['crm-fold-'+l.id,rsBox(l)+discHistory(l)]];
   if(ns&&ns.report_id&&!l.in_crm&&l.status!=='dropped'){
-    const top=hero('rev','先看背调报告，再决定是否入库',(l.research_json&&l.research_json.fit_score?scoreBox(l):'')+'<div>入库后自动去重写入广州正式 CRM，不会发信、也不会建立外联任务。</div>'+m,
+    const top=hero('rev','先看背调报告，再决定是否入库',(l.research_json&&l.research_json.fit_score?scoreBox(l):'')+lvlRow+'<div>入库后自动去重写入广州正式 CRM，不会发信、也不会建立外联任务。</div>'+m,
       btn('打开背调报告','rcReport',ns.report_id,1)+btn('入库 CRM（按最新报告）','rcOne',`${l.id}:${ns.report_id}:onboard`)+drop);
     return [['crm-back',backBar()],['crm-rv-'+l.id,top],['crm-body-'+l.id,l.research_json&&l.research_json.fit_score?crmBody(l):''],...tail()];
   }
@@ -205,11 +206,11 @@ function pCrm(l){
   else if(l.in_crm){
     const syncActs=btn('下一步：营销触达 →','sel','out',1)+(gzSt==='failed'||gzSt==='none'||gzSt==='pending'?btn('立即重推广州 CRM','realSyncGz',l.id):'');
     top=hero(gzSt==='failed'?'fail':'done',gzSt==='synced'?`已入库并同步至广州 CRM（${l.gz_customer_code}）`:gzSt==='linked_existing'?`已关联广州已有客户（${l.gz_customer_code}）`:'已入库 CRM',
-      (gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`),syncActs);
+      lvlRow+(gzSt==='failed'?`<span class="bad">${esc(l.gz_sync_error||'广州同步异常')}</span>`:`默认归属人：<b>${esc(l.gz_owner_name||'SUKIE')}</b> · 自动按域名/名称/邮箱去重`),syncActs);
   }
-  else if(st!=='done')top=hero('idle',gzSt==='linked_existing'&&l.gz_customer_code?`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`:'需要先完成深度背调',gzSt==='linked_existing'&&l.gz_customer_code?`广州 CRM 中已有该客户（归属 ${esc(l.gz_owner_name||'CRM')}），无需重复建档。`:'看过背调报告后才能决定是否入库。',btn('去背调','sel','enr',1));
-  else if(gzSt==='linked_existing'&&l.gz_customer_code)top=hero('rev',`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`,scoreBox(l)+`<div class="note" style="margin:6px 0">广州 CRM 中已存在该客户（编号 <b>${esc(l.gz_customer_code)}</b> · 归属 <b>${esc(l.gz_owner_name||'CRM')}</b>），无需重复建档；如需关联记录可点击下方操作。</div>`+m,btn('关联入库（不新建）','realLeadOk',l.id)+drop);
-  else top=hero('rev','审阅后决定是否入库',scoreBox(l)+m,
+  else if(st!=='done')top=hero('idle',gzSt==='linked_existing'&&l.gz_customer_code?`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`:'需要先完成深度背调',lvlRow+(gzSt==='linked_existing'&&l.gz_customer_code?`广州 CRM 中已有该客户（归属 ${esc(l.gz_owner_name||'CRM')}），无需重复建档。`:'看过背调报告后才能决定是否入库。'),btn('去背调','sel','enr',1));
+  else if(gzSt==='linked_existing'&&l.gz_customer_code)top=hero('rev',`🏷️ 广州 CRM 已有该客户（${esc(l.gz_customer_code)}）`,scoreBox(l)+lvlRow+`<div class="note" style="margin:6px 0">广州 CRM 中已存在该客户（编号 <b>${esc(l.gz_customer_code)}</b> · 归属 <b>${esc(l.gz_owner_name||'CRM')}</b>），无需重复建档；如需关联记录可点击下方操作。</div>`+m,btn('关联入库（不新建）','realLeadOk',l.id)+drop);
+  else top=hero('rev','审阅后决定是否入库',scoreBox(l)+lvlRow+m,
     btn('确认入库 + AI 写开发信','discOnboardDraft',l.id,1)+btn('仅入库（同步广州）','realLeadOk',l.id)+drop);
   if(st!=='done')return [['crm-back',backBar()],['crm-hero-'+l.id,top],...tail()];
   const body=crmBody(l);

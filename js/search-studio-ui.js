@@ -61,9 +61,10 @@ function liveStats(d){
 function renderCoList(d,ST){
   const rb=$('#dsRBody');if(!rb)return;
   const {all,outOf,cntNew,cntEx,cntPend,cntFilt,cntHits,cntCand}=liveStats(d);
-  const q=ST.coQ.trim().toLowerCase();
+  const q=ST.coQ.trim().toLowerCase(),hideEx=typeof getHideExisting==='function'&&getHideExisting();
   const cos=all.filter(c=>{
     const o=outOf(c);
+    if(hideEx&&ST.resFlt!=='existing'&&(o==='existing'||!!c.gz_crm))return false;
     if(ST.resFlt==='filtered'&&!FILT_OUT.has(o))return false;
     else if(ST.resFlt==='pending'&&o!=='pending_review'&&o!=='pending')return false;
     else if(ST.resFlt!=='all'&&ST.resFlt!=='filtered'&&ST.resFlt!=='pending'&&o!==ST.resFlt)return false;
@@ -79,8 +80,9 @@ function renderCoList(d,ST){
   if(stEl)stEl.innerHTML=`<div><b>${cntHits}</b><small>渠道命中</small></div><div><b>${cntCand}</b><small>核验官网</small></div><div><b>${cntNew}</b><small>净新增 (${cntNew}/${minN||0}~${maxN})</small></div><div><b>${dedupTotal}</b><small>自动排重</small></div>`;
   const fltEl=$('#dsRFlt');
   if(fltEl){
-    const flts=[['all',`全部 (${all.length})`],['new',`新增 (${cntNew})`],['existing',`重复 (${cntEx})`],['pending',`待确认 (${cntPend})`],['filtered',`已过滤/未核验 (${cntFilt})`]];
-    fltEl.innerHTML=flts.map(([k,t])=>`<button class="${ST.resFlt===k?'on':''}" data-ds="resFlt:${k}">${t}</button>`).join('');
+    const flts=[['all',`全部 (${hideEx?all.length-cntEx:all.length})`],['new',`新增 (${cntNew})`],['existing',`重复 (${cntEx})`],['pending',`待确认 (${cntPend})`],['filtered',`已过滤/未核验 (${cntFilt})`]];
+    fltEl.innerHTML=flts.map(([k,t])=>`<button class="${ST.resFlt===k?'on':''}" data-ds="resFlt:${k}">${t}</button>`).join('')
+      +`<button class="rv-hide-btn${hideEx?' on':''}" data-ds="toggleHideEx">${hideEx?'👁 已隐藏':'🙈 隐藏'}系统已有 (${cntEx})</button>`;
   }
   let qBan='';
   if(minN>0){
@@ -158,17 +160,17 @@ function formatExtractedLines(items){
 }
 
 function renderTargetImgZone(ST){
-  const img=ST.targetImg||{},items=img.items||[],s=img.summary||{};
-  const exCnt=(s.gz_existing||0)+(s.lead_existing||0);
+  const img=ST.targetImg||{},items=img.items||[],s=img.summary||{},hideEx=typeof getHideExisting==='function'&&getHideExisting();
+  const exCnt=(s.gz_existing||0)+(s.lead_existing||0),visItems=hideEx?items.filter(it=>it.pre_status==='new'):items;
   const msg=img.busy?'⏳ 正在调用视觉 AI 识别名单并预检广州 CRM（1,868+ 家）…'
     :img.error?`<span class="ds-img-err">⚠ ${esc(img.error)}</span>`
     :items.length?`✅ 已识别 <b>${items.length}</b> 家公司（待建档新增 <b>${s.new||0}</b> · 广州CRM已有 <b>${s.gz_existing||0}</b> · 本地已有 <b>${s.lead_existing||0}</b>${img.model?` · ${esc(img.model)}`:''}），已自动填入下方名单`
     :'📷 上传 / 拖入 / <b>⌘V</b> 粘贴客户名单图片（Excel 表格、名片、展会名录、网页截图，最多 30 家）';
-  const chips=items.length?`<div class="ds-ext-list">${items.map(it=>{
+  const chips=visItems.length?`<div class="ds-ext-list">${visItems.map(it=>{
     const cls=it.pre_status==='gz_existing'?'m':it.pre_status==='lead_existing'?'i':'f';
     const lbl=it.pre_status==='gz_existing'?`CRM已有${it.gz_crm&&it.gz_crm.code?' '+it.gz_crm.code:''}`:it.pre_status==='lead_existing'?'库内已有':'新客户';
     return `<span class="ds-ext-chip"><b>${esc(it.name)}</b>${it.country?`<em>${esc(it.country)}</em>`:''}${tag(cls,lbl)}</span>`;
-  }).join('')}</div>`:'';
+  }).join('')}</div>`:(items.length&&hideEx?`<div class="note" style="margin-top:6px">已隐藏 ${exCnt} 家系统已有客户，当前无待建档新客户。</div>`:'');
   return `<div class="ds-imgdrop${img.busy?' busy':''}" data-ds-drop="1">
     <input type="file" id="ds-timg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
     <div class="ds-imgrow">
@@ -177,6 +179,7 @@ function renderTargetImgZone(ST){
       <div class="ds-imgacts">
         <label class="sm pri ds-lblbtn" for="ds-timg">${img.busy?'识别中…':(img.preview?'重新选图':'选择图片')}</label>
         ${items.length&&exCnt?`<button type="button" class="sm" data-ds="keepNewOnly">仅保留未建档 (${s.new||0})</button>`:''}
+        ${items.length&&exCnt?`<button type="button" class="sm rv-hide-btn${hideEx?' on':''}" data-ds="toggleHideEx">${hideEx?'👁 已隐藏':'🙈 隐藏'}系统已有 (${exCnt})</button>`:''}
         ${img.preview||items.length||img.error?'<button type="button" class="sm" data-ds="clearImg">清空</button>':''}
       </div>
     </div>${chips}
@@ -184,9 +187,11 @@ function renderTargetImgZone(ST){
 }
 
 function renderTargetForm(ST){
-  const mkts=(ST.meta&&ST.meta.markets)||[],d=ST.targetDraft||{},res=ST.targetResults||[];
+  const mkts=(ST.meta&&ST.meta.markets)||[],d=ST.targetDraft||{},res=ST.targetResults||[],hideEx=typeof getHideExisting==='function'&&getHideExisting();
+  const resEx=res.filter(r=>r.status==='gz_existing'||r.status==='lead_existing').length;
+  const visRes=hideEx?res.filter(r=>r.status!=='gz_existing'&&r.status!=='lead_existing'):res;
   const mOpts=mkts.map(m=>`<option value="${esc(m.country)}|${esc(m.city)}">${esc(m.label)} (${esc(m.country)})</option>`).join('');
-  const cards=res.map(r=>{
+  const cards=visRes.map(r=>{
     const gz=r.gz_crm,bTag=r.status==='gz_existing'&&gz?tag('m',`🏷️ CRM已有 · ${gz.code||''}${gz.owner_name?' · '+gz.owner_name:''}`)
       :r.status==='created'?(r.research_started?tag('f','✓ 已建档并启动背调'):tag('i','✓ 已建档（待补官网）'))
       :r.status==='lead_existing'?tag('m','库内已有')
@@ -211,7 +216,7 @@ function renderTargetForm(ST){
       <span class="mut" style="font-size:11.5px;margin-right:auto">自动先查广州 CRM（1,868 家）与本地库，已有客户直接标出；新客户自动定位官网并建档。</span>
       <button class="pri" data-ds="runTarget"${ST.busy||(ST.targetImg&&ST.targetImg.busy)?' disabled':''}>${ST.busy?'⏳ 正在精准查找与核验…':'🎯 开始指定精准查'}</button>
     </div>
-  </div>${cards?`<div style="margin-top:14px"><h4 style="margin:0 0 8px;font-size:13px">精准查找结果（${res.length} 家）</h4><div style="display:flex;flex-direction:column;gap:8px">${cards}</div></div>`:''}</div>`;
+  </div>${res.length?`<div style="margin-top:14px"><h4 style="margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px">精准查找结果（${visRes.length}/${res.length} 家）${resEx?`<button type="button" class="sm rv-hide-btn${hideEx?' on':''}" data-ds="toggleHideEx">${hideEx?'👁 已隐藏':'🙈 隐藏'}系统已有 (${resEx})</button>`:''}</h4><div style="display:flex;flex-direction:column;gap:8px">${cards||'<div class="ds-empty">系统已有客户已隐藏，可点上方按钮重新查看</div>'}</div></div>`:''}</div>`;
 }
 
 window.__dsUI={ST_ZH,ST_CLS,dayCST,dayOf,fmtDT,renderPlanCard,renderRunCard,renderCoList,renderCreateForm,renderTargetForm,parseTargetLines,formatExtractedLines};

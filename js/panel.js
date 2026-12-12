@@ -19,16 +19,18 @@ function renderSide(sc,f){
   pc.hidden=!show;
   if(!show){pl.hidden=true;return;}
   const rl=f&&f.realLead&&f.realLead.id?f.realLead:null,rj=(rl&&rl.research_json)||{},fr=f?frontier(sc,f):null;
-  const g=rj.fit_grade||((rl&&rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||''),score=rj.fit_score||((rl&&rl.profile_json&&rl.profile_json.fit_score&&rl.profile_json.fit_score.v)||'');
+  const hideEx=typeof getHideExisting==='function'&&getHideExisting();
+  const visReal=hideEx?real.filter(x=>!isSystemExistingLead(x.realLead)):real,navReal=visReal.length?visReal:real;
+  const gl=(rl&&rl.customer_level)||'',g=gl||(rj.fit_grade||((rl&&rl.profile_json&&rl.profile_json.fit_grade&&rl.profile_json.fit_grade.v)||'')),score=rj.fit_score||((rl&&rl.profile_json&&rl.profile_json.fit_score&&rl.profile_json.fit_score.v)||'');
   const crmCode=rl&&rl.gz_customer_code?(rl.gz_sync_status==='linked_existing'?` · CRM已有 ${rl.gz_customer_code}`:` · ${rl.gz_customer_code}`):'';
   const sub=rl?`${rl.country||'—'}${score?' · '+score+'分':''}${crmCode} · ${fr?sc.lay[fr.id].name:''}`:'暂无真实客户';
-  setHTML(pc,`<button class="sm" data-act="pickRel" data-v="-1" title="上一家"${real.length<2?' disabled':''}>‹</button>`
+  setHTML(pc,`<button class="sm" data-act="pickRel" data-v="-1" title="上一家"${navReal.length<2?' disabled':''}>‹</button>`
     +`<button class="cust-pill" data-act="custToggle" title="展开/收起全部客户名单">`
-    +`<span class="g g-${g}" data-notr>${esc(g||'·')}</span>`
+    +`<span class="g ${gl?'pl-'+gl:'g-'+g}" data-notr>${esc(gl?gzLevelShort(gl):(g||'·'))}</span>`
     +`<span class="meta-t"><b data-notr>${esc(rl?rl.name:'暂无客户')}</b><small>${esc(sub)}</small></span>`
     +`<span class="dim">${S.custOpen?'▲':'▼'}</span></button>`
-    +`<button class="sm" data-act="pickRel" data-v="1" title="下一家"${real.length<2?' disabled':''}>›</button>`
-    +`<button class="sm" data-act="custToggle">${S.custOpen?'收起':`名单(${real.length})`}</button>`
+    +`<button class="sm" data-act="pickRel" data-v="1" title="下一家"${navReal.length<2?' disabled':''}>›</button>`
+    +`<button class="sm" data-act="custToggle">${S.custOpen?'收起':`名单(${visReal.length})`}</button>`
     +`<button class="pri sm" data-act="findOpen" title="打开找客户">＋找</button>`);
 
   pl.hidden=!S.custOpen;
@@ -37,11 +39,14 @@ function renderSide(sc,f){
     pl._init=true;
     pl.innerHTML='<div class="cl-tools"><input id="custQ" type="search" placeholder="筛选：公司名 / 国家 / 编号"><button class="ghost sm" data-act="realRefresh" title="刷新">↻</button></div><div class="cl-tabs" id="custTabs"></div><div id="custRows" style="display:flex;flex-direction:column;gap:4px"></div>';
   }
-  const rows=real.map(x=>({x,i:sc.flows.indexOf(x),fr:frontier(sc,x),need:needsMe(sc,x),crm:!!(x.realLead&&x.realLead.in_crm)}));
+  const rows=real.map(x=>({x,i:sc.flows.indexOf(x),fr:frontier(sc,x),need:needsMe(sc,x),crm:!!(x.realLead&&x.realLead.in_crm),sysEx:isSystemExistingLead(x.realLead)}));
   const fMode=S.custF||'all',q=(S.custQ||'').trim().toLowerCase();
-  const nTodo=rows.filter(r=>r.need).length,nCrm=rows.filter(r=>r.crm).length;
-  setHTML($('#custTabs'),[['all',`全部 ${real.length}`],['todo',`待处理 ${nTodo}`],['crm',`已入库 ${nCrm}`]].map(([k,t])=>`<button class="${fMode===k?'on':''}" data-act="custF" data-v="${k}">${t}</button>`).join(''));
+  const exCnt=rows.filter(r=>r.sysEx).length,visRows=hideEx?rows.filter(r=>!r.sysEx):rows;
+  const nTodo=visRows.filter(r=>r.need).length,nCrm=rows.filter(r=>r.crm).length;
+  setHTML($('#custTabs'),[['all',`全部 ${visRows.length}`],['todo',`待处理 ${nTodo}`],['crm',`已入库 ${nCrm}`]].map(([k,t])=>`<button class="${fMode===k?'on':''}" data-act="custF" data-v="${k}">${t}</button>`).join('')
+    +`<button class="rv-hide-btn${hideEx?' on':''}" data-act="custHideEx" title="隐藏系统已有客户">${hideEx?'👁 已隐藏':'🙈 隐藏已有'}${exCnt?`(${exCnt})`:''}</button>`);
   const filtered=rows.filter(r=>{
+    if(hideEx&&fMode!=='crm'&&r.sysEx)return false;
     if(fMode==='todo'&&!r.need)return false;
     if(fMode==='crm'&&!r.crm)return false;
     if(!q)return true;
@@ -49,10 +54,10 @@ function renderSide(sc,f){
     return `${r.x.label} ${lead.country||''} ${lead.domain||''} ${lead.gz_customer_code||''}`.toLowerCase().includes(q);
   });
   const listHtml=!real.length?'<div class="sd-empty">暂无客户，点击「＋找」开始搜索。</div>'
-    :!filtered.length?'<div class="sd-empty">没有符合条件的客户</div>'
-    :filtered.map(r=>{const x=r.x,lead=x.realLead||{},jr=lead.research_json||{},gr=jr.fit_grade||'',scTxt=jr.fit_score||((lead.profile_json&&lead.profile_json.fit_score&&lead.profile_json.fit_score.v)||'');
+    :!filtered.length?`<div class="sd-empty">${hideEx&&exCnt?'系统已有客户已隐藏，可点上方取消隐藏':'没有符合条件的客户'}</div>`
+    :filtered.map(r=>{const x=r.x,lead=x.realLead||{},jr=lead.research_json||{},gl=lead.customer_level||'',gr=gl||jr.fit_grade||'',scTxt=jr.fit_score||((lead.profile_json&&lead.profile_json.fit_score&&lead.profile_json.fit_score.v)||'');
       const gzTag=lead.gz_customer_code?(lead.gz_sync_status==='linked_existing'?` · CRM已有 ${esc(lead.gz_customer_code)}`:` · ${esc(lead.gz_customer_code)}`):lead.in_crm?' · CRM':'';
-      return `<button class="sd-it${r.i===sc.fi?' on':''}${r.need?' need':''}" data-act="pick" data-v="${r.i}"><span class="g g-${gr}" data-notr>${esc(gr||'·')}</span><span class="nm" data-notr>${esc(lead.name||x.label)}</span><small>${esc((lead.country||'')+(scTxt?' '+scTxt+'分':''))}</small><span class="st s-${r.fr.w.cls}">${esc(sc.lay[r.fr.id].name)} · ${esc(r.fr.w.txt)}${gzTag}</span></button>`;}).join('');
+      return `<button class="sd-it${r.i===sc.fi?' on':''}${r.need?' need':''}" data-act="pick" data-v="${r.i}"><span class="g ${gl?'pl-'+gl:'g-'+gr}" data-notr>${esc(gl?gzLevelShort(gl):(gr||'·'))}</span><span class="nm" data-notr>${esc(lead.name||x.label)}</span><small>${esc((lead.country||'')+(scTxt?' '+scTxt+'分':''))}</small><span class="st s-${r.fr.w.cls}">${esc(sc.lay[r.fr.id].name)} · ${esc(r.fr.w.txt)}${gzTag}</span></button>`;}).join('');
   setHTML($('#custRows'),listHtml);
 }
 
