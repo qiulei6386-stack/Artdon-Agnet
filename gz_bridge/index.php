@@ -9,11 +9,13 @@ declare(strict_types=1);
 $erpRoot = '/www/wwwroot/new-artdon-erp/current';
 require_once $erpRoot . '/app/bootstrap.php';
 require_once $erpRoot . '/centers/documents/bootstrap.php';
+require_once $erpRoot . '/centers/quotation/bootstrap.php';
 require_once __DIR__ . '/bridge_auth.php';
 require_once __DIR__ . '/bridge_crm.php';
 require_once __DIR__ . '/bridge_suppliers.php';
 require_once __DIR__ . '/bridge_suppliers_extract.php';
 require_once __DIR__ . '/bridge_quote_rules.php';
+require_once __DIR__ . '/bridge_quote_sync.php';
 
 use Artdon\Centers\Base\AccessContext;
 use Artdon\Centers\Documents\DocumentsCos;
@@ -55,6 +57,7 @@ try {
         exit;
     }
 
+    $exclusive = ($method === 'POST' && $route === '/quote/sync');
     $data = AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $method, $route, $body, $auth): array {
         $actor['username'] = (string) ($actor['username'] ?? $auth['user']['username'] ?? '');
         if ($method === 'GET' && $route === '/health') {
@@ -101,8 +104,14 @@ try {
         if ($method === 'POST' && $route === '/quote/reserve-number') {
             return bridge_quote_reserve_number($db, $actor, $body);
         }
+        if ($method === 'POST' && $route === '/quote/sync') {
+            return bridge_quote_sync_push($db, $actor, $body);
+        }
+        if ($method === 'GET' && preg_match('#\A/quote/sync/([^/]+)\z#', $route, $m)) {
+            return bridge_quote_sync_status($db, $actor, rawurldecode($m[1]));
+        }
         throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
-    });
+    }, $exclusive);
 
     bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
     bridge_json(200, ['ok' => true, 'data' => $data]);

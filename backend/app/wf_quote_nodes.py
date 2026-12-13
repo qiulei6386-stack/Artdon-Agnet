@@ -13,6 +13,7 @@ from .sourcing_store import list_task_candidates
 from .wf_quote_calc import calculate_wf_quotation, validate_wf_quotation_deterministic
 from .wf_quote_files import fetch_quote_images, render_wf_quote_excel, render_wf_quote_pdf
 from .wf_quote_store import create_quotation, get_quotation, list_task_quotations, save_quote_files, update_quotation
+from .wf_quote_sync import dispatch_outbox_item, enqueue_quote_outbox
 
 
 def _cards_to_lines(task_id: int, ctx: dict[str, Any], default_qty: int) -> list[dict[str, Any]]:
@@ -173,7 +174,30 @@ async def run_validation(task: dict[str, Any], node: dict[str, Any], ctx: dict[s
     }
 
 
+async def run_sync(task: dict[str, Any], _node: dict[str, Any], ctx: dict[str, Any], _snap: dict[str, Any]) -> dict[str, Any]:
+    """Dispatch idempotent approved quote writeback to Guangzhou ERP and record ACK state."""
+    t0 = time.monotonic()
+    qid = ctx.get("active_quote_id")
+    quote = get_quotation(int(qid)) if qid else (list_task_quotations(task["id"])[:1] or [None])[0]
+    if not quote:
+        raise RuntimeError("未找到待回传广州的报价单")
+    if quote["status"] != "approved":
+        raise RuntimeError(f"报价单 {quote['quote_number']} 状态为 {quote['status']}，必须先审核批准才能回传广州")
+    actor = resolve_bridge_actor(task.get("created_by") or "")
+    ob = enqueue_quote_outbox(quote, task.get("created_by") or "system")
+    res = await dispatch_outbox_item(ob["id"], actor, audit_actor=task.get("created_by") or "system")
+    ms = int((time.monotonic() - t0) * 1000)
+    if not res.get("ok"):
+        raise RuntimeError(res.get("error") or "回传广州失败，已留在 Outbox 待重试")
+    ctx["gz_quote_sync"] = {"gz_quote_id": res.get("gz_quote_id"), "gz_quote_number": res.get("gz_quote_number"), "status": "acked"}
+    return {
+        "output": ctx["gz_quote_sync"],
+        "model_res": {"provider": "gz-bridge", "model": "quote-sync-v1", "latency_ms": ms, "tokens_in": 0, "tokens_out": 0, "thoughts_tokens": 0, "cost_usd": 0.0},
+    }
+
+
 QUOTE_HANDLERS = {
     "quotation": run_quotation,
     "validation": run_validation,
+    "sync": run_sync,
 }

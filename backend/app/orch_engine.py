@@ -17,6 +17,10 @@ from .wf_quote_nodes import QUOTE_HANDLERS
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "sourcing_quote_sync_flow": {
+        "label": "阶段5审核与回传闭环（规划→需求→检索→选型→数据卡→报价→校验审核→回传广州）",
+        "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data", "quotation", "validation", "sync"],
+    },
     "sourcing_quote_flow": {
         "label": "阶段4选型到自动报价校验（规划→需求→检索→选型→数据卡→自动报价→校验）",
         "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data", "quotation", "validation"],
