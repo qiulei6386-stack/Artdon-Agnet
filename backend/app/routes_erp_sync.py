@@ -189,7 +189,8 @@ def get_crm_outbox(_tok: str = Depends(require_sync_token)):
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT id, name, country, city, domain, email, phone, contact, ai_note,
-                          customer_level, profile_json, research_json, gz_owner_name
+                          review_note, customer_level, profile_json, research_json,
+                          gz_owner_name, gz_customer_uuid, gz_customer_code
                    FROM crm_leads
                    WHERE in_crm = TRUE AND gz_sync_status = 'pending' AND status <> 'dropped'
                    ORDER BY id ASC LIMIT 20"""
