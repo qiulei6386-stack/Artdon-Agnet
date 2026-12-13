@@ -133,7 +133,8 @@ async def run_validation(task: dict[str, Any], node: dict[str, Any], ctx: dict[s
         f"报价单号：{quote['quote_number']}，客户：{quote['customer_name']}，币种：{quote['currency']}\n"
         f"程序化检查阻断项：{json.dumps(val['blocking_issues'], ensure_ascii=False)}\n"
         f"对外展示行：{json.dumps(cust_lines, ensure_ascii=False)}\n"
-        '请检查是否存在内部信息泄露（供应商/采购价字眼）或描述矛盾，严格输出 JSON：{"leak_detected":false,"ai_warnings":[""],"summary":""}'
+        "注：TMP-开头的 temp_product_id 为授权对外临时产品编号（合法展示）；请仅在 desc 字段中实际出现供应商工厂名称、内部采购单价或内部利润文字时才将 leak_detected 设为 true。\n"
+        '严格输出 JSON：{"leak_detected":false,"ai_warnings":[""],"summary":""}'
     )
     mr = await invoke_model("validation", sys_p, usr_p, task_id=task["id"], node_id=node["id"], complexity=ag.get("complexity") or "low", json_mode=True, snapshot=snap)
     ai_rev: dict[str, Any] = {"ok": mr.get("ok", False)}

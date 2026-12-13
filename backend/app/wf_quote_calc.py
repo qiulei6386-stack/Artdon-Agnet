@@ -58,7 +58,7 @@ def build_customer_desc(line: dict[str, Any]) -> str:
 def calculate_wf_quotation(lines_in: list[dict[str, Any]], rules: dict[str, Any], opts: dict[str, Any]) -> dict[str, Any]:
     """Compute exact deterministic unit prices, markup vs margin separation, commissions, and totals."""
     fx_obj = rules.get("exchange_rates") or {}
-    tpl = ((rules.get("price_templates") or [])[:1] or [{}])[0]
+    tpl = next((t for t in (rules.get("price_templates") or []) if "空壳" not in str(t.get("name") or "")), None) or ((rules.get("price_templates") or [])[:1] or [{}])[0]
     levels = tpl.get("levels") or DEFAULT_LEVELS
     tiers = tpl.get("tiers") or DEFAULT_TIERS
     step = float(tpl.get("rounding") or 0.05)
@@ -247,6 +247,9 @@ def validate_wf_quotation_deterministic(q: dict[str, Any], rules: dict[str, Any]
 
     req_ok = bool(q.get("quote_number") and q.get("payment_terms") and q.get("delivery_terms") and q.get("valid_until") and lines)
     rec("required_fields", "报价单必填项", "pass" if req_ok else "fail", "正式编号与商务条款完整" if req_ok else "缺少报价编号或商务条款")
+
+    leaked = [l.get("temp_product_id") for l in lines if (l.get("supplier_name") and len(str(l["supplier_name"]).strip()) >= 2 and str(l["supplier_name"]).strip().lower() in str(l.get("customer_description") or "").lower())]
+    rec("privacy_leak", "对外隐私隔离校验", "fail" if leaked else "pass", f"客户描述包含内部供应商名称: {', '.join(leaked)}" if leaked else "对外描述未泄露供应商或采购成本")
 
     return {
         "passed": len(blockers) == 0,
