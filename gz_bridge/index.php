@@ -54,7 +54,8 @@ try {
         exit;
     }
 
-    $data = AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $method, $route, $body): array {
+    $data = AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $method, $route, $body, $auth): array {
+        $actor['username'] = (string) ($actor['username'] ?? $auth['user']['username'] ?? '');
         if ($method === 'GET' && $route === '/health') {
             $caps = DocumentsPolicy::caps($actor);
             $cos = new DocumentsCos();
@@ -99,8 +100,7 @@ try {
     bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
     bridge_json(200, ['ok' => true, 'data' => $data]);
 } catch (\ErpInputError $e) {
-    $code = (int) $e->getCode();
-    $status = ($code >= 400 && $code < 500) ? $code : 400;
+    $status = ($e->httpStatus >= 400 && $e->httpStatus < 500) ? $e->httpStatus : 400;
     bridge_audit_log(['ok' => false, 'status' => $status, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'err' => $e->getMessage(), 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
     bridge_json($status, ['ok' => false, 'error' => $e->getMessage()]);
 } catch (\Throwable $e) {
