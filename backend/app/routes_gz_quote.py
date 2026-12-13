@@ -97,9 +97,10 @@ async def _cached_supplier_bridge(user: dict) -> dict[str, Any]:
         return dict(_SUP_CACHE["data"])
     try:
         h = await gz_health(resolve_bridge_actor(user))
-        c = h.get("counts") or {}
+        hd = h.get("data") or h
+        c = hd.get("counts") or {}
         _SUP_CACHE["data"] = {
-            "connected": bool(h.get("ok")),
+            "connected": bool(hd.get("ok")),
             "supplier_docs": int(c.get("supplier_docs") or 0),
             "supplier_products": int(c.get("supplier_products") or 0),
             "supplier_variants": int(c.get("supplier_variants") or 0),
