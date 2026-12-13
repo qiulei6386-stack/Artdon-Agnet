@@ -23,6 +23,7 @@ if (strncmp($route, '/mail/', 6) === 0) {
     require_once '/www/server/artdon_runtime/new_erp/services/mail/current/service/bootstrap.php';
     require_once __DIR__ . '/bridge_auth.php';
     require_once __DIR__ . '/bridge_mail.php';
+    require_once __DIR__ . '/bridge_followup.php';
 } else {
     $erpRoot = '/www/wwwroot/new-artdon-erp/current';
     require_once $erpRoot . '/app/bootstrap.php';
@@ -34,6 +35,7 @@ if (strncmp($route, '/mail/', 6) === 0) {
     require_once __DIR__ . '/bridge_suppliers_extract.php';
     require_once __DIR__ . '/bridge_quote_rules.php';
     require_once __DIR__ . '/bridge_quote_sync.php';
+    require_once __DIR__ . '/bridge_followup.php';
 }
 
 try {
@@ -125,11 +127,20 @@ try {
         if ($method === 'GET' && $route === '/mail/accounts') {
             return bridge_mail_accounts($db, $actor);
         }
+        if ($method === 'GET' && $route === '/mail/inbox') {
+            return bridge_mail_inbox($db, $actor, $_GET);
+        }
         if ($method === 'GET' && preg_match('#\A/mail/status/([^/]+)\z#', $route, $m)) {
             return bridge_mail_status($db, $actor, rawurldecode($m[1]));
         }
         if ($method === 'POST' && $route === '/mail/record-sync') {
             return bridge_mail_record_sync($db, $actor, $body);
+        }
+        if ($method === 'POST' && $route === '/followup/sync') {
+            return bridge_followup_sync($db, $actor, $body);
+        }
+        if ($method === 'GET' && preg_match('#\A/followup/quote/([^/]+)\z#', $route, $m)) {
+            return bridge_followup_verify($db, $actor, rawurldecode($m[1]));
         }
         throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
     }, $exclusive);

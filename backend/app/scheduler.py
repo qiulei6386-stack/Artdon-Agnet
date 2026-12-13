@@ -117,6 +117,8 @@ async def scheduler_loop() -> None:
             await dispatch_due_outreach()
             from .wf_email_delivery import dispatch_due_wf_emails
             await dispatch_due_wf_emails()
+            from .wf_followup_sync import retry_failed_followup_outbox
+            await retry_failed_followup_outbox()
         except Exception:
             pass
         try:

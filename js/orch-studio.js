@@ -1,11 +1,11 @@
 /* Soulighting AI Workflow Center · js/orch-studio.js — 多 Agent 调度与统一模型中心控制器 */
 'use strict';
 (function(){
-const SAPI=window.__slApi,UI=window.__orchUI,BR=window.__orchBridge,SR=window.__orchSourcing,QTW=window.__orchQuote,EM=window.__orchEmail;if(!SAPI||!UI)return;
+const SAPI=window.__slApi,UI=window.__orchUI,BR=window.__orchBridge,SR=window.__orchSourcing,QTW=window.__orchQuote,EM=window.__orchEmail,FU=window.__orchFollowup;if(!SAPI||!UI)return;
 const {B,api}=SAPI;
 
 const ST={
-  open:false,tab:'tasks',busy:false,q:'',flowKey:'sourcing_quote_mail_flow',custDraft:'',inputDraft:'',
+  open:false,tab:'tasks',busy:false,q:'',flowKey:'sourcing_quote_followup_flow',custDraft:'',inputDraft:'',
   agents:[],policies:[],providers:[],flows:{},stats:{},tasks:[],taskDet:null,nodeStep:null,
   selAgent:'orchestrator',agentDraft:null,isNewAgent:false,promptVers:[],testRes:null,poll:null,
 };
@@ -61,7 +61,7 @@ function render(){
   if(!modal||!ST.open)return;
   const box=$('#orchBox');if(!box)return;
   const rd=(ST.stats&&ST.stats.redis)||{};
-  const tabs=[['tasks',`🧩 任务与节点流 (${ST.tasks.length})`],['sourcing','🎯 智能选型与对比'],['quote','💰 报价与校验'],['email','📧 邮件与发送'],['agents',`🤖 Agent 与提示词 (${ST.agents.length})`],['models','🎛 模型路由与费用看板'],['bridge','🌉 广州联通']];
+  const tabs=[['tasks',`🧩 任务与节点流 (${ST.tasks.length})`],['sourcing','🎯 智能选型与对比'],['quote','💰 报价与校验'],['email','📧 邮件与发送'],['followup','💬 回复与跟进'],['agents',`🤖 Agent 与提示词 (${ST.agents.length})`],['models','🎛 模型路由与费用看板'],['bridge','🌉 广州联通']];
   box.innerHTML=`
     <div class="or-hd">
       <h2>🤖 多 Agent 调度中心</h2>
@@ -71,7 +71,7 @@ function render(){
       <button class="sm" data-or="refresh">↻ 刷新</button>
       <button class="ghost" data-or="close" aria-label="关闭">✕</button>
     </div>
-    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='sourcing'&&SR?SR.render(ST,render,()=>loadAll(true)):ST.tab==='quote'&&QTW?QTW.render(ST,render,()=>loadAll(true)):ST.tab==='email'&&EM?EM.render(ST,render):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
+    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='sourcing'&&SR?SR.render(ST,render,()=>loadAll(true)):ST.tab==='quote'&&QTW?QTW.render(ST,render,()=>loadAll(true)):ST.tab==='email'&&EM?EM.render(ST,render):ST.tab==='followup'&&FU?FU.render(ST,render):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
   if(ST.tab==='bridge'&&BR)BR.hydrateThumbs(box);
   if(ST.tab==='sourcing'&&SR)SR.hydrateThumbs(box);
   if(ST.tab==='quote'&&QTW)QTW.hydrateThumbs(box);
@@ -86,6 +86,7 @@ function onInput(e){
   else if(SR&&((t.id&&t.id.startsWith('src'))||(t.dataset&&(t.dataset.sed||t.dataset.sadd))))SR.onInput(t);
   else if(QTW&&((t.id&&t.id.startsWith('qt'))||(t.dataset&&(t.dataset.qf||t.dataset.ql))))QTW.onInput(t);
   else if(EM&&((t.id&&t.id.startsWith('em'))||(t.dataset&&t.dataset.emf)))EM.onInput(t);
+  else if(FU&&(t.dataset&&(t.dataset.fuf||t.dataset.fua)))FU.onInput(t);
   else if(t.dataset&&t.dataset.ag&&ST.agentDraft){ST.agentDraft[t.dataset.ag]=t.type==='checkbox'?t.checked:t.value;}
 }
 
@@ -95,6 +96,7 @@ function onChange(e){
   else if(t.id==='srcTaskSel'&&SR)SR.onInput(t);
   else if(t.id==='qtTaskSel'&&QTW)QTW.onInput(t);
   else if(EM&&((t.id&&t.id.startsWith('em'))||(t.dataset&&t.dataset.emf))){EM.onChange(t);if(t.dataset&&t.dataset.emf==='delivery_mode')render();}
+  else if(FU&&(t.dataset&&(t.dataset.fuf||t.dataset.fua)))FU.onChange(t);
   else if(t.dataset&&t.dataset.qf&&QTW)QTW.onInput(t);
   else if(t.dataset&&t.dataset.src&&t.dataset.src.startsWith('toggleSel:')&&SR){SR.onClick(t.dataset.src,t,render);}
   else if(t.dataset&&t.dataset.ag&&ST.agentDraft){
@@ -106,6 +108,8 @@ function onChange(e){
 }
 
 async function onClick(e){
+  const fu=e.target.closest('[data-fu]');
+  if(fu&&FU){FU.onClick(fu.dataset.fu,render);return;}
   const em=e.target.closest('[data-em]');
   if(em&&EM){EM.onClick(em.dataset.em,render);return;}
   const qt=e.target.closest('[data-qt]');
@@ -117,11 +121,11 @@ async function onClick(e){
   const b=e.target.closest('[data-or]');if(!b)return;
   const v=b.dataset.or;
   if(v==='close')return close();
-  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);if(ST.tab==='sourcing'&&SR)SR.loadTask(SR.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='quote'&&QTW)QTW.loadTask(QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='email'&&EM)EM.load(ST,render,{force:true});return toast('已刷新调度中心');}
+  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);if(ST.tab==='sourcing'&&SR)SR.loadTask(SR.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='quote'&&QTW)QTW.loadTask(QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='email'&&EM)EM.load(ST,render,{force:true});if(ST.tab==='followup'&&FU)FU.load(ST,render,{force:true});return toast('已刷新调度中心');}
   if(v.startsWith('goto-email:')){ST.tab='email';if(EM)EM.openForQuote(+v.slice(11),ST,render);render();return;}
   if(v.startsWith('openSourcing:')){ST.tab='sourcing';const tid=+v.slice(13);if(SR)SR.loadTask(tid,render,()=>loadAll(true));render();return;}
   if(v.startsWith('openQuote:')){ST.tab='quote';const tid=+v.slice(10);if(QTW)QTW.loadTask(tid,render,()=>loadAll(true));render();return;}
-  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);if(ST.tab==='sourcing'&&SR){const tid=SR.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)SR.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='quote'&&QTW){const tid=QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)QTW.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='email'&&EM)EM.load(ST,render,{force:false});render();return;}
+  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);if(ST.tab==='sourcing'&&SR){const tid=SR.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)SR.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='quote'&&QTW){const tid=QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)QTW.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='email'&&EM)EM.load(ST,render,{force:false});if(ST.tab==='followup'&&FU)FU.load(ST,render,{force:false});render();return;}
   if(v.startsWith('selNode:')){ST.nodeStep=+v.slice(8);render();return;}
   if(v.startsWith('selAgent:')){
     ST.isNewAgent=false;ST.selAgent=v.slice(9);
