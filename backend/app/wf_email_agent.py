@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .gz_bridge_client import gz_crm_detail, is_bridge_configured, resolve_bridge_actor
+from .gz_bridge_client import gz_get_customer, is_bridge_configured, resolve_bridge_actor
 from .model_router import invoke_model
 from .wf_email_store import create_email_task
 from .wf_quote_store import get_quotation
@@ -195,8 +195,9 @@ async def _resolve_customer_context(quote: dict[str, Any], actor: str) -> dict[s
     if cid and is_bridge_configured():
         try:
             b_actor = resolve_bridge_actor(actor)
-            det = await gz_crm_detail(b_actor, str(cid))
-            cust = det.get("customer") if isinstance(det, dict) else {}
+            det = await gz_get_customer(b_actor, str(cid))
+            data_obj = det.get("data") if isinstance(det, dict) and isinstance(det.get("data"), dict) else det
+            cust = (data_obj.get("customer") if isinstance(data_obj, dict) else {}) or {}
             if isinstance(cust, dict):
                 country = str(cust.get("country_code") or "").upper()
                 lang_def, tz_def = COUNTRY_TZ_LANG.get(country, ("en", "UTC"))
