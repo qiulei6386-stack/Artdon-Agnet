@@ -291,8 +291,17 @@ def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
 
 def build_supplier_query_from_req(req_json: dict[str, Any], raw_text: str = "") -> dict[str, Any]:
     """Convert structured Requirement Agent output into deterministic Guangzhou supplier search filters."""
+    from .gz_third_party_lookup import extract_model_tokens
+
     items = req_json.get("items") if isinstance(req_json.get("items"), list) else []
     item = items[0] if items and isinstance(items[0], dict) else {}
+    raw_models = " ".join(
+        str(x or "") for x in (item.get("model"), item.get("supplier_model"), item.get("model_code"), req_json.get("model_code"), raw_text)
+    )
+    models = extract_model_tokens(raw_models)
+    if models:
+        return {"q": " ".join(models[:4]), "params": {}, "limit": 8}
+
     params: dict[str, Any] = {}
     q_parts: list[str] = []
 

@@ -18,11 +18,11 @@ from .gz_bridge_client import (
     gz_get_supplier_doc,
     gz_health,
     gz_search_customers,
-    gz_search_suppliers,
     gz_supplier_params,
     is_bridge_configured,
     resolve_bridge_actor,
 )
+from .gz_third_party_lookup import smart_search_suppliers
 
 router = APIRouter(prefix="/api/v1/gz-bridge", tags=["gz-bridge"])
 
@@ -114,8 +114,12 @@ async def bridge_suppliers_params_api(user: dict = Depends(require_user)):
 async def bridge_suppliers_search_api(body: SupplierSearchPayload, user: dict = Depends(require_user)):
     actor = _actor_or_403(user)
     try:
-        res = await gz_search_suppliers(actor, body.model_dump())
-        return {**(res.get("data") or {}), "latency_ms": res.get("latency_ms", 0)}
+        prm = body.params if isinstance(body.params, dict) else {}
+        res = await smart_search_suppliers(
+            actor, q=body.q, params=prm, doc_type=body.doc_type,
+            supplier=body.supplier, category=body.category, limit=body.limit,
+        )
+        return {**res, "latency_ms": 0}
     except BridgeError as exc:
         _raise_bridge(exc)
 

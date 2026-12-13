@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
-import time
 from typing import Any
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
@@ -10,7 +9,6 @@ from pydantic import BaseModel
 from .auth import require_user
 from .db import pool
 from .events import emit_event
-from .gz_bridge_client import gz_health, is_bridge_configured, resolve_bridge_actor
 from .gz_quote_engine import calculate_gz_quote, parse_gz_command
 from .gz_quote_img import parse_gz_quote_image
 from .gz_quote_pdf import render_gz_quote_pdf
@@ -19,6 +17,7 @@ from .gz_quote_store import (
     search_components, search_gz_customers,
 )
 from .gz_quote_visual import THUMB_DIR, is_visual_ready, safe_thumb_name
+from .gz_third_party_lookup import cached_supplier_bridge, lookup_gz_catalog_and_bom
 
 router = APIRouter(prefix="/api/v1", tags=["gz-quote"])
 
@@ -83,36 +82,6 @@ def _terms_defaults(terms_id: int, profiles: dict[str, Any]) -> tuple[str, str, 
     return pay, trade, deliv, valid
 
 
-_SUP_CACHE: dict[str, Any] = {
-    "ts": 0.0,
-    "data": {"connected": False, "supplier_docs": 0, "supplier_products": 0, "supplier_variants": 0, "supplier_prices": 0, "param_values": 0},
-}
-
-
-async def _cached_supplier_bridge(user: dict) -> dict[str, Any]:
-    if not is_bridge_configured():
-        return dict(_SUP_CACHE["data"])
-    now = time.time()
-    if now - float(_SUP_CACHE["ts"]) < 60.0 and _SUP_CACHE["data"].get("connected"):
-        return dict(_SUP_CACHE["data"])
-    try:
-        h = await gz_health(resolve_bridge_actor(user))
-        hd = h.get("data") or h
-        c = hd.get("counts") or {}
-        _SUP_CACHE["data"] = {
-            "connected": bool(hd.get("ok")),
-            "supplier_docs": int(c.get("supplier_docs") or 0),
-            "supplier_products": int(c.get("supplier_products") or 0),
-            "supplier_variants": int(c.get("supplier_variants") or 0),
-            "supplier_prices": int(c.get("supplier_prices") or 0),
-            "param_values": int(c.get("param_values") or 0),
-        }
-        _SUP_CACHE["ts"] = now
-    except Exception:
-        pass
-    return dict(_SUP_CACHE["data"])
-
-
 @router.get("/gz-quotes/status")
 async def gz_quote_status(user: dict = Depends(require_user)):
     with pool.connection() as conn:
@@ -132,7 +101,7 @@ async def gz_quote_status(user: dict = Depends(require_user)):
         "bom_count": boms, "component_count": int(c["comps"]),
         "priced_components": int(c["priced"]), "std_config_count": std, "customer_count": custs,
         "visual_count": vis, "visual_ready": is_visual_ready(),
-        "supplier_bridge": await _cached_supplier_bridge(user),
+        "supplier_bridge": await cached_supplier_bridge(user),
     }
 
 
@@ -146,12 +115,15 @@ def gz_bom_thumb(model: str):
 
 
 @router.get("/gz-quotes/search")
-def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, _user: dict = Depends(require_user)):
+async def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, user: dict = Depends(require_user)):
     if kind == "customer":
         return {"items": search_gz_customers(q, limit=min(25, limit))}
     if kind == "bom":
         _, cands = find_bom(q or ".")
-        return {"items": cands[:min(25, limit)]}
+        tp_hits: list[dict[str, Any]] = []
+        if q.strip() and q.strip() != ".":
+            tp_hits = (await lookup_gz_catalog_and_bom(user, q.strip(), limit=min(10, limit))).get("third_party_products") or []
+        return {"items": cands[:min(25, limit)], "third_party_hits": tp_hits}
     slot = kind if kind in ("led", "driver", "optic", "connector") else ""
     return {"items": search_components(slot, q, limit=min(25, limit))}
 
@@ -168,18 +140,30 @@ def gz_quote_std_configs(_user: dict = Depends(require_user)):
 
 
 @router.post("/gz-quotes/parse")
-async def gz_quote_parse(req: ParseReq, _user: dict = Depends(require_user)):
-    return await parse_gz_command(req.command)
+async def gz_quote_parse(req: ParseReq, user: dict = Depends(require_user)):
+    res = await parse_gz_command(req.command)
+    tp_hits: list[dict[str, Any]] = []
+    if req.command.strip():
+        tp_hits = (await lookup_gz_catalog_and_bom(user, req.command.strip(), limit=8)).get("third_party_products") or []
+    res["third_party_hits"] = tp_hits
+    return res
 
 
 @router.post("/gz-quotes/parse-image")
 async def gz_quote_parse_image(
     file: UploadFile = File(...),
     note: str = Form(""),
-    _user: dict = Depends(require_user),
+    user: dict = Depends(require_user),
 ):
     data = await file.read()
-    return await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
+    res = await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
+    p = res.get("parsed") or {}
+    q_txt = " ".join(str(x or "") for x in (p.get("model_code"), note, p.get("ai_summary"))).strip()
+    tp_hits: list[dict[str, Any]] = []
+    if q_txt:
+        tp_hits = (await lookup_gz_catalog_and_bom(user, q_txt, limit=8)).get("third_party_products") or []
+    res["third_party_hits"] = tp_hits
+    return res
 
 
 @router.post("/gz-quotes/calculate")
