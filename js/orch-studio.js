@@ -1,11 +1,11 @@
 /* Soulighting AI Workflow Center · js/orch-studio.js — 多 Agent 调度与统一模型中心控制器 */
 'use strict';
 (function(){
-const SAPI=window.__slApi,UI=window.__orchUI,BR=window.__orchBridge;if(!SAPI||!UI)return;
+const SAPI=window.__slApi,UI=window.__orchUI,BR=window.__orchBridge,SR=window.__orchSourcing;if(!SAPI||!UI)return;
 const {B,api}=SAPI;
 
 const ST={
-  open:false,tab:'tasks',busy:false,q:'',flowKey:'requirement_demo',custDraft:'',inputDraft:'',
+  open:false,tab:'tasks',busy:false,q:'',flowKey:'sourcing_match_flow',custDraft:'',inputDraft:'',
   agents:[],policies:[],providers:[],flows:{},stats:{},tasks:[],taskDet:null,nodeStep:null,
   selAgent:'orchestrator',agentDraft:null,isNewAgent:false,promptVers:[],testRes:null,poll:null,
 };
@@ -61,7 +61,7 @@ function render(){
   if(!modal||!ST.open)return;
   const box=$('#orchBox');if(!box)return;
   const rd=(ST.stats&&ST.stats.redis)||{};
-  const tabs=[['tasks',`🧩 任务与节点流 (${ST.tasks.length})`],['agents',`🤖 Agent 与提示词 (${ST.agents.length})`],['models','🎛 模型路由与费用看板'],['bridge','🌉 广州联通']];
+  const tabs=[['tasks',`🧩 任务与节点流 (${ST.tasks.length})`],['sourcing','🎯 智能选型与对比'],['agents',`🤖 Agent 与提示词 (${ST.agents.length})`],['models','🎛 模型路由与费用看板'],['bridge','🌉 广州联通']];
   box.innerHTML=`
     <div class="or-hd">
       <h2>🤖 多 Agent 调度中心</h2>
@@ -71,8 +71,9 @@ function render(){
       <button class="sm" data-or="refresh">↻ 刷新</button>
       <button class="ghost" data-or="close" aria-label="关闭">✕</button>
     </div>
-    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
+    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='sourcing'&&SR?SR.render(ST,render,()=>loadAll(true)):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
   if(ST.tab==='bridge'&&BR)BR.hydrateThumbs(box);
+  if(ST.tab==='sourcing'&&SR)SR.hydrateThumbs(box);
 }
 
 function onInput(e){
@@ -81,12 +82,15 @@ function onInput(e){
   else if(t.id==='orInput')ST.inputDraft=t.value;
   else if(t.id==='orQ'){ST.q=t.value;clearTimeout(t._tm);t._tm=setTimeout(()=>loadAll(true),300);}
   else if(BR&&t.id&&t.id.startsWith('br'))BR.onInput(t);
+  else if(SR&&((t.id&&t.id.startsWith('src'))||(t.dataset&&(t.dataset.sed||t.dataset.sadd))))SR.onInput(t);
   else if(t.dataset&&t.dataset.ag&&ST.agentDraft){ST.agentDraft[t.dataset.ag]=t.type==='checkbox'?t.checked:t.value;}
 }
 
 function onChange(e){
   const t=e.target;if(!t)return;
   if(t.id==='orFlow')ST.flowKey=t.value;
+  else if(t.id==='srcTaskSel'&&SR)SR.onInput(t);
+  else if(t.dataset&&t.dataset.src&&t.dataset.src.startsWith('toggleSel:')&&SR){SR.onClick(t.dataset.src,t,render);}
   else if(t.dataset&&t.dataset.ag&&ST.agentDraft){
     const k=t.dataset.ag;
     ST.agentDraft[k]=t.type==='checkbox'?t.checked:t.value;
@@ -96,13 +100,16 @@ function onChange(e){
 }
 
 async function onClick(e){
+  const sr=e.target.closest('[data-src]');
+  if(sr&&SR){if(!sr.dataset.src.startsWith('toggleSel:'))SR.onClick(sr.dataset.src,sr,render);return;}
   const br=e.target.closest('[data-br]');
   if(br&&BR){BR.onClick(br.dataset.br,render);return;}
   const b=e.target.closest('[data-or]');if(!b)return;
   const v=b.dataset.or;
   if(v==='close')return close();
-  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);return toast('已刷新调度中心');}
-  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);render();return;}
+  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);if(ST.tab==='sourcing'&&SR)SR.loadTask(SR.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));return toast('已刷新调度中心');}
+  if(v.startsWith('openSourcing:')){ST.tab='sourcing';const tid=+v.slice(13);if(SR)SR.loadTask(tid,render,()=>loadAll(true));render();return;}
+  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);if(ST.tab==='sourcing'&&SR){const tid=SR.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)SR.loadTask(tid,render,()=>loadAll(true));}render();return;}
   if(v.startsWith('selNode:')){ST.nodeStep=+v.slice(8);render();return;}
   if(v.startsWith('selAgent:')){
     ST.isNewAgent=false;ST.selAgent=v.slice(9);
