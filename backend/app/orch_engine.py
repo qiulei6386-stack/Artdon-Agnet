@@ -148,15 +148,7 @@ async def _run_stage_pending(task: dict, node: dict, ctx: dict, _snap: dict) -> 
     }
 
 
-HANDLERS = {
-    "orchestrator": _run_orchestrator,
-    "requirement": _run_requirement,
-    **SOURCING_HANDLERS,
-    **QUOTE_HANDLERS,
-    **EMAIL_HANDLERS,
-    **FOLLOWUP_HANDLERS,
-    **ORDER_HANDLERS,
-}
+HANDLERS = {"orchestrator": _run_orchestrator, "requirement": _run_requirement, **SOURCING_HANDLERS, **QUOTE_HANDLERS, **EMAIL_HANDLERS, **FOLLOWUP_HANDLERS, **ORDER_HANDLERS}
 
 
 def create_task(
@@ -287,6 +279,30 @@ def pause_task(task_id: int, actor: str) -> dict[str, Any]:
     return get_task_detail(task_id) or {}
 
 
+def _check_retry_idempotent(cur: Any, task_id: int, keys: set[str]) -> None:
+    if "delivery" in keys and cur.execute("SELECT 1 FROM wf_email_tasks WHERE task_id=%s AND status='sent' LIMIT 1", (task_id,)).fetchone():
+        raise ValueError("幂等保护：该任务已存在成功发送的客户邮件，禁止重跑发信节点导致重复发信")
+    if ({"quotation", "sync"} & keys) and cur.execute("SELECT 1 FROM wf_quotations WHERE task_id=%s AND status='approved' AND gz_sync_status='acked' LIMIT 1", (task_id,)).fetchone():
+        raise ValueError("幂等保护：该任务已存在已批准并回传广州的正式报价，禁止重跑建单节点（如需改价请创建新版本）")
+
+
+async def resume_task(task_id: int, actor: str) -> dict[str, Any]:
+    if task_id in _ACTIVE_TASKS:
+        return get_task_detail(task_id) or {}
+    with pool.connection() as conn, conn.cursor() as cur:
+        row = cur.execute("SELECT status FROM wf_tasks WHERE id=%s", (task_id,)).fetchone()
+        if not row:
+            raise ValueError("任务不存在")
+        if row["status"] != "paused":
+            raise ValueError("仅已暂停的任务支持恢复执行")
+        next_step = int((cur.execute("SELECT COALESCE(MIN(step_no), 1) AS st FROM wf_task_nodes WHERE task_id=%s AND status<>'done'", (task_id,)).fetchone() or {}).get("st") or 1)
+        cur.execute("UPDATE wf_tasks SET status='queued', updated_at=NOW() WHERE id=%s", (task_id,))
+        conn.commit()
+    await _pub_event(task_id, next_step, "queued", f"任务已由 {actor} 恢复执行")
+    asyncio.create_task(execute_task(task_id, from_step=next_step))
+    return get_task_detail(task_id) or {}
+
+
 def cancel_task(task_id: int, actor: str) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute("UPDATE wf_tasks SET status='cancelled', updated_at=NOW() WHERE id=%s AND status <> 'done'", (task_id,))
@@ -322,8 +338,13 @@ async def retry_from_node(task_id: int, step_no: int, actor: str) -> dict[str, A
     if task_id in _ACTIVE_TASKS:
         raise ValueError("任务正在运行中，请先暂停再重试")
     with pool.connection() as conn, conn.cursor() as cur:
-        cur.execute("UPDATE wf_task_nodes SET status='pending', error='', approved_by='', approved_at=NULL, updated_at=NOW() WHERE task_id=%s AND step_no>=%s", (task_id, step_no))
+        keys = {str(r["agent_key"]) for r in cur.execute("SELECT agent_key FROM wf_task_nodes WHERE task_id=%s AND step_no>=%s", (task_id, step_no)).fetchall()}
+        if not keys:
+            raise ValueError("目标节点不存在")
+        _check_retry_idempotent(cur, task_id, keys)
+        cur.execute("UPDATE wf_task_nodes SET status=CASE WHEN step_no=%s THEN 'retrying' ELSE 'pending' END, error='', approved_by='', approved_at=NULL, updated_at=NOW() WHERE task_id=%s AND step_no>=%s", (step_no, task_id, step_no))
         cur.execute("UPDATE wf_tasks SET status='queued', error='', updated_at=NOW() WHERE id=%s", (task_id,))
         conn.commit()
+    await _pub_event(task_id, step_no, "retrying", f"Step {step_no} 已由 {actor} 触发重试")
     asyncio.create_task(execute_task(task_id, from_step=step_no))
     return get_task_detail(task_id) or {}

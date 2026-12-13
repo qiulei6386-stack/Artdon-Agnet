@@ -146,6 +146,22 @@ def list_prompt_versions(agent_key: str) -> list[dict[str, Any]]:
     ) or []
 
 
+def rollback_agent_prompt(agent_key: str, version: int, actor: str) -> dict[str, Any]:
+    """Create a new audited prompt version restored from an earlier snapshot without mutating old tasks."""
+    row = _q(
+        "SELECT system_prompt FROM wf_agent_prompt_versions WHERE agent_key=%s AND version=%s",
+        (agent_key, int(version)), one=True,
+    )
+    if not row:
+        raise ValueError("指定的提示词版本不存在")
+    return upsert_agent(
+        agent_key,
+        {"system_prompt": row["system_prompt"], "prompt_note": f"回滚至 v{version}"},
+        actor,
+        create=False,
+    )
+
+
 def upsert_agent(agent_key: str, data: dict[str, Any], actor: str, *, create: bool = False) -> dict[str, Any]:
     key = (agent_key or "").strip().lower().replace(" ", "_")[:48]
     if not key:
