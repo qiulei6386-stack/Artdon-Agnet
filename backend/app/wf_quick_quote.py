@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import uuid
@@ -45,7 +46,8 @@ async def parse_quick_quote_screenshots(
         '"ai_summary":"一句话概括提取的产品、套件价格及芯片/驱动配置",'
         '"items":[{"image_index":0,"photo_bbox":[ymin,xmin,ymax,xmax],"supplier_name":"","supplier_model":"","product_name":"",'
         '"reflector_options":"","power_w":12,"beam_angle":"","finish_color":"","dimensions_mm":"","cutout_mm":null,"cob_compat":"",'
-        '"kit_cost_rmb":23,"status_note":"","led_query":"","driver_query":"","cct":"","qty":null,"notes":""}]}'
+        '"kit_cost_rmb":23,"status_note":"","led_query":"","driver_query":"","cct":"","qty":null,"notes":""}]}\n'
+        '注：除非操作员单独指定了某行的品牌型号，否则行级 led_query/driver_query 必须留空 ""，严禁把表格中的 cob_compat 数字代号（如 1304/020/1507）填进 led_query。'
     )
     mr = await invoke_model(
         "requirement", sys_p, usr_p, complexity="high", modality="vision",
@@ -75,9 +77,11 @@ async def parse_quick_quote_screenshots(
         im_idx = max(0, min(len(files_data) - 1, int(it.get("image_index") or 0)))
         crop = crop_row_thumbnail(files_data[im_idx][2], it.get("photo_bbox"), f"qq_{batch_tag}_{i}")
         pw = float(it["power_w"]) if it.get("power_w") is not None else None
+        row_led = str(it.get("led_query") or "").strip()
+        use_led = g_led if (g_led and (not row_led or re.fullmatch(r"[\d/\s.-]+", row_led))) else (row_led or g_led)
         matched = match_chip_and_driver(
             pw, str(it.get("cob_compat") or ""),
-            str(it.get("led_query") or g_led), str(it.get("driver_query") or g_drv),
+            use_led, str(it.get("driver_query") or g_drv),
             str(it.get("cct") or g_cct), g_dim,
         )
         kit = round(max(0.0, float(it.get("kit_cost_rmb") or 0)), 2)
@@ -115,7 +119,10 @@ async def parse_quick_quote_screenshots(
 
     q_cur = (currency or parsed.get("currency") or cust.get("currency") or "USD").upper()
     q_lvl = (customer_level or cust.get("level") or "P3").upper()
-    opts = {"currency": q_cur, "customer_level": q_lvl, "pricing_mode": pricing_mode, "multiplier": multiplier}
+    opts = {
+        "currency": q_cur, "customer_level": q_lvl, "pricing_mode": pricing_mode, "multiplier": multiplier,
+        "customer_id": cust.get("id"), "customer_code": cust["code"], "customer_name": cust["name"],
+    }
     calc = calculate_wf_quotation(src_lines, rules, opts)
     merged_lines = [{**cl, "cost_breakdown": src_lines[idx]["cost_breakdown"], "notes": src_lines[idx]["notes"]} for idx, cl in enumerate(calc["lines"])]
 
@@ -135,6 +142,7 @@ async def parse_quick_quote_screenshots(
         flow_key="quick_quote_flow", customer_name=cust["name"] or cust["code"], actor=actor, start=False,
     )
     rules_snap = {**rules, "quick_quote_meta": {"instruction": instruction, "ai_summary": parsed.get("ai_summary") or "", "image_count": len(files_data)}}
+    valid_until = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%d")
     q_draft = {
         "quote_number": qnum, "version": 1, "task_id": task["id"],
         "customer_id": cust.get("id"), "customer_code": cust["code"], "customer_name": cust["name"],
@@ -143,6 +151,10 @@ async def parse_quick_quote_screenshots(
         "margin_target_pct": calc["margin_target_pct"], "min_margin_pct": calc["min_margin_pct"],
         "tax_rate_pct": calc["tax_rate_pct"], "subtotal": calc["subtotal"], "grand_total": calc["grand_total"],
         "total_cost_quote": calc["total_cost_quote"], "avg_margin_pct": calc["avg_margin_pct"],
+        "payment_terms": "30% Deposit, 70% Balance before shipment",
+        "delivery_terms": "25-35 Days After Confirmed",
+        "trade_terms": "EXWORK",
+        "valid_until": valid_until,
         "lines_json": merged_lines, "rules_snapshot_json": rules_snap, "status": "draft", "created_by": actor,
     }
     q_draft["validation_json"] = validate_wf_quotation_deterministic(q_draft, rules_snap)
@@ -160,7 +172,7 @@ def update_quick_quote(quote_id: int, patch: dict[str, Any], actor: str) -> dict
     raw_lines = patch["lines"] if isinstance(patch.get("lines"), list) else (q.get("lines_json") or [])
     prepped = recalc_line_costs(raw_lines)
     rules = q.get("rules_snapshot_json") or {}
-    opts = {k: patch.get(k, q.get(k)) for k in ("currency", "customer_level", "pricing_mode", "multiplier", "margin_target_pct", "tax_rate_pct", "packaging_fee", "freight_fee", "other_fee")}
+    opts = {k: patch.get(k, q.get(k)) for k in ("currency", "customer_level", "pricing_mode", "multiplier", "margin_target_pct", "tax_rate_pct", "packaging_fee", "freight_fee", "other_fee", "customer_id", "customer_code", "customer_name")}
     calc = calculate_wf_quotation(prepped, rules, opts)
     merged_lines = [{**cl, "cost_breakdown": prepped[idx].get("cost_breakdown") or {}, "notes": prepped[idx].get("notes") or ""} for idx, cl in enumerate(calc["lines"])]
     upd_fields: dict[str, Any] = {
@@ -170,6 +182,8 @@ def update_quick_quote(quote_id: int, patch: dict[str, Any], actor: str) -> dict
     for k in ("customer_id", "customer_code", "customer_name", "payment_terms", "delivery_terms", "trade_terms", "valid_until"):
         if k in patch and patch[k] is not None:
             upd_fields[k] = patch[k]
+    if not (upd_fields.get("valid_until") or q.get("valid_until")):
+        upd_fields["valid_until"] = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%d")
     merged_q = {**q, **upd_fields}
     upd_fields["validation_json"] = validate_wf_quotation_deterministic(merged_q, rules)
     upd = update_quotation(quote_id, upd_fields) or merged_q

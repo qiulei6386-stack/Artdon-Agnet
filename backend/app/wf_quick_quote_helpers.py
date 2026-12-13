@@ -81,16 +81,48 @@ def _pick_driver_by_power(rows: list[dict[str, Any]], power_w: float | None) -> 
     return sorted(priced, key=score)[0]
 
 
+def _pick_led_by_power_and_cct(rows: list[dict[str, Any]], power_w: float | None, cct: str) -> dict[str, Any] | None:
+    priced = _active_priced(rows)
+    if not priced:
+        return None
+    pw = float(power_w or 12.0)
+    cct_tok = str(cct or "").strip().lower()
+
+    def score(r: dict[str, Any]) -> tuple[int, int, float]:
+        txt = f"{r.get('item_name', '')} {r.get('spec', '')}"
+        cct_miss = 0 if (not cct_tok or cct_tok in txt.lower()) else 1
+        m_rng = re.search(r"(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)\s*W", txt, re.I)
+        if m_rng:
+            lo, hi = float(m_rng.group(1)), float(m_rng.group(2))
+            return (cct_miss, 0 if lo <= pw <= hi else 1, abs(((lo + hi) / 2.0) - pw))
+        m_one = re.search(r"(\d+(?:\.\d+)?)\s*W\b", txt, re.I)
+        if m_one:
+            w = float(m_one.group(1))
+            return (cct_miss, 0 if abs(w - pw) <= 4 else 1, abs(w - pw))
+        return (cct_miss, 2, 50.0)
+
+    return sorted(priced, key=score)[0]
+
+
 def match_chip_and_driver(
     power_w: float | None, cob_compat: str, led_q: str, drv_q: str, cct: str, dimming: str,
 ) -> dict[str, Any]:
     """Match active priced LED chip and driver from synced Yifei components."""
     led_row: dict[str, Any] | None = None
-    for q in filter(None, [f"{led_q} {cct}".strip(), led_q.strip(), cob_compat.split("/")[0].strip() if cob_compat else ""]):
-        cand = _active_priced(search_components("led", q, limit=12))
-        if cand:
-            led_row = cand[0]
+    brand_q = re.sub(r"(?:\b\d{4}k\b|cob|芯片|灯珠|led)", " ", led_q or "", flags=re.I)
+    brand_q = re.sub(r"\s+", " ", brand_q).strip()
+    seen_q: list[str] = []
+    for q in [brand_q, (led_q or "").strip()]:
+        if q and q not in seen_q:
+            seen_q.append(q)
+    for q in seen_q:
+        led_row = _pick_led_by_power_and_cct(search_components("led", q, limit=50), power_w, cct)
+        if led_row:
             break
+    if not led_row and cob_compat:
+        c0 = cob_compat.split("/")[0].strip()
+        if c0:
+            led_row = _pick_led_by_power_and_cct(search_components("led", c0, limit=25), power_w, cct)
 
     drv_row: dict[str, Any] | None = None
     dq = f"{drv_q} {dimming}".strip()
@@ -151,7 +183,7 @@ async def load_rules_and_customer(
     if is_bridge_configured() and q_key and not customer_id:
         try:
             cres = await gz_search_customers(b_actor, q=q_key, limit=3)
-            hit = ((cres.get("data") or {}).get("customers") or [])[:1]
+            hit = ((cres.get("data") or {}).get("items") or (cres.get("data") or {}).get("customers") or [])[:1]
             if hit:
                 c0 = hit[0]
                 cust.update({"id": c0.get("id"), "code": c0.get("code") or customer_code, "name": c0.get("name") or cust["name"],

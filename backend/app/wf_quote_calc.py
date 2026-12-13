@@ -55,6 +55,29 @@ def build_customer_desc(line: dict[str, Any]) -> str:
     return " | ".join(b for b in bits if b)[:260]
 
 
+def _matching_commission_rules(rules: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """Filter Guangzhou commission rules strictly to the quote's target customer."""
+    cid = ctx.get("customer_id")
+    ccode = str(ctx.get("customer_code") or "").strip().upper()
+    cname = str(ctx.get("customer_name") or "").strip().upper()
+    if cid is None and not ccode and not cname:
+        return []
+    matched: list[dict[str, Any]] = []
+    for cr in rules.get("commission_rules") or []:
+        if not isinstance(cr, dict):
+            continue
+        cr_cid = cr.get("customer_id")
+        tgt = str(cr.get("target_name") or "").strip().upper()
+        rname = str(cr.get("rule_name") or "").strip().upper()
+        if (
+            (cid is not None and cr_cid is not None and str(cr_cid) == str(cid))
+            or (ccode and (tgt == ccode or rname.startswith(ccode)))
+            or (cname and (tgt == cname or rname == cname))
+        ):
+            matched.append(cr)
+    return matched
+
+
 def calculate_wf_quotation(lines_in: list[dict[str, Any]], rules: dict[str, Any], opts: dict[str, Any]) -> dict[str, Any]:
     """Compute exact deterministic unit prices, markup vs margin separation, commissions, and totals."""
     fx_obj = rules.get("exchange_rates") or {}
@@ -79,7 +102,7 @@ def calculate_wf_quotation(lines_in: list[dict[str, Any]], rules: dict[str, Any]
     margin_target = max(5.0, min(85.0, float(opts.get("margin_target_pct") or 35.0)))
     tax_rate = max(0.0, min(50.0, float(opts.get("tax_rate_pct") or 0.0)))
 
-    comm_rules = [c for c in (rules.get("commission_rules") or []) if c]
+    comm_rules = _matching_commission_rules(rules, opts)
     calc_lines: list[dict[str, Any]] = []
     subtotal = 0.0
     total_cost_quote = 0.0
@@ -235,7 +258,7 @@ def validate_wf_quotation_deterministic(q: dict[str, Any], rules: dict[str, Any]
     rec("discount_limit", "客户/角色折扣权限", "fail" if over_d else "pass",
         f"折扣超出授权上限 {max_disc}%: {', '.join(over_d)}" if over_d else "折扣符合当前授权规则")
 
-    has_comm = bool((rules or {}).get("commission_rules"))
+    has_comm = bool(_matching_commission_rules(rules or {}, q))
     comm_sum = sum(float(l.get("commission_unit") or 0) for l in lines)
     rec("commission", "佣金规则校验", "warn" if has_comm and comm_sum == 0 else "pass",
         "已计入活跃佣金规则" if comm_sum > 0 else ("存在佣金规则但净单价为0" if has_comm else "该客户无额外佣金"))
