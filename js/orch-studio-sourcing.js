@@ -129,7 +129,7 @@ function render(ST,rerender,onTaskChange){
       <button class="pri sm" data-src="saveAdd">保存并选中</button>
     </div></div>`:'';
 
-  const cardsHtml=cards.length?`<div class="or-card"><div class="or-card-hd"><span>第 8 阶段结构化产品数据卡（已交接至报价上下文 · ${cards.length} 款）</span></div>
+  const cardsHtml=cards.length?`<div class="or-card"><div class="or-card-hd"><span>第 8 阶段结构化产品数据卡（已交接至报价上下文 · ${cards.length} 款）</span><span class="sp"></span>${tk.id?`<button class="pri sm" data-or="openQuote:${tk.id}">💰 进入报价与校验</button>`:''}</div>
     ${cards.map(cd=>`<div style="padding:7px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:12px">
       <b>${esc(cd.temp_product_id)}</b> · ${esc(cd.supplier_name)} ${esc(cd.supplier_model)} · ${cd.purchase_price??'待核价'} ${esc(cd.price_currency)} · ${esc(cd.source_title)} (${esc(cd.source_location)})
       <span class="or-st ${cd.quotation_ready?'st-done':'st-waiting_approval'}">${cd.quotation_ready?'可入报价':'需核价'}</span>

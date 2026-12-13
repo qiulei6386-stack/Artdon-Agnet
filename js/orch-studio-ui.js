@@ -51,6 +51,7 @@ function renderTasksTab(ST){
     rightHtml=`<div class="or-card">
       <div class="or-card-hd"><span>${esc(det.title)}</span>${stBadge(det.status)}<span class="or-pill">${esc(det.task_uid)}</span><span class="sp"></span>
         ${nodes.some(n=>n.agent_key==='product_matching')?`<button class="pri sm" data-or="openSourcing:${det.id}">🎯 选型与对比</button>`:''}
+        ${nodes.some(n=>n.agent_key==='quotation')?`<button class="pri sm" data-or="openQuote:${det.id}">💰 报价与校验</button>`:''}
         ${['queued','running','waiting_approval'].includes(det.status)?`<button class="sm" data-or="pauseTask:${det.id}">⏸ 暂停</button>`:''}
         ${det.status!=='done'&&det.status!=='cancelled'?`<button class="warn sm" data-or="cancelTask:${det.id}">✕ 取消</button>`:''}
       </div>

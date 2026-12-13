@@ -196,3 +196,52 @@ CREATE TABLE IF NOT EXISTS wf_sourcing_candidates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wf_sourcing_cand_task ON wf_sourcing_candidates (task_id, selected DESC, match_score DESC, id ASC);
+
+CREATE TABLE IF NOT EXISTS wf_quotations (
+    id SERIAL PRIMARY KEY,
+    quote_uid TEXT UNIQUE NOT NULL,
+    quote_number TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    parent_quote_id INTEGER,
+    task_id INTEGER REFERENCES wf_tasks(id) ON DELETE SET NULL,
+    customer_id INTEGER,
+    customer_code TEXT NOT NULL DEFAULT '',
+    customer_name TEXT NOT NULL DEFAULT '',
+    customer_level TEXT NOT NULL DEFAULT 'P3',
+    currency TEXT NOT NULL DEFAULT 'USD',
+    fx_rate NUMERIC(10, 4) NOT NULL DEFAULT 6.5,
+    fx_version INTEGER NOT NULL DEFAULT 1,
+    pricing_mode TEXT NOT NULL DEFAULT 'level',
+    multiplier NUMERIC(6, 3) NOT NULL DEFAULT 1.8,
+    margin_target_pct NUMERIC(5, 2) NOT NULL DEFAULT 35.0,
+    min_margin_pct NUMERIC(5, 2) NOT NULL DEFAULT 30.0,
+    tax_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 0.0,
+    header_id INTEGER NOT NULL DEFAULT 1,
+    bank_id INTEGER NOT NULL DEFAULT 3,
+    terms_id INTEGER NOT NULL DEFAULT 3,
+    payment_terms TEXT NOT NULL DEFAULT '30% Deposit, 70% Balance before shipment',
+    delivery_terms TEXT NOT NULL DEFAULT '25-35 Days After Confirmed',
+    trade_terms TEXT NOT NULL DEFAULT 'EXWORK',
+    valid_until TEXT NOT NULL DEFAULT '',
+    packaging_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    freight_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    other_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    subtotal NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    grand_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    total_cost_quote NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    avg_margin_pct NUMERIC(6, 2) NOT NULL DEFAULT 0,
+    lines_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    rules_snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    validation_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    locked_snapshot_json JSONB,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending_review', 'approved', 'rejected', 'superseded')),
+    pdf_path TEXT NOT NULL DEFAULT '',
+    excel_path TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    approved_by TEXT NOT NULL DEFAULT '',
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_quotations_task ON wf_quotations (task_id, version DESC, id DESC);

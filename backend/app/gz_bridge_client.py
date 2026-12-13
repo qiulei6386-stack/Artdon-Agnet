@@ -211,6 +211,10 @@ async def gz_get_quote_rules(actor: str, *, customer_id: str = "") -> dict[str, 
     return await bridge_request("GET", "/quote/rules", actor=actor, params={"customer_id": customer_id} if customer_id else None)
 
 
+async def gz_reserve_quote_number(actor: str, customer_code: str, prefix: str = "AT") -> dict[str, Any]:
+    return await bridge_request("POST", "/quote/reserve-number", actor=actor, json_body={"customer_code": customer_code, "prefix": prefix})
+
+
 def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(

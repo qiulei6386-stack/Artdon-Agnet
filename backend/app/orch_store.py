@@ -25,7 +25,7 @@ AGENT_BLUEPRINTS: tuple[tuple[Any, ...], ...] = (
     ("quotation", "Quotation 自动报价", "读取广州采购价、客户等级规则、汇率与税费，程序化生成临时报价（禁止 AI 算价）", "program", "low", False,
      ["gz_quote:rules", "gz_quote:reserve"], 65, ["workflow"],
      "按广州报价规则与有效采购价程序化计算销售单价与毛利率；第三方产品无需提前建 BOM。"),
-    ("validation", "Validation 报价校验", "核验型号配置、图片对应、采购价有效期、最低利润率、折扣与总金额一致性", "text", "low", False,
+    ("validation", "Validation 报价校验", "核验型号配置、图片对应、采购价有效期、最低利润率、折扣与总金额一致性", "text", "low", True,
      ["gz_quote:rules"], 60, ["workflow"],
      "你是独立报价审计员。检查客户/型号/参数/有效采购价/利润底线/折扣/汇率/总金额一致性，发现任何异常即输出明确 warning 并阻断自动外发。"),
     ("email", "Email 邮件撰写", "结合客户国家、常用语言与已审报价撰写专业开发/报价邮件（严禁泄露成本与供应商）", "text", "medium", True,
@@ -110,6 +110,7 @@ def ensure_orch_schema() -> None:
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (policy_key) DO NOTHING""",
                     pol,
                 )
+            cur.execute("UPDATE wf_agents SET require_human_approval=TRUE WHERE agent_key='validation' AND updated_at = created_at")
         conn.commit()
 
 

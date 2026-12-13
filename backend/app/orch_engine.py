@@ -12,10 +12,15 @@ from .events import emit_event
 from .model_router import _redis, invoke_model
 from .orch_store import get_task_detail, list_agents
 from .sourcing_nodes import SOURCING_HANDLERS
+from .wf_quote_nodes import QUOTE_HANDLERS
 
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "sourcing_quote_flow": {
+        "label": "阶段4选型到自动报价校验（规划→需求→检索→选型→数据卡→自动报价→校验）",
+        "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data", "quotation", "validation"],
+    },
     "sourcing_match_flow": {
         "label": "阶段3智能选型闭环（规划 → 需求确认 → 广州检索 → 智能选型对比 → 产品数据卡）",
         "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data"],
@@ -122,6 +127,7 @@ HANDLERS = {
     "orchestrator": _run_orchestrator,
     "requirement": _run_requirement,
     **SOURCING_HANDLERS,
+    **QUOTE_HANDLERS,
 }
 
 
