@@ -84,3 +84,53 @@ function bridge_quote_rules(PDO $db, array $actor, array $query): array
         'active_supplier_prices_count' => (int) $db->query("SELECT COUNT(*) FROM production_supplier_prices WHERE status = 'active'")->fetchColumn(),
     ];
 }
+
+function bridge_quote_reserve_number(PDO $db, array $actor, array $body): array
+{
+    $prefix = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) ($body['prefix'] ?? 'AT')) ?: 'AT');
+    $prefix = substr($prefix, 0, 6);
+    $rawCode = strtoupper(trim((string) ($body['customer_code'] ?? '')));
+    $cleanCust = substr(preg_replace('/[^A-Z0-9-]/', '', $rawCode) ?: 'TEMP', 0, 18);
+    $ymd = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Shanghai')))->format('ymd');
+    $base = "{$prefix}-{$ymd}{$cleanCust}";
+
+    if (!is_dir(BRIDGE_STATE_DIR)) {
+        @mkdir(BRIDGE_STATE_DIR, 0750, true);
+    }
+    $lockFp = fopen(BRIDGE_STATE_DIR . '/quote_seq.lock', 'c+');
+    if ($lockFp === false) {
+        throw new \RuntimeException('Failed to open quote sequence lock');
+    }
+    flock($lockFp, LOCK_EX);
+    try {
+        $ledgerPath = BRIDGE_STATE_DIR . '/reserved_quotes.json';
+        $ledger = is_file($ledgerPath) ? (json_decode((string) file_get_contents($ledgerPath), true) ?: []) : [];
+        $cutoff = time() - 7 * 86400;
+        $ledger = array_filter($ledger, static fn($ts) => is_int($ts) && $ts >= $cutoff);
+
+        $rows = \erp_query($db, 'SELECT number FROM quote_list_quotes WHERE number LIKE ?', [$base . '%'])->fetchAll(PDO::FETCH_COLUMN);
+        $used = array_flip(array_map('strval', $rows));
+
+        $chosen = $base;
+        $seq = 1;
+        while (isset($used[$chosen]) || isset($ledger[$chosen])) {
+            $chosen = sprintf('%s-AI%02d', $base, $seq);
+            $seq++;
+            if ($seq > 999) {
+                throw new \RuntimeException('Quote number sequence exhausted');
+            }
+        }
+        $ledger[$chosen] = time();
+        file_put_contents($ledgerPath, json_encode($ledger, JSON_UNESCAPED_SLASHES), LOCK_EX);
+    } finally {
+        flock($lockFp, LOCK_UN);
+        fclose($lockFp);
+    }
+
+    return [
+        'quote_number' => $chosen,
+        'reserved_at' => gmdate('c'),
+        'source' => 'gz_erp_bridge',
+        'actor' => (string) ($actor['username'] ?? ''),
+    ];
+}

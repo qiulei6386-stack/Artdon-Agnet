@@ -98,6 +98,9 @@ try {
         if ($method === 'GET' && $route === '/quote/rules') {
             return bridge_quote_rules($db, $actor, $_GET);
         }
+        if ($method === 'POST' && $route === '/quote/reserve-number') {
+            return bridge_quote_reserve_number($db, $actor, $body);
+        }
         throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
     });
 
