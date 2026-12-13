@@ -138,11 +138,7 @@ function bridge_mail_send(PDO $db, array $rawUser, array $body): array
         throw new \ErpInputError('account_id、to、subject 不能为空。', 422);
     }
 
-    $ctx = [
-        'ip' => (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'),
-        'ua' => 'ArtdonAiBridge/1',
-        'request_id' => $emailTaskId,
-    ];
+    $ctx = \erp_context();
     $config = new MailConfig();
 
     // Phase 1 (transactional): authorize mailbox, enforce idempotency, store attachments & prepare send intent
