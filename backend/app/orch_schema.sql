@@ -126,3 +126,36 @@ CREATE TABLE IF NOT EXISTS wf_model_calls (
 CREATE INDEX IF NOT EXISTS idx_wf_tasks_status_created ON wf_tasks (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_wf_task_nodes_task_step ON wf_task_nodes (task_id, step_no);
 CREATE INDEX IF NOT EXISTS idx_wf_model_calls_created ON wf_model_calls (created_at DESC, agent_key, provider);
+
+CREATE TABLE IF NOT EXISTS wf_bridge_audit_logs (
+    id BIGSERIAL PRIMARY KEY,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    method TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    status_code INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    ok BOOLEAN NOT NULL DEFAULT FALSE,
+    error TEXT NOT NULL DEFAULT '',
+    request_nonce TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wf_gz_sync_outbox (
+    id BIGSERIAL PRIMARY KEY,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    entity_type TEXT NOT NULL,
+    task_id INTEGER REFERENCES wf_tasks(id) ON DELETE SET NULL,
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'syncing', 'acked', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    gz_ref_id TEXT NOT NULL DEFAULT '',
+    next_retry_at TIMESTAMPTZ,
+    acked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_bridge_audit_created ON wf_bridge_audit_logs (created_at DESC, ok);
+CREATE INDEX IF NOT EXISTS idx_wf_gz_outbox_status ON wf_gz_sync_outbox (status, next_retry_at, created_at);
