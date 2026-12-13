@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
 from typing import Any
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from .auth import require_user
 from .db import pool
 from .events import emit_event
+from .gz_bridge_client import gz_fetch_supplier_product_image, resolve_bridge_actor
 from .gz_quote_engine import calculate_gz_quote, parse_gz_command
 from .gz_quote_img import parse_gz_quote_image
 from .gz_quote_pdf import render_gz_quote_pdf
@@ -115,6 +117,16 @@ def gz_bom_thumb(model: str):
                     headers={"Cache-Control": "public, max-age=604800"})
 
 
+@router.get("/gz-quotes/third-party-image/{image_id}")
+async def gz_third_party_image(image_id: str):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", image_id):
+        raise HTTPException(status_code=400, detail="无效图片ID")
+    actor = resolve_bridge_actor(None)
+    res = await gz_fetch_supplier_product_image(actor, image_id, kind="thumb")
+    return Response(content=res["content"], media_type=res.get("content_type") or "image/jpeg",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
 @router.get("/gz-quotes/search")
 async def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, user: dict = Depends(require_user)):
     if kind == "customer":
@@ -154,7 +166,7 @@ async def gz_quote_parse_image(
 ):
     data = await file.read()
     res = await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
-    return await enrich_parse_with_third_party(res, user, extra_text=note)
+    return await enrich_parse_with_third_party(res, user, extra_text=note, image_bytes=data)
 
 
 @router.post("/gz-quotes/calculate")

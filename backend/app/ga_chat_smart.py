@@ -1,10 +1,12 @@
 """GPT-6 对话：模型自己决定联网检索、生成新图或在原图上修改（ga_chat.turn 调用）。"""
 from typing import Any, AsyncIterator
 
+from . import ga_files as F
 from . import ga_llm_stream as S
 from .ga_engine import create_task
 from .ga_llm import q
 from .gz_bridge_client import is_bridge_configured
+from .gz_quote_third_party import visual_search_third_party
 from .gz_third_party_lookup import format_gz_lookup_for_chat, lookup_gz_catalog_and_bom, should_prelookup_gz
 
 
@@ -46,6 +48,21 @@ async def _smart(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_i
         yield {"type": "status", "text": "正在实时检索广州供应商资料库与 ERP BOM…"}
         pre = await lookup_gz_catalog_and_bom(owner, user_txt, limit=6)
         msgs = msgs[:1] + [{"role": "system", "content": format_gz_lookup_for_chat(pre)}] + msgs[1:]
+    img_f = next((f for f in files if (f.get("mime") or "").startswith("image/")), None)
+    if img_f and is_bridge_configured():
+        try:
+            yield {"type": "status", "text": "正在用广州第三方产品图库视觉比对…"}
+            vis_res = await visual_search_third_party(owner, F.data(img_f), limit=5)
+            v_hits = [h for h in (vis_res.get("hits") or []) if float(h.get("visual_score") or 0.0) >= 55.0]
+            if v_hits:
+                looked_gz = True
+                v_lines = ["[Guangzhou Third-Party Visual Image Match — Authoritative Real Data]"]
+                for h in v_hits:
+                    pr = f"¥{h['min_price']:g} {h['currency']}" if h.get("min_price") is not None else "待核价"
+                    v_lines.append(f"  * 视觉相似度={h['visual_score']}% | 型号={h['supplier_model']} | 供应商={h['supplier_name']} | 名称={h['product_name']} | 功率={h['power_label'] or '—'} | 开孔={h['cutout'] or '—'} | 采购价={pr} | 来源={h['source_doc_title']} {h['source_loc_label']}")
+                msgs = msgs[:1] + [{"role": "system", "content": "\n".join(v_lines)}] + msgs[1:]
+        except Exception:
+            pass
     async for ev in S.respond(owner, msgs, conv=conv_id, functions=funcs):
         if ev["type"] == "final":
             final = ev

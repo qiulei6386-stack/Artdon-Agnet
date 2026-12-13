@@ -65,6 +65,14 @@ try {
         });
         exit;
     }
+    if (preg_match('#\A/suppliers/product-images/([a-zA-Z0-9_-]+)\z#', $route, $m) && in_array($method, ['GET', 'HEAD'], true)) {
+        $kind = (string) ($_GET['kind'] ?? 'thumb');
+        bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+        AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $m, $kind, $method): void {
+            bridge_supplier_stream_product_image($db, $actor, $m[1], $kind, $method);
+        });
+        exit;
+    }
 
     if ($method === 'POST' && $route === '/mail/send') {
         $data = bridge_mail_send($db, $auth['user'], $body);
@@ -116,6 +124,9 @@ try {
         }
         if ($method === 'POST' && $route === '/suppliers/search') {
             return bridge_suppliers_search($db, $actor, $body);
+        }
+        if ($method === 'POST' && $route === '/suppliers/visual-search') {
+            return bridge_suppliers_visual_search($db, $actor, $body);
         }
         if ($method === 'POST' && $route === '/suppliers/extract-candidates') {
             return bridge_suppliers_extract_candidates($db, $actor, $body);
