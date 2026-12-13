@@ -261,6 +261,14 @@ async def gz_verify_followup(actor: str, gz_quote_id: str) -> dict[str, Any]:
     return await bridge_request("GET", f"/followup/quote/{urllib.parse.quote(gz_quote_id, safe='')}", actor=actor)
 
 
+async def gz_order_one_click_import(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/order/one-click-import", actor=actor, json_body=payload, timeout=30.0)
+
+
+async def gz_order_import_status(actor: str, handoff_uid: str) -> dict[str, Any]:
+    return await bridge_request("GET", f"/order/import-status/{urllib.parse.quote(handoff_uid, safe='')}", actor=actor)
+
+
 def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(

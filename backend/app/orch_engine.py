@@ -15,6 +15,7 @@ from .sourcing_nodes import SOURCING_HANDLERS
 from .wf_quote_nodes import QUOTE_HANDLERS
 from .wf_email_nodes import EMAIL_HANDLERS
 from .wf_followup_nodes import FOLLOWUP_HANDLERS
+from .wf_order_nodes import ORDER_HANDLERS
 
 _ACTIVE_TASKS: set[int] = set()
 
@@ -150,6 +151,7 @@ HANDLERS = {
     **QUOTE_HANDLERS,
     **EMAIL_HANDLERS,
     **FOLLOWUP_HANDLERS,
+    **ORDER_HANDLERS,
 }
 
 

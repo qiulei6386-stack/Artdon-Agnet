@@ -80,11 +80,15 @@ def ensure_orch_schema() -> None:
     sql = (Path(__file__).parent / "orch_schema.sql").read_text(encoding="utf-8")
     p7 = Path(__file__).parent / "orch_schema_stage7.sql"
     sql7 = p7.read_text(encoding="utf-8") if p7.is_file() else ""
+    p8 = Path(__file__).parent / "orch_schema_stage8.sql"
+    sql8 = p8.read_text(encoding="utf-8") if p8.is_file() else ""
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(sql)
             if sql7:
                 cur.execute(sql7)
+            if sql8:
+                cur.execute(sql8)
             routes = _discover_seed_routes(cur)
             for row in AGENT_BLUEPRINTS:
                 key, name, desc, mod, comp, appr, scopes, pri, trigs, prompt = row
