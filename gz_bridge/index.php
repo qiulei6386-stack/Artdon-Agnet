@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Guangzhou ERP AI-Bridge v1 HTTP front controller (/api/ai-bridge/v1/*).
+ * Deployed outside release trees at /opt/artdon-ai-bridge/index.php.
+ */
+
+$erpRoot = '/www/wwwroot/new-artdon-erp/current';
+require_once $erpRoot . '/app/bootstrap.php';
+require_once $erpRoot . '/centers/documents/bootstrap.php';
+require_once __DIR__ . '/bridge_auth.php';
+require_once __DIR__ . '/bridge_crm.php';
+require_once __DIR__ . '/bridge_suppliers.php';
+require_once __DIR__ . '/bridge_quote_rules.php';
+
+use Artdon\Centers\Base\AccessContext;
+use Artdon\Centers\Documents\DocumentsCos;
+use Artdon\Centers\Documents\DocumentsPolicy;
+
+$t0 = microtime(true);
+$method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$uriPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+$route = preg_replace('#\A/api/ai-bridge/v1#', '', $uriPath) ?: '/';
+$rawBody = (string) (file_get_contents('php://input') ?: '');
+$actorName = '';
+$nonce = '';
+$status = 200;
+
+try {
+    $cfg = bridge_load_config();
+    $db = erp_db();
+    $auth = bridge_authenticate($db, $cfg, $_SERVER, $rawBody);
+    $actorName = $auth['user']['username'];
+    $nonce = $auth['nonce'];
+
+    if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
+        throw new \ErpInputError('Method not allowed', 405);
+    }
+    $body = [];
+    if ($method === 'POST' && trim($rawBody) !== '') {
+        $decoded = json_decode($rawBody, true, 32, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            throw new \ErpInputError('JSON body must be an object', 422);
+        }
+        $body = $decoded;
+    }
+
+    if (preg_match('#\A/suppliers/assets/([a-zA-Z0-9_-]+)/([a-z0-9_]+)/([a-zA-Z0-9._-]+)\z#', $route, $m) && in_array($method, ['GET', 'HEAD'], true)) {
+        bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+        AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $m, $method): void {
+            bridge_supplier_stream_asset($db, $actor, $m[1], $m[2], $m[3], $method);
+        });
+        exit;
+    }
+
+    $data = AccessContext::run($db, $auth['user'], static function (array $actor) use ($db, $method, $route, $body): array {
+        if ($method === 'GET' && $route === '/health') {
+            $caps = DocumentsPolicy::caps($actor);
+            $cos = new DocumentsCos();
+            return [
+                'ok' => true,
+                'bridge_version' => 'v1',
+                'db' => 'ok',
+                'cos_configured' => $cos->isConfigured(),
+                'actor' => $actor['username'] ?? '',
+                'capabilities' => ['docs_view' => (bool) ($caps['view'] ?? false), 'price_view' => (bool) ($caps['priceView'] ?? false)],
+                'counts' => [
+                    'customers' => (int) $db->query('SELECT COUNT(*) FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL')->fetchColumn(),
+                    'supplier_docs' => (int) $db->query("SELECT COUNT(*) FROM supplier_documents WHERE status='active' AND deleted_at IS NULL")->fetchColumn(),
+                    'param_values' => (int) $db->query("SELECT COUNT(*) FROM supplier_doc_param_values WHERE status <> 'rejected'")->fetchColumn(),
+                    'search_chunks' => (int) $db->query('SELECT COUNT(*) FROM supplier_doc_search_chunks')->fetchColumn(),
+                    'preview_assets' => (int) $db->query('SELECT COUNT(*) FROM supplier_doc_preview_assets')->fetchColumn(),
+                ],
+                'server_time_utc' => gmdate('c'),
+            ];
+        }
+        if ($method === 'GET' && $route === '/crm/customers') {
+            return bridge_crm_search($db, $actor, $_GET);
+        }
+        if ($method === 'GET' && preg_match('#\A/crm/customers/([^/]+)\z#', $route, $m)) {
+            return bridge_crm_detail($db, $actor, rawurldecode($m[1]));
+        }
+        if ($method === 'GET' && $route === '/suppliers/params') {
+            return bridge_suppliers_params($db, $actor);
+        }
+        if ($method === 'POST' && $route === '/suppliers/search') {
+            return bridge_suppliers_search($db, $actor, $body);
+        }
+        if ($method === 'GET' && preg_match('#\A/suppliers/documents/([a-zA-Z0-9_-]+)\z#', $route, $m)) {
+            return bridge_supplier_doc_detail($db, $actor, $m[1]);
+        }
+        if ($method === 'GET' && $route === '/quote/rules') {
+            return bridge_quote_rules($db, $actor, $_GET);
+        }
+        throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
+    });
+
+    bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+    bridge_json(200, ['ok' => true, 'data' => $data]);
+} catch (\ErpInputError $e) {
+    $code = (int) $e->getCode();
+    $status = ($code >= 400 && $code < 500) ? $code : 400;
+    bridge_audit_log(['ok' => false, 'status' => $status, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'err' => $e->getMessage(), 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+    bridge_json($status, ['ok' => false, 'error' => $e->getMessage()]);
+} catch (\Throwable $e) {
+    $code = (int) $e->getCode();
+    $status = ($code >= 400 && $code < 600) ? $code : 500;
+    bridge_audit_log(['ok' => false, 'status' => $status, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'err' => $e->getMessage(), 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+    bridge_json($status, ['ok' => false, 'error' => 'Bridge internal error: ' . $e->getMessage()]);
+}
