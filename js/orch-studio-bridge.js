@@ -116,8 +116,8 @@ function render(rerender){
       <div class="or-kpi"><small>延迟 / 24h成功率</small><b>${rem.latency_ms||0}ms · ${st24.total?Math.round((st24.ok_cnt||0)*100/st24.total):100}%</b></div>
       <div class="or-kpi"><small>ERP 身份 / 采购价权限</small><b>${esc(rem.actor||h.actor||'—')} · ${caps.price_view?'允许':'受限'}</b></div>
       <div class="or-kpi"><small>广州 CRM 客户</small><b>${cnt.customers??'—'}</b></div>
-      <div class="or-kpi"><small>供应商文档 / 参数</small><b>${cnt.supplier_docs??'—'} / ${cnt.param_values??'—'}</b></div>
-      <div class="or-kpi"><small>预览图 / COS</small><b>${cnt.preview_assets??'—'} · ${rem.cos_configured?'OK':'—'}</b></div>
+      <div class="or-kpi"><small>第三方灯具 / 资料 / 采购价</small><b>${cnt.supplier_products??'—'} 款 / ${cnt.supplier_docs??'—'} 份 / ${cnt.supplier_prices??'—'} 价</b></div>
+      <div class="or-kpi"><small>预览图 / 参数 / COS</small><b>${cnt.preview_assets??'—'} · ${cnt.param_values??'—'} · ${rem.cos_configured?'OK':'—'}</b></div>
       <div class="or-kpi"><small>广州基准汇率 (v${fx.version||1})</small><b>$ ${fx.usd_rate||'—'} / € ${fx.eur_rate||'—'}</b></div>
     </div>
     ${h.remote_error?`<div class="note" style="color:#fca5a5">连接警告：${esc(h.remote_error)}</div>`:''}
