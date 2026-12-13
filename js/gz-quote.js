@@ -131,7 +131,8 @@ async function applyParseResult(res,cmdText){
   S.dockOpen=true;if(typeof renderDock==='function')renderDock();
   openModal('work');
   const tp=res.third_party_hits||[];
-  toast(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:(tp.length?`在广州第三方资料库找到 ${tp.length} 款（如 ${tp[0].supplier_model} ¥${tp[0].min_price??'待核'}），可一键发起报价`:'未匹配到自有 BOM，请在左栏搜索广州 BOM 或第三方型号'));
+  const tpHit=res.match_info&&res.match_info.source==='third_party_exact'&&res.bom;
+  toast(tpHit?`✅ 广州第三方资料库精确命中 ${res.bom.model}（采购价 ¥${res.bom.base_cost_cny}）并算出报价`:(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:(tp.length?`在广州第三方资料库找到 ${tp.length} 款（如 ${tp[0].supplier_model} ¥${tp[0].min_price??'待核'}），可一键选用核价`:'未匹配到自有 BOM，请在左栏搜索广州 BOM 或第三方型号')));
 }
 
 async function runParse(text){
@@ -201,6 +202,27 @@ async function onModalClick(e){
   if(act==='searchBom'){const r=await api('/gz-quotes/search?kind=bom&q='+encodeURIComponent(($('#qzBomQ')||{}).value||''));GZQ.bomSearch=r.items||[];GZQ.thirdPartySearch=r.third_party_hits||[];return renderModal();}
   if(act==='quoteThirdParty'){closeModal();if(window.ORCH&&window.ORCH.openSourcingFor)return window.ORCH.openSourcingFor(`找第三方灯具 ${v} 并准备报价（参考输入：${GZQ.cmdText||v}）`,GZQ.customer);return;}
   if(act==='pickBom'){const prevCands=(GZQ.res&&GZQ.res.bom_candidates)||[];GZQ.model=v;GZQ.bomSearch=[];const r=await api('/gz-quotes/parse',{method:'POST',json:{command:v}});GZQ.res=Object.assign(GZQ.res||{},{bom:r.bom,bom_candidates:prevCands.some(x=>x.model===v)?prevCands:r.bom_candidates});return recalc(true);}
+  if(act==='pickThirdParty'){
+    const list=[...(GZQ.thirdPartySearch||[]),...((GZQ.res&&GZQ.res.third_party_hits)||[])];
+    const tp=list.find(x=>x.supplier_model===v);
+    GZQ.model=v;GZQ.ledCode='';GZQ.drvCode='';GZQ.opticCode='';GZQ.connCode='';GZQ._dirtyLocal=false;
+    if(tp){
+      GZQ.dimensions=tp.outer_size||'';
+      Object.assign(GZQ.specs,{
+        ...(tp.power_label?{power:tp.power_label}:{}),
+        ...(tp.cutout_mm?{cutout:`Ø${tp.cutout_mm} mm`}:{}),
+        ...(tp.beam_deg?{beam:tp.beam_deg}:{}),
+        ...(tp.cct?{cct:tp.cct}:{}),
+        ...(tp.cri?{cri:tp.cri}:{}),
+        ...(tp.ip_rating?{ip:tp.ip_rating}:{}),
+      });
+      GZQ.res=Object.assign(GZQ.res||{},{
+        bom:{model:v,name:tp.product_name||v,dimensions:tp.outer_size||'',cutout:tp.cutout_mm!=null?String(tp.cutout_mm):'',base_cost_cny:tp.min_price||0,is_third_party:true,supplier_name:tp.supplier_name,source_loc_label:tp.source_loc_label,rows:[{name:`第三方整灯采购价（${tp.supplier_name||'供应商'}）`,spec:`${tp.source_doc_title||''} ${tp.source_loc_label||''}`.trim(),subtotal:tp.min_price||0}]},
+        match_info:{source:'third_party_exact',label:`广州第三方资料库精确命中（${tp.supplier_name||'供应商'} · ${v}）`,detail:`采购价 ¥${tp.min_price??'待核'} ${tp.currency||'CNY'} · 来源：${tp.source_loc_label||''}`},
+      });
+    }
+    return recalc(false);
+  }
   if(act==='searchLed'){const r=await api('/gz-quotes/search?kind=led&q='+encodeURIComponent(($('#qzLedQ')||{}).value||''));GZQ.ledSearch=r.items||[];if(r.items&&r.items[0])GZQ.ledCode=r.items[0].item_code;return recalc(true);}
   if(act==='searchDrv'){const r=await api('/gz-quotes/search?kind=driver&q='+encodeURIComponent(($('#qzDrvQ')||{}).value||''));GZQ.drvSearch=r.items||[];if(r.items&&r.items[0]){GZQ.drvCode=r.items[0].item_code;GZQ.exclDrv=false;}return recalc(true);}
   if(act==='searchOpt'){const r=await api('/gz-quotes/search?kind=optic&q='+encodeURIComponent(($('#qzOptQ')||{}).value||''));GZQ.opticSearch=r.items||[];if(r.items&&r.items[0])GZQ.opticCode=r.items[0].item_code;return recalc(true);}
