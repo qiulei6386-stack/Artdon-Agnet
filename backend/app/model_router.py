@@ -178,14 +178,19 @@ async def _release_slot(provider: str, used_redis: bool, sem: asyncio.Semaphore)
 async def _call_once(
     prov: dict[str, Any], model: str, sys_p: str, usr_p: str,
     *, complexity: str, json_mode: bool, max_tokens: int, timeout_s: int,
+    images: list[dict[str, str]] | None = None,
 ) -> tuple[str, int, int, int]:
     pname, base, key = prov["provider"], prov["base_url"].rstrip("/"), prov["api_key"]
+    imgs = [im for im in (images or []) if isinstance(im, dict) and im.get("b64")]
     async with httpx.AsyncClient(timeout=float(timeout_s)) as client:
         if pname == "gemini":
             lvl = "MINIMAL" if complexity == "low" else "LOW"
             gc = thinking_gen_config(model, lvl, max_output_tokens=max_tokens, json_mode=json_mode)
+            u_parts: list[dict[str, Any]] = [{"text": usr_p}] + [
+                {"inlineData": {"mimeType": im.get("mime") or "image/png", "data": im["b64"]}} for im in imgs
+            ]
             body: dict[str, Any] = {
-                "contents": [{"role": "user", "parts": [{"text": usr_p}]}],
+                "contents": [{"role": "user", "parts": u_parts}],
                 "generationConfig": gc,
             }
             if sys_p.strip():
@@ -199,8 +204,12 @@ async def _call_once(
             tin, tout, tth, _ = parse_gemini_usage(j)
             return txt, tin, tout, tth
         if pname == "claude":
+            c_blocks: list[dict[str, Any]] = [
+                {"type": "image", "source": {"type": "base64", "media_type": im.get("mime") or "image/png", "data": im["b64"]}}
+                for im in imgs
+            ] + [{"type": "text", "text": usr_p}]
             body = {"model": model, "max_tokens": max_tokens, "system": sys_p,
-                    "messages": [{"role": "user", "content": usr_p}]}
+                    "messages": [{"role": "user", "content": c_blocks if imgs else usr_p}]}
             r = await client.post(f"{base}/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=body)
             if r.status_code >= 400:
                 raise RuntimeError(f"Claude HTTP {r.status_code}: {r.text[:160]}")
@@ -208,7 +217,13 @@ async def _call_once(
             txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
             um = j.get("usage") or {}
             return txt, int(um.get("input_tokens") or 0), int(um.get("output_tokens") or 0), 0
-        body = {"model": model, "messages": ([{"role": "system", "content": sys_p}] if sys_p.strip() else []) + [{"role": "user", "content": usr_p}]}
+        u_content: Any = (
+            [{"type": "text", "text": usr_p}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{im.get('mime') or 'image/png'};base64,{im['b64']}"}}
+                for im in imgs
+            ]
+        ) if imgs else usr_p
+        body = {"model": model, "messages": ([{"role": "system", "content": sys_p}] if sys_p.strip() else []) + [{"role": "user", "content": u_content}]}
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         if not model.lower().startswith(("gpt-6", "o1", "o3")):
@@ -227,7 +242,7 @@ async def invoke_model(
     agent_key: str, system_prompt: str, user_prompt: str, *,
     task_id: int | None = None, node_id: int | None = None, complexity: str = "",
     modality: str = "text", json_mode: bool = False, max_tokens: int | None = None,
-    timeout_s: int | None = None, snapshot: dict | None = None,
+    timeout_s: int | None = None, snapshot: dict | None = None, images: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     allowed, reason = check_budget(agent_key)
     if not allowed:
@@ -252,6 +267,7 @@ async def invoke_model(
                 prov, m_name, system_prompt, user_prompt,
                 complexity=route["complexity"], json_mode=json_mode,
                 max_tokens=max_tokens or route["max_tokens"], timeout_s=timeout_s or route["timeout_s"],
+                images=images,
             )
             ms = int((time.perf_counter() - t0) * 1000)
             cost = estimate_cost_usd(p_key, m_name, tin, tout, tth)

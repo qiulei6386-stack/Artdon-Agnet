@@ -36,6 +36,13 @@ async def fetch_quote_images(actor: str, lines: list[dict[str, Any]]) -> dict[in
         if not imgs:
             continue
         im = imgs[0]
+        local_p = str(im.get("local_path") or "").strip()
+        if local_p and Path(local_p).is_file():
+            try:
+                out[idx] = (Path(local_p).read_bytes(), str(im.get("mime") or "image/png"))
+                continue
+            except Exception:
+                pass
         vid, kind, slot = str(im.get("version_id") or ""), str(im.get("asset_kind") or ""), str(im.get("asset_slot") or "")
         if not (vid and kind and slot):
             continue

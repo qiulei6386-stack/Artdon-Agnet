@@ -20,6 +20,10 @@ from .wf_order_nodes import ORDER_HANDLERS
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "quick_quote_flow": {
+        "label": "⚡ 快速报价工作流（多图+芯片/电源文字解析→改价→发广州审核→出PDF/Excel+写信发送）",
+        "steps": ["requirement", "quotation", "validation", "sync", "email", "delivery"],
+    },
     "sourcing_quote_followup_flow": {
         "label": "阶段7客户回复分析与跟进闭环（选型报价→发信→收件解析→议价换型→CRM/报价跟进/派工回传）",
         "steps": [
