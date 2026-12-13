@@ -191,7 +191,6 @@ function bridge_quote_sync_push(PDO $db, array $actor, array $body): array
         'tradeTerms' => $tradeTerms,
         'deliveryTerms' => $delivTerms,
         'validUntil' => $validUntil,
-        'quoteDate' => $today,
         'seller' => $seller,
         'sourceLocalId' => mb_substr($idemKey, 0, 90, 'UTF-8'),
         'lines' => $recLines,
