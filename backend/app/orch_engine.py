@@ -14,10 +14,18 @@ from .orch_store import get_task_detail, list_agents
 from .sourcing_nodes import SOURCING_HANDLERS
 from .wf_quote_nodes import QUOTE_HANDLERS
 from .wf_email_nodes import EMAIL_HANDLERS
+from .wf_followup_nodes import FOLLOWUP_HANDLERS
 
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "sourcing_quote_followup_flow": {
+        "label": "阶段7客户回复分析与跟进闭环（选型报价→发信→收件解析→议价换型→CRM/报价跟进/派工回传）",
+        "steps": [
+            "orchestrator", "requirement", "product_search", "product_matching",
+            "product_data", "quotation", "validation", "sync", "email", "delivery", "follow_up",
+        ],
+    },
     "sourcing_quote_mail_flow": {
         "label": "阶段6报价审核到邮件发送闭环（规划→需求→检索→选型→报价→审核回传→写信→发送广州入档）",
         "steps": [
@@ -141,6 +149,7 @@ HANDLERS = {
     **SOURCING_HANDLERS,
     **QUOTE_HANDLERS,
     **EMAIL_HANDLERS,
+    **FOLLOWUP_HANDLERS,
 }
 
 

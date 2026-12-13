@@ -240,6 +240,27 @@ async def gz_mail_record_sync(actor: str, payload: dict[str, Any]) -> dict[str, 
     return await bridge_request("POST", "/mail/record-sync", actor=actor, json_body=payload, timeout=30.0)
 
 
+async def gz_mail_inbox(
+    actor: str, *, account_id: str = "", q: str = "", since: str = "", limit: int = 20
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": max(1, min(50, int(limit)))}
+    if account_id:
+        params["account_id"] = account_id
+    if q:
+        params["q"] = q
+    if since:
+        params["since"] = since
+    return await bridge_request("GET", "/mail/inbox", actor=actor, params=params)
+
+
+async def gz_sync_followup(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/followup/sync", actor=actor, json_body=payload, timeout=30.0)
+
+
+async def gz_verify_followup(actor: str, gz_quote_id: str) -> dict[str, Any]:
+    return await bridge_request("GET", f"/followup/quote/{urllib.parse.quote(gz_quote_id, safe='')}", actor=actor)
+
+
 def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(

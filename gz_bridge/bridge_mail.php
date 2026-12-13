@@ -138,6 +138,15 @@ function bridge_mail_write_links(PDO $db, array $actor, array $payload): array
             );
             $qfId = (int) $db->lastInsertId();
         }
+        if ($state === 'sent' && $custId) {
+            \erp_query(
+                $db,
+                "INSERT INTO customer_quote_follow (quote_id, customer_id, stage, revision, version, updated_by, updated_at)
+                 VALUES (?, ?, 'sent', 1, 1, ?, UTC_TIMESTAMP(6))
+                 ON DUPLICATE KEY UPDATE stage=IF(stage='unsent','sent',stage), updated_by=VALUES(updated_by), updated_at=UTC_TIMESTAMP(6)",
+                [$quoteUuid, $custId, $actorId ?: 11]
+            );
+        }
     }
 
     return [
