@@ -36,6 +36,7 @@ if (strncmp($route, '/mail/', 6) === 0) {
     require_once __DIR__ . '/bridge_quote_rules.php';
     require_once __DIR__ . '/bridge_quote_sync.php';
     require_once __DIR__ . '/bridge_followup.php';
+    require_once __DIR__ . '/bridge_order_import.php';
 }
 
 try {
@@ -141,6 +142,12 @@ try {
         }
         if ($method === 'GET' && preg_match('#\A/followup/quote/([^/]+)\z#', $route, $m)) {
             return bridge_followup_verify($db, $actor, rawurldecode($m[1]));
+        }
+        if ($method === 'POST' && $route === '/order/one-click-import') {
+            return bridge_order_one_click_import($db, $actor, $body);
+        }
+        if ($method === 'GET' && preg_match('#\A/order/import-status/([^/]+)\z#', $route, $m)) {
+            return bridge_order_import_status($db, $actor, rawurldecode($m[1]));
         }
         throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
     }, $exclusive);

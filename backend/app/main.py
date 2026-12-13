@@ -36,6 +36,7 @@ from .routes_sourcing import router as sourcing_router
 from .routes_wf_quotes import router as wf_quotes_router
 from .routes_wf_emails import router as wf_emails_router
 from .routes_wf_followups import router as wf_followups_router
+from .routes_wf_orders import router as wf_orders_router
 from .mail_reply import router as mail_reply_router
 from .mail_inbound import ensure_schema as ensure_mail_schema
 from .alerts import ensure_schema as ensure_alert_schema
@@ -112,6 +113,7 @@ app.include_router(sourcing_router)
 app.include_router(wf_quotes_router)
 app.include_router(wf_emails_router)
 app.include_router(wf_followups_router)
+app.include_router(wf_orders_router)
 app.include_router(research_router)
 app.include_router(users_router)
 app.include_router(user_admin_router)
