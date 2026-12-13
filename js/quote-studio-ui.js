@@ -97,9 +97,31 @@ function renderCandSwitcher(r,b){
   </button>`).join('')}</div>`;
 }
 
+function renderThirdPartyHits(GZQ){
+  const hits=GZQ.thirdPartySearch&&GZQ.thirdPartySearch.length?GZQ.thirdPartySearch:((GZQ.res&&GZQ.res.third_party_hits)||[]);
+  if(!hits.length)return '';
+  return `<div class="qz-card" style="border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.06)">
+    <h4>📚 广州第三方资料库命中 (${hits.length} 款)</h4>
+    <div style="display:flex;flex-direction:column;gap:6px">${hits.slice(0,5).map(p=>{
+      const pr=p.min_price!=null?`¥${p.min_price} ${p.currency||'CNY'}`:'待核价';
+      const spec=[p.power_label,p.cutout?`开孔${p.cutout}`:'',p.outer_size,p.beam_deg].filter(Boolean).join(' · ');
+      return `<div style="border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:6px 8px;font-size:12px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <b data-notr>${esc(p.supplier_model)}</b><span>${esc(p.supplier_name||'')}</span>
+          <b style="color:#34d399">${esc(pr)}</b><span class="sp"></span>
+          <button type="button" class="sm pri" data-qz="quoteThirdParty" data-v="${esc(p.supplier_model)}">🚀 第三方报价</button>
+        </div>
+        <div class="mut" style="font-size:11px;margin-top:2px">${esc(p.product_name||'')}</div>
+        ${spec||p.source_loc_label?`<div class="mut" style="font-size:11px;margin-top:2px">${esc(spec)} ${p.source_loc_label?`· ${esc(p.source_loc_label)}`:''}</div>`:''}
+      </div>`;
+    }).join('')}</div>
+  </div>`;
+}
+
 function renderLeftConfig(GZQ){
   const r=GZQ.res,b=r&&r.bom,mi=r&&r.match_info;
   const mbadge=mi?`<div class="qz-mbadge ${esc(mi.source||'params_match')}"><b>${esc(mi.label||'')}</b><small style="opacity:.9">${esc(mi.detail||'')}</small></div>`:'';
+  const tpHtml=renderThirdPartyHits(GZQ);
   const bomCard=b?`<div class="qz-card">
     <h4>📦 BOM 灯体来源 <span class="sp"></span><button type="button" class="sm" data-qz="toggleBom">${GZQ.showBom?'收起 BOM':'BOM 明细'}</button></h4>
     <div class="qz-bom-top">${isImgUrl(b.image_url)?`<img class="qz-bom-thumb" src="${esc(b.image_url)}" alt="${esc(b.model)}">`:''}
@@ -108,7 +130,7 @@ function renderLeftConfig(GZQ){
       </div></div>
     ${renderCandSwitcher(r,b)}
     ${GZQ.showBom&&b.rows?`<table class="t" style="margin-top:6px"><tr><th>子件</th><th>规格</th><th class="r">CNY</th></tr>${b.rows.map(x=>`<tr><td>${esc(x.name)}</td><td><small>${esc(x.spec||x.code||'')}</small></td><td class="n">¥${(+x.subtotal||0).toFixed(2)}</td></tr>`).join('')}</table>`:''}
-  </div>`:'<div class="warnbox">请先输入一句话或上传图片，或在下方直接搜广州 676 款 BOM 型号开始报价：</div>';
+  </div>`:(tpHtml?'':'<div class="warnbox">请先输入一句话或上传图片，或在下方直接搜广州 595 款 BOM / 第三方型号开始报价：</div>');
 
   const bomSrch=`<div class="qz-slot"><label>切换广州 BOM 型号（676 款）</label>
     <div style="display:flex;gap:4px"><input id="qzBomQ" placeholder="输型号或系列 如 52.08516 / SPECTRUM"><button type="button" class="sm pri" data-qz="searchBom">搜 BOM</button></div>
@@ -124,7 +146,7 @@ function renderLeftConfig(GZQ){
   return `<section class="qz-col"><div class="qz-chd"><span>① 配置栏 · BOM 与选配（现改重算）</span></div><div class="qz-cscroll">
     ${mbadge}
     ${r&&r.ai_analysis?`<div class="note" style="margin:0">🧠 <b>AI 识别（${esc(r.ai_analysis.parsed_by||'')}）：</b>${esc(r.ai_analysis.summary||'')}</div>`:''}
-    ${bomCard}${bomSrch}
+    ${tpHtml}${bomCard}${bomSrch}
     ${b?renderSlot('光源芯片（易飞 A5-1）','ledCode',leds,GZQ.ledCode,'qzLedQ','searchLed','搜芯片如 F90 V10A / CREE 1820','不单配芯片',false)
       +renderSlot(drvLabel,'drvCode',drvs,GZQ.drvCode,'qzDrvQ','searchDrv','搜驱动如 伊戈尔 15W / DALI','不单配驱动',GZQ.exclDrv)
       +renderSlot('光学件 / 透镜反光杯（Optic）','opticCode',optsL,GZQ.opticCode,'qzOptQ','searchOpt','搜光束角或透镜 如 36° / 透镜','沿用 BOM 默认光学',false)

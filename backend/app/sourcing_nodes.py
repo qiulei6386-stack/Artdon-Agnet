@@ -7,10 +7,10 @@ from typing import Any
 from .gz_bridge_client import (
     build_supplier_query_from_req,
     gz_search_customers,
-    gz_search_suppliers,
     is_bridge_configured,
     resolve_bridge_actor,
 )
+from .gz_third_party_lookup import smart_search_suppliers
 from .sourcing_matcher import run_matching_pipeline
 from .sourcing_store import list_task_candidates, save_candidate_data_cards
 
@@ -33,13 +33,16 @@ async def run_product_search(task: dict[str, Any], _node: dict[str, Any], ctx: d
     ctx["gz_crm_candidates"] = crm_matches
 
     sq = build_supplier_query_from_req(req_json, task.get("input_text") or "")
-    sup_res = await gz_search_suppliers(actor, sq)
-    sdata = sup_res.get("data") or {}
+    sdata = await smart_search_suppliers(actor, q=sq.get("q") or "", params=sq.get("params") or {}, limit=int(sq.get("limit") or 8))
     docs = sdata.get("docs") or []
+    cat_prods = sdata.get("catalog_products") or []
+    norm_prods = sdata.get("normalized_products") or []
     ctx["gz_supplier_search"] = {
         "query": sq,
         "total_matched": int(sdata.get("total_matched") or 0),
         "relaxed_fallback": bool(sdata.get("relaxed_fallback")),
+        "catalog_products": cat_prods,
+        "normalized_products": norm_prods,
         "docs": [
             {
                 "document_id": d.get("document_id"),
@@ -60,8 +63,10 @@ async def run_product_search(task: dict[str, Any], _node: dict[str, Any], ctx: d
             "crm_matches": [{"id": c.get("id"), "code": c.get("code"), "name": c.get("name"), "level": c.get("level"), "owner_name": c.get("owner_name")} for c in crm_matches],
             "supplier_query": sq,
             "total_matched": int(sdata.get("total_matched") or 0),
+            "catalog_count": len(norm_prods),
             "relaxed_fallback": bool(sdata.get("relaxed_fallback")),
             "price_hidden": bool(sdata.get("price_hidden")),
+            "top_products": norm_prods[:8],
             "top_docs": ctx["gz_supplier_search"]["docs"],
         },
         "model_res": {"provider": "gz-bridge", "model": "novlight-v1", "latency_ms": ms, "tokens_in": 0, "tokens_out": 0, "thoughts_tokens": 0, "cost_usd": 0.0},

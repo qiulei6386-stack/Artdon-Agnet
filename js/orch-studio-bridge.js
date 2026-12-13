@@ -96,8 +96,33 @@ function render(rerender){
     <span class="mut">联系人 ${(BR.crmDet.contacts||[]).length} 个 · 历史报价 ${(BR.crmDet.recent_quotes||[]).length} 份 · 佣金规则 ${(BR.crmDet.commission_rules||[]).length} 条 · 跟进 ${(BR.crmDet.recent_followups||[]).length} 条</span>
   </div>`:'';
 
+  const supProds=(BR.supRes&&BR.supRes.catalog_products)||[];
+  const supProdHtml=supProds.length?`<div style="margin-bottom:8px;display:flex;flex-direction:column;gap:6px">${supProds.map(p=>{
+    const pow=Array.isArray(p.powerRange)&&p.powerRange.length?`${p.powerRange[0]}${p.powerRange[1]&&p.powerRange[1]!==p.powerRange[0]?'-'+p.powerRange[1]:''}W`:'';
+    const pr=p.minPrice!=null?`¥${p.minPrice} ${p.currency||'CNY'}`:(BR.supRes&&BR.supRes.price_hidden?'权限受限':'待核价');
+    return `<div class="br-doc" style="border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.06)">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <b data-notr>${esc(p.supplierModel||'—')}</b>
+          <span class="or-st st-done">${esc(p.supplierName||p.supplierCode||'供应商')}</span>
+          <span class="or-st st-running">${esc(pr)}</span>
+          ${p.sourceLocLabel?`<small class="mut">${esc(p.sourceLocLabel)}</small>`:''}
+        </div>
+        <div style="font-size:12px;margin:3px 0">${esc(p.productName||p.seriesName||'')}</div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+          ${pow?`<span class="or-pill">功率:${esc(pow)}</span>`:''}
+          ${p.cutout?`<span class="or-pill">开孔:${esc(p.cutout)}</span>`:''}
+          ${p.outerSizeLabel?`<span class="or-pill">尺寸:${esc(p.outerSizeLabel)}</span>`:''}
+          ${p.beamDeg?`<span class="or-pill">角度:${esc(p.beamDeg)}</span>`:''}
+          <span class="sp"></span>
+          <button type="button" class="sm pri" data-br="quoteProd:${esc(p.supplierModel||p.productName)}">🚀 AI选型报价</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('')}</div>`:'';
+
   const supDocs=(BR.supRes&&BR.supRes.docs)||[];
-  const supHtml=supDocs.map(d=>{
+  const supHtml=supProdHtml+(supDocs.map(d=>{
     const cov=(d.preview_assets||[]).find(a=>a.asset_kind==='cover_thumb')||(d.preview_assets||[])[0];
     const thumb=cov?`<img class="br-thumb" data-br-img="${esc(d.version_id)}/${esc(cov.asset_kind)}/${esc(cov.asset_slot)}" alt="">`:'<div class="br-thumb br-nth">无图</div>';
     const pvs=(d.param_values||[]).slice(0,4).map(p=>`<span class="or-pill">${esc(p.name)}:${p.num_min??p.text}${esc(p.unit||'')}</span>`).join(' ');
@@ -108,7 +133,7 @@ function render(rerender){
       <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0">${pvs||'<span class="mut" style="font-size:11px">无结构化参数标签</span>'}</div>
       ${sn?`<div class="mut" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sn.excerpt)}</div>`:''}
     </div></div>`;
-  }).join('')||'<div class="mut" style="padding:12px">点击「搜索资料」检索广州已解析供应商文档与图片</div>';
+  }).join('')||(supProdHtml?'':'<div class="mut" style="padding:12px">点击「搜索资料」检索广州已解析供应商文档与图片</div>'));
 
   return `<div class="or-right" style="flex:1">
     <div class="or-kpis">
@@ -135,7 +160,7 @@ function render(rerender){
           <button class="sm" data-br="reload"${BR.loading?' disabled':''}>↻ 同步状态</button>
         </div>
         <div class="br-filters">
-          <input id="brSupQ" value="${esc(BR.supQ)}" placeholder="关键词（如 75mm 射灯）">
+          <input id="brSupQ" value="${esc(BR.supQ)}" placeholder="型号/关键词（如 LZ71003 / 锐象 / 75mm 射灯）">
           <input id="brSupCut" value="${esc(BR.supCut)}" placeholder="开孔 mm" style="width:76px">
           <input id="brSupPow" value="${esc(BR.supPow)}" placeholder="功率 W" style="width:70px">
           <input id="brSupBeam" value="${esc(BR.supBeam)}" placeholder="角度 °" style="width:70px">
@@ -176,6 +201,7 @@ function onClick(v,rerender){
   if(v==='crmSearch')return searchCrm();
   if(v==='supSearch')return searchSup();
   if(v.startsWith('crmDet:'))return openCrmDetail(v.slice(7));
+  if(v.startsWith('quoteProd:')){const m=v.slice(10);if(window.ORCH&&window.ORCH.openSourcingFor)return window.ORCH.openSourcingFor(`找第三方灯具 ${m} 并准备报价`);}
 }
 
 W.__orchBridge={render,loadOverview,onInput,onClick,hydrateThumbs,hasData:()=>Boolean(BR.health)};

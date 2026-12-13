@@ -4,6 +4,8 @@ from typing import Any, AsyncIterator
 from . import ga_llm_stream as S
 from .ga_engine import create_task
 from .ga_llm import q
+from .gz_bridge_client import is_bridge_configured
+from .gz_third_party_lookup import format_gz_lookup_for_chat, lookup_gz_catalog_and_bom, should_prelookup_gz
 
 
 def _model_name() -> str:
@@ -30,11 +32,20 @@ async def _smart(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_i
     text, final, stopped = "", {}, False
     imgs = conv_images(owner, conv_id)
     funcs = [S.IMAGE_TOOL]
+    if is_bridge_configured():
+        funcs.append(S.GZ_SEARCH_TOOL)
     if imgs:
         kinds = {"image_gen": "generated earlier", "image_edit": "edited earlier", "cutout": "transparent cut-out", "white": "white-background version", "upscale": "3K upscale"}
         lines = [f"#{r['id']} {r['name']} ({kinds.get(r['deliverable_key'] or '', 'uploaded by the user')})" + (" ← newest" if i == 0 else "") for i, r in enumerate(imgs)]
         msgs = msgs[:1] + [{"role": "system", "content": "Images in this conversation (newest first), usable with edit_image:\n" + "\n".join(lines)}] + msgs[1:]
         funcs.append(S.EDIT_TOOL)
+    user_txt = str(user_msg.get("content") or "")
+    looked_gz = False
+    if should_prelookup_gz(user_txt):
+        looked_gz = True
+        yield {"type": "status", "text": "正在实时检索广州供应商资料库与 ERP BOM…"}
+        pre = await lookup_gz_catalog_and_bom(owner, user_txt, limit=6)
+        msgs = msgs[:1] + [{"role": "system", "content": format_gz_lookup_for_chat(pre)}] + msgs[1:]
     async for ev in S.respond(owner, msgs, conv=conv_id, functions=funcs):
         if ev["type"] == "final":
             final = ev
@@ -45,11 +56,30 @@ async def _smart(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_i
         if ev["type"] == "delta":
             text += ev["text"]
         yield ev
+    gz_call = next((x for x in final.get("calls") or [] if x["name"] == "search_gz_products" and (x["args"].get("query") or "").strip()), None)
+    if gz_call and not stopped:
+        q_str = str(gz_call["args"]["query"]).strip()
+        looked_gz = True
+        yield {"type": "status", "text": f"正在查询广州资料库：{q_str[:40]}…"}
+        gz_res = await lookup_gz_catalog_and_bom(owner, q_str, limit=8)
+        msgs = msgs + [{"role": "system", "content": format_gz_lookup_for_chat(gz_res)}]
+        text2 = ""
+        async for ev in S.respond(owner, msgs, conv=conv_id, functions=[f for f in funcs if f["name"] != "search_gz_products"]):
+            if ev["type"] == "final":
+                final = ev
+                break
+            if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
+                stopped = True
+                break
+            if ev["type"] == "delta":
+                text2 += ev["text"]
+            yield ev
+        text = text2 or text
     cites = final.get("citations") or [{"url": x["url"], "title": x["title"]} for x in final.get("sources") or []]
     cites = [{"url": x["url"], "title": x.get("title") or ""} for x in cites if x.get("url")]
     cites = list({x["url"]: x for x in cites}.values())
     model = final.get("model") or ""
-    note = f"GPT 对话 · {model}" + (" · 已联网检索" if final.get("searched") else "")
+    note = f"GPT 对话 · {model}" + (" · 已查广州资料库" if looked_gz else "") + (" · 已联网检索" if final.get("searched") else "")
     kind, task_id, status = ("web_search" if final.get("searched") else "chat"), None, ("stopped" if stopped else "done")
     edit = next((x for x in final.get("calls") or [] if x["name"] == "edit_image" and (x["args"].get("prompt") or "").strip()), None)
     call = None if edit else next((x for x in final.get("calls") or [] if x["name"] == "generate_image" and (x["args"].get("prompt") or "").strip()), None)

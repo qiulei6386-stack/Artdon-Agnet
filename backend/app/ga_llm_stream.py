@@ -34,6 +34,14 @@ EDIT_TOOL = {"type": "function", "name": "edit_image",
                  "prompt": {"type": "string", "description": "Exactly what to change, then an explicit instruction to keep every other part of the image unchanged."}},
                  "required": ["file_id", "prompt"]}}
 
+GZ_SEARCH_TOOL = {"type": "function", "name": "search_gz_products",
+                  "description": "Search Guangzhou ERP live databases — BOTH Artdon own 595+ BOM models AND the Third-Party Supplier Document Center "
+                                 "(supplier_product_index, e.g. LZ71003, LZ71005, LZ5001, 瑞象, 瑞耐, 射灯, 开孔35mm). Call this whenever the user asks "
+                                 "whether a luminaire model/product/supplier/price exists or uploads a screenshot/table containing product codes.",
+                  "parameters": {"type": "object", "properties": {
+                      "query": {"type": "string", "description": "Model code(s) e.g. 'LZ71003 LZ71005', supplier name, or specs e.g. '锐象 开孔35mm 8W 射灯'."}},
+                      "required": ["query"]}}
+
 
 def supports(cap: str = "stream") -> bool:
     """只有 OpenAI 的 GPT-6 系列走 Responses 流式 + 工具；其他服务商继续用原来的流式聊天。"""
@@ -87,9 +95,9 @@ async def respond(owner: str, messages: list[dict[str, Any]], *, conv: int | Non
                         searched = True
                         said.add("search")
                         yield {"type": "status", "text": "正在联网检索…"}
-                    elif t == "response.function_call_arguments.delta" and "img" not in said:
-                        said.add("img")
-                        yield {"type": "status", "text": "正在构思画面…"}
+                    elif t == "response.function_call_arguments.delta" and "tool" not in said:
+                        said.add("tool")
+                        yield {"type": "status", "text": "正在调用工具…"}
                     elif t == "response.completed":
                         final = d.get("response") or {}
                     elif t in ("response.failed", "error"):

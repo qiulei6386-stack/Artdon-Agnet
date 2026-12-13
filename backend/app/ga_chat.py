@@ -14,6 +14,7 @@ from .ga_planner import wants_image
 from .ga_writer import write
 from . import ga_llm_stream as S
 from .ga_chat_smart import _model_name, _smart
+from .gz_third_party_lookup import format_gz_lookup_for_chat, lookup_gz_catalog_and_bom, should_prelookup_gz
 
 TOOL_WORDS = r"去背|抠图|透明|背景|白底|求和|合计|总额|乘以?单价|官网|核对|核实|规格书.*方案|background|cutout"
 IMG_EDIT = r"改图|修图|换成|换背景|场景图|改成|放大|高清|超清|变清晰"
@@ -34,6 +35,11 @@ How to answer:
   "重新生成", "再来一张", "亮一点"; keep all details from earlier messages in the prompt. Never answer an image request with SVG or code.
 - Never invent prices, certifications, stock, lead times or customer facts; say what needs checking. Sending email/WhatsApp and writing to CRM
   are never done from this chat — drafts only.
+- Live Guangzhou ERP access: You have live access to Guangzhou ERP's own 595+ BOM models AND the Third-Party Supplier Document Center
+  (supplier_product_index) via `search_gz_products` and injected `[Guangzhou ERP Live Lookup]` context blocks. Whenever the user asks
+  about a luminaire model, supplier catalog product, purchase price, or uploads a product screenshot/table (like LZ71003 / LZ71005),
+  call `search_gz_products` with the extracted model code(s) or keywords and report the real Guangzhou model, supplier, specs, RMB
+  purchase price, and source document/cell accurately.
 - Background removal and white-background product shots are handled by the workspace's own tools when the user asks for them with a photo attached."""
 MODE_HINT = {"生图": "generate an image", "去背": "remove the background", "润色": "polish", "沟通": "customer communication", "查资料": "web research", "读文件": "read the files"}
 
@@ -222,6 +228,10 @@ async def turn(owner: str, conv_id: int, user_msg: dict[str, Any], assistant_id:
                             yield ev
                 else:
                     note = "普通聊天（未使用外部搜索）"
+                    if should_prelookup_gz(user_msg.get("content") or ""):
+                        pre = await lookup_gz_catalog_and_bom(owner, user_msg.get("content") or "", limit=6)
+                        msgs = msgs[:1] + [{"role": "system", "content": format_gz_lookup_for_chat(pre)}] + msgs[1:]
+                        note = "普通聊天 · 已查广州资料库"
                     async for d in chat_stream(owner, msgs, conv=conv_id):
                         if q("SELECT stop_requested FROM agent_messages WHERE id=%s", (assistant_id,), one=True)["stop_requested"]:
                             status = "stopped"

@@ -191,6 +191,15 @@ async function onClick(e){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ST.open&&!S.modal)close();});
 document.addEventListener('paste',e=>{if(ST.open&&ST.tab==='quick'&&QQW)QQW.onPaste(e,render);});
 function openQuickWithFiles(files,note){open('quick');if(QQW)QQW.ingestFiles(files,note,render);}
-window.ORCH={open,close,openQuickWithFiles};
+async function openSourcingFor(promptText,customerName){
+  open('tasks');
+  ST.flowKey='sourcing_match_flow';ST.inputDraft=String(promptText||'').trim();ST.custDraft=String(customerName||'').trim();
+  ST.busy=true;render();
+  try{
+    ST.taskDet=await api('/orch/tasks',{method:'POST',json:{input_text:ST.inputDraft,customer_name:ST.custDraft,flow_key:ST.flowKey}});
+    ST.nodeStep=null;toast('已创建第三方智能选型报价任务');await loadAll(true);
+  }catch(err){toast(err.message);}finally{ST.busy=false;render();syncPoll();}
+}
+window.ORCH={open,close,openQuickWithFiles,openSourcingFor};
 Object.assign(A,{orchOpen:tab=>open(tab)});
 })();

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .gz_bridge_client import gz_extract_candidates, resolve_bridge_actor
+from .gz_third_party_lookup import catalog_products_to_candidates, extract_model_tokens
 from .model_router import invoke_model
 from .sourcing_store import replace_task_candidates
 
@@ -203,85 +204,94 @@ def _resolve_candidate_images(cand: dict[str, Any], doc_meta: dict[str, Any]) ->
 
 async def run_matching_pipeline(task: dict[str, Any], node: dict[str, Any], ctx: dict[str, Any], snap: dict[str, Any]) -> dict[str, Any]:
     actor = resolve_bridge_actor(task.get("created_by") or "")
-    s_docs = (ctx.get("gz_supplier_search") or {}).get("docs") or []
-    ver_ids = [str(d.get("version_id") or "") for d in s_docs if d.get("version_id")][:4]
-    if not ver_ids:
-        raise RuntimeError("未找到可用的广州供应商文档版本，无法进行智能选型")
+    s_ctx = ctx.get("gz_supplier_search") or {}
+    s_docs = s_ctx.get("docs") or []
+    s_prods = s_ctx.get("catalog_products") or []
+    ver_ids: list[str] = []
+    for d in s_docs:
+        v = str(d.get("version_id") or "").strip()
+        if v and v not in ver_ids:
+            ver_ids.append(v)
+    for p in s_prods:
+        for pk in ("primaryQuoteVersionId", "primarySpecVersionId"):
+            v = str(p.get(pk) or "").strip()
+            if v and v not in ver_ids:
+                ver_ids.append(v)
+    ver_ids = ver_ids[:4]
+    if not ver_ids and not s_prods:
+        raise RuntimeError("未找到可用的广州供应商文档版本或第三方产品索引，无法进行智能选型")
 
     req_json = ctx.get("requirements") or ctx.get("requirement") or {}
     items = req_json.get("items") if isinstance(req_json.get("items"), list) else []
-    req_item = items[0] if items and isinstance(items[0], dict) else {}
-    kws = [str(req_item.get("category") or "射灯"), str(req_item.get("anti_glare") or "")]
-    extract_res = await gz_extract_candidates(
-        actor,
-        {
-            "version_ids": ver_ids,
-            "keywords": [k for k in kws if k],
-            "cutout_mm": _num(req_item.get("cutout_mm")),
-            "power_w": _num(req_item.get("power_w")),
-            "max_chunks_per_doc": 4,
-        },
-    )
-    docs = (extract_res.get("data") or {}).get("documents") or []
-    docs_by_ver = {d["version_id"]: d for d in docs}
-    if not docs_by_ver:
-        raise RuntimeError("未能从广州文档中提取有效候选内容")
+    req_item = dict(items[0]) if items and isinstance(items[0], dict) else {}
+    q_models = extract_model_tokens(" ".join(str(x or "") for x in (task.get("input_text"), (s_ctx.get("query") or {}).get("q"))))
+    req_item["_query_models"] = q_models
+    docs_by_ver: dict[str, dict[str, Any]] = {}
+    docs: list[dict[str, Any]] = []
+    if ver_ids:
+        kws = q_models + [str(req_item.get("category") or "射灯"), str(req_item.get("anti_glare") or "")]
+        extract_res = await gz_extract_candidates(
+            actor,
+            {
+                "version_ids": ver_ids,
+                "keywords": [k for k in kws if k],
+                "cutout_mm": _num(req_item.get("cutout_mm")),
+                "power_w": _num(req_item.get("power_w")),
+                "max_chunks_per_doc": 4,
+            },
+        )
+        docs = (extract_res.get("data") or {}).get("documents") or []
+        docs_by_ver = {d["version_id"]: d for d in docs}
 
-    ag = snap.get("product_matching") or {}
-    sys_p = ag.get("system_prompt") or "你是商业照明选型工程师。严守硬性参数（开孔mm、安装方式等），不得把尺寸不符产品标为完全匹配。"
-    usr_p = _build_evidence_prompt(req_json, docs)
-    res = await invoke_model(
-        "product_matching", sys_p, usr_p,
-        task_id=task["id"], node_id=node["id"], complexity=ag.get("complexity") or "medium",
-        modality="text", json_mode=True, snapshot=snap,
-    )
-    if not res["ok"]:
-        raise RuntimeError(res["error"] or "Product Matching 模型调用失败")
+    cat_cands = catalog_products_to_candidates(s_prods, req_item, docs_by_ver, score_candidate_deterministic, _resolve_candidate_images)
+    normalized: list[dict[str, Any]] = list(cat_cands)
+    seen_cands = {(c["supplier_model"].upper(), c["source_version_id"]) for c in cat_cands if c.get("supplier_model")}
+    res: dict[str, Any] = {"ok": True, "provider": "gz-catalog", "model": "catalog-index", "latency_ms": 2, "tokens_in": 0, "tokens_out": 0, "thoughts_tokens": 0, "cost_usd": 0.0}
 
-    raw_text = str(res.get("text") or "").strip()
-    if raw_text.startswith("```"):
-        raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.I).strip()
-    parsed = json.loads(raw_text)
-    raw_cands = parsed.get("candidates") if isinstance(parsed, dict) else []
-
-    normalized: list[dict[str, Any]] = []
-    for idx, c in enumerate(raw_cands or [], start=1):
-        vid = str(c.get("source_version_id") or "").strip()
-        if vid not in docs_by_ver:
-            continue  # Strictly drop ungrounded / hallucinated source IDs
-        dm = docs_by_ver[vid]
-        imgs = _resolve_candidate_images(c, dm)
-        c["images_json"] = imgs
-        scored = score_candidate_deterministic(req_item, c, dm)
-        specs = dict(c.get("specs") or {})
-        normalized.append({
-            "temp_product_id": scored["temp_product_id"],
-            "supplier_code": dm.get("supplier_code") or "",
-            "supplier_name": dm.get("supplier_name") or "",
-            "supplier_model": str(c.get("supplier_model") or specs.get("model") or f"MODEL-{idx}"),
-            "product_name": str(c.get("product_name") or dm.get("title") or ""),
-            "source_doc_id": dm.get("document_id") or "",
-            "source_version_id": vid,
-            "source_title": dm.get("title") or "",
-            "source_location": str(c.get("source_location") or ""),
-            "data_version": f"v{dm.get('version_no') or 1}",
-            "match_tier": scored["match_tier"],
-            "match_score": scored["match_score"],
-            "hard_checks_json": scored["hard_checks_json"],
-            "differences_json": scored["differences_json"],
-            "recommendation_reason": str(c.get("recommendation_reason") or ""),
-            "specs_json": specs,
-            "images_json": imgs,
-            "purchase_price": scored["purchase_price"],
-            "price_currency": str(c.get("price_currency") or "CNY"),
-            "tax_note": str(c.get("tax_note") or ""),
-            "moq": int(c["moq"]) if str(c.get("moq") or "").isdigit() else None,
-            "lead_time_days": str(c.get("lead_time_days") or ""),
-            "price_valid_until": scored["price_valid_until"],
-            "price_valid_status": scored["price_valid_status"],
-            "review_status": "candidate",
-            "selected": False,
-        })
+    if docs_by_ver and (len(cat_cands) < 2 or not q_models):
+        ag = snap.get("product_matching") or {}
+        sys_p = ag.get("system_prompt") or "你是商业照明选型工程师。严守硬性参数（开孔mm、安装方式等），不得把尺寸不符产品标为完全匹配。"
+        usr_p = _build_evidence_prompt(req_json, docs)
+        res = await invoke_model(
+            "product_matching", sys_p, usr_p,
+            task_id=task["id"], node_id=node["id"], complexity=ag.get("complexity") or "medium",
+            modality="text", json_mode=True, snapshot=snap,
+        )
+        if not res["ok"]:
+            if not normalized:
+                raise RuntimeError(res["error"] or "Product Matching 模型调用失败")
+        else:
+            raw_text = str(res.get("text") or "").strip()
+            if raw_text.startswith("```"):
+                raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.I).strip()
+            parsed = json.loads(raw_text)
+            raw_cands = parsed.get("candidates") if isinstance(parsed, dict) else []
+            for idx, c in enumerate(raw_cands or [], start=1):
+                vid = str(c.get("source_version_id") or "").strip()
+                if vid not in docs_by_ver:
+                    continue
+                mod = str(c.get("supplier_model") or (c.get("specs") or {}).get("model") or f"MODEL-{idx}")
+                if (mod.upper(), vid) in seen_cands:
+                    continue
+                seen_cands.add((mod.upper(), vid))
+                dm = docs_by_ver[vid]
+                imgs = _resolve_candidate_images(c, dm)
+                c["images_json"] = imgs
+                scored = score_candidate_deterministic(req_item, c, dm)
+                specs = dict(c.get("specs") or {})
+                normalized.append({
+                    "temp_product_id": scored["temp_product_id"], "supplier_code": dm.get("supplier_code") or "",
+                    "supplier_name": dm.get("supplier_name") or "", "supplier_model": mod,
+                    "product_name": str(c.get("product_name") or dm.get("title") or ""), "source_doc_id": dm.get("document_id") or "",
+                    "source_version_id": vid, "source_title": dm.get("title") or "", "source_location": str(c.get("source_location") or ""),
+                    "data_version": f"v{dm.get('version_no') or 1}", "match_tier": scored["match_tier"], "match_score": scored["match_score"],
+                    "hard_checks_json": scored["hard_checks_json"], "differences_json": scored["differences_json"],
+                    "recommendation_reason": str(c.get("recommendation_reason") or ""), "specs_json": specs, "images_json": imgs,
+                    "purchase_price": scored["purchase_price"], "price_currency": str(c.get("price_currency") or "CNY"),
+                    "tax_note": str(c.get("tax_note") or ""), "moq": int(c["moq"]) if str(c.get("moq") or "").isdigit() else None,
+                    "lead_time_days": str(c.get("lead_time_days") or ""), "price_valid_until": scored["price_valid_until"],
+                    "price_valid_status": scored["price_valid_status"], "review_status": "candidate", "selected": False,
+                })
 
     normalized.sort(key=lambda x: (x["match_tier"] == "exact", x["match_score"]), reverse=True)
     for idx, item in enumerate(normalized):

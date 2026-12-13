@@ -14,7 +14,7 @@ const GZQ=window.GZ_QUOTE={
   model:'',ledCode:'',drvCode:'',opticCode:'',connCode:'',exclDrv:false,
   specs:{},dimensions:'',moq:100,cmdText:'',uncertainties:[],img:{busy:false,preview:'',name:'',error:''},
   showBom:false,busy:false,at:0,extDraft:null,_dirtyLocal:false,
-  bomSearch:[],ledSearch:[],drvSearch:[],opticSearch:[],connSearch:[],custSearch:[]
+  bomSearch:[],thirdPartySearch:[],ledSearch:[],drvSearch:[],opticSearch:[],connSearch:[],custSearch:[]
 };
 let modal=null,_recalcT=0,_custT=0;
 
@@ -130,12 +130,13 @@ async function applyParseResult(res,cmdText){
   if(S.scene!=='quote'){S.scene='quote';S.sel=null;build();}
   S.dockOpen=true;if(typeof renderDock==='function')renderDock();
   openModal('work');
-  toast(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:'未匹配到 BOM，请在左栏搜索广州 676 款 BOM 选择');
+  const tp=res.third_party_hits||[];
+  toast(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:(tp.length?`在广州第三方资料库找到 ${tp.length} 款（如 ${tp[0].supplier_model} ¥${tp[0].min_price??'待核'}），可一键发起报价`:'未匹配到自有 BOM，请在左栏搜索广州 BOM 或第三方型号'));
 }
 
 async function runParse(text){
   const cmd=(text||'').trim();if(!cmd)return toast('请先输入报价要求');
-  GZQ.busy=true;GZQ.bomSearch=[];GZQ.ledSearch=[];GZQ.drvSearch=[];GZQ.opticSearch=[];GZQ.connSearch=[];GZQ.custSearch=[];
+  GZQ.busy=true;GZQ.bomSearch=[];GZQ.thirdPartySearch=[];GZQ.ledSearch=[];GZQ.drvSearch=[];GZQ.opticSearch=[];GZQ.connSearch=[];GZQ.custSearch=[];
   syncQuoteNodes();renderDockReal();renderModal();
   try{
     const res=await api('/gz-quotes/parse',{method:'POST',json:{command:cmd}});
@@ -197,7 +198,8 @@ async function onModalClick(e){
   if(act==='ex2'){const t='52.08516 20W 3000K CRI90 36° CREE 1820 芯片 DALI 200套';GZQ.cmdText=t;return runParse(t);}
   if(act==='clearImg'){if(GZQ.img&&GZQ.img.preview)URL.revokeObjectURL(GZQ.img.preview);GZQ.img={busy:false,preview:'',name:'',error:''};GZQ.uncertainties=[];return renderModal();}
   if(act==='toggleBom'){GZQ.showBom=!GZQ.showBom;return renderModal();}
-  if(act==='searchBom'){const r=await api('/gz-quotes/search?kind=bom&q='+encodeURIComponent(($('#qzBomQ')||{}).value||''));GZQ.bomSearch=r.items||[];return renderModal();}
+  if(act==='searchBom'){const r=await api('/gz-quotes/search?kind=bom&q='+encodeURIComponent(($('#qzBomQ')||{}).value||''));GZQ.bomSearch=r.items||[];GZQ.thirdPartySearch=r.third_party_hits||[];return renderModal();}
+  if(act==='quoteThirdParty'){closeModal();if(window.ORCH&&window.ORCH.openSourcingFor)return window.ORCH.openSourcingFor(`找第三方灯具 ${v} 并准备报价（参考输入：${GZQ.cmdText||v}）`,GZQ.customer);return;}
   if(act==='pickBom'){const prevCands=(GZQ.res&&GZQ.res.bom_candidates)||[];GZQ.model=v;GZQ.bomSearch=[];const r=await api('/gz-quotes/parse',{method:'POST',json:{command:v}});GZQ.res=Object.assign(GZQ.res||{},{bom:r.bom,bom_candidates:prevCands.some(x=>x.model===v)?prevCands:r.bom_candidates});return recalc(true);}
   if(act==='searchLed'){const r=await api('/gz-quotes/search?kind=led&q='+encodeURIComponent(($('#qzLedQ')||{}).value||''));GZQ.ledSearch=r.items||[];if(r.items&&r.items[0])GZQ.ledCode=r.items[0].item_code;return recalc(true);}
   if(act==='searchDrv'){const r=await api('/gz-quotes/search?kind=driver&q='+encodeURIComponent(($('#qzDrvQ')||{}).value||''));GZQ.drvSearch=r.items||[];if(r.items&&r.items[0]){GZQ.drvCode=r.items[0].item_code;GZQ.exclDrv=false;}return recalc(true);}
@@ -209,7 +211,7 @@ async function onModalClick(e){
   if(act==='pickQty'){GZQ.qty=+v||100;return recalc(false);}
   if(act==='saveDraft')return saveGz(false);
   if(act==='saveSubmit')return saveGz(true);
-  if(act==='clear'){GZQ.res=null;GZQ.model='';GZQ.specs={};GZQ.uncertainties=[];syncQuoteNodes();renderDockReal();renderModal();}
+  if(act==='clear'){GZQ.res=null;GZQ.model='';GZQ.specs={};GZQ.uncertainties=[];GZQ.thirdPartySearch=[];syncQuoteNodes();renderDockReal();renderModal();}
 }
 
 function onModalInput(e){
