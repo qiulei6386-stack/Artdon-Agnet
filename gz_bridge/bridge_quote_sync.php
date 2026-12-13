@@ -264,15 +264,20 @@ function bridge_quote_sync_status(PDO $db, array $actor, string $gzIdOrNumber): 
     }
     $r = \erp_query(
         $db,
-        "SELECT q.id, q.number, q.status, q.version, q.revision, q.updated_at, l.currency, l.total, l.line_count
-         FROM quote_workflow_records q
-         LEFT JOIN quote_list_quotes l ON l.quote_id = q.id
-         WHERE q.deleted_at IS NULL AND (q.id = ? OR q.number = ?) LIMIT 1",
+        "SELECT id, number, status, version, revision, content_json, updated_at
+         FROM quote_workflow_records
+         WHERE deleted_at IS NULL AND (id = ? OR number = ?) LIMIT 1",
         [$key, $key]
     )->fetch(PDO::FETCH_ASSOC);
 
     if (!$r) {
         return ['exists' => false, 'gz_quote_id' => $key];
+    }
+    $cj = json_decode((string) ($r['content_json'] ?? '{}'), true) ?: [];
+    $lines = is_array($cj['lines'] ?? null) ? $cj['lines'] : [];
+    $total = 0.0;
+    foreach ($lines as $ln) {
+        $total += (float) ($ln['qty'] ?? 0) * (float) ($ln['unitPrice'] ?? 0);
     }
     return [
         'exists' => true,
@@ -281,9 +286,9 @@ function bridge_quote_sync_status(PDO $db, array $actor, string $gzIdOrNumber): 
         'gz_status' => (string) $r['status'],
         'gz_version' => (int) $r['version'],
         'gz_revision' => (int) $r['revision'],
-        'currency' => (string) ($r['currency'] ?? ''),
-        'total' => $r['total'] !== null ? (float) $r['total'] : null,
-        'line_count' => $r['line_count'] !== null ? (int) $r['line_count'] : null,
+        'currency' => (string) ($cj['currency'] ?? 'USD'),
+        'total' => round($total, 2),
+        'line_count' => count($lines),
         'updated_at' => (string) $r['updated_at'],
     ];
 }
