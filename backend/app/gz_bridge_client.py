@@ -223,6 +223,23 @@ async def gz_get_quote_sync_status(actor: str, gz_quote_id_or_number: str) -> di
     return await bridge_request("GET", f"/quote/sync/{urllib.parse.quote(gz_quote_id_or_number, safe='')}", actor=actor)
 
 
+async def gz_mail_accounts(actor: str) -> dict[str, Any]:
+    return await bridge_request("GET", "/mail/accounts", actor=actor)
+
+
+async def gz_mail_send(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    req_t = max(60.0, float(settings.gz_bridge_timeout_sec or 20.0))
+    return await bridge_request("POST", "/mail/send", actor=actor, json_body=payload, timeout=req_t)
+
+
+async def gz_mail_status(actor: str, intent_id: str) -> dict[str, Any]:
+    return await bridge_request("GET", f"/mail/status/{urllib.parse.quote(intent_id, safe='')}", actor=actor)
+
+
+async def gz_mail_record_sync(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/mail/record-sync", actor=actor, json_body=payload, timeout=30.0)
+
+
 def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
