@@ -32,14 +32,21 @@ class LeadLevelReq(BaseModel):
     customer_level: str
 
 
+class LeadNoteReq(BaseModel):
+    review_note: str = ""
+
+
 class ConfirmCrmReq(BaseModel):
     customer_level: str = ""
+    review_note: str | None = None
 
 
 class BulkConfirmReq(BaseModel):
     lead_ids: list[int] | None = None
     lead_levels: dict[str, str] | None = None
     default_level: str = ""
+    lead_notes: dict[str, str] | None = None
+    bulk_note: str = ""
 
 
 VALID_GZ_LEVELS = ("P0", "P1", "P2", "P3", "P4", "P5", "Blacklist")
@@ -193,6 +200,31 @@ async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depend
     return lead
 
 
+@router.put("/leads/{lead_id}/note")
+async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(require_user)):
+    note = req.review_note.strip()[:600]
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE crm_leads
+                   SET review_note = %s,
+                       gz_sync_status = CASE
+                           WHEN in_crm = TRUE AND gz_sync_status IN ('synced', 'linked_existing') AND %s <> '' THEN 'pending'
+                           ELSE gz_sync_status
+                       END,
+                       updated_at = NOW()
+                   WHERE id = %s RETURNING *""",
+                (note, note, lead_id),
+            )
+            lead = cur.fetchone()
+            if not lead:
+                raise HTTPException(status_code=404, detail="Lead not found")
+        conn.commit()
+    if lead.get("in_crm") and lead.get("gz_sync_status") == "pending" and note:
+        await emit_event("lead", "lead", lead_id, "info", f"已更新审核备注并加入广州CRM同步队列：{lead['name']}")
+    return lead
+
+
 @router.post("/leads/{lead_id}/confirm-crm")
 async def confirm_crm(
     lead_id: int,
@@ -200,21 +232,30 @@ async def confirm_crm(
     user: dict = Depends(require_perm("can_onboard_crm")),
 ):
     req_lvl = _norm_gz_level(req.customer_level if req else "")
+    has_req_note = req is not None and req.review_note is not None
+    req_note = (req.review_note or "").strip()[:600] if has_req_note else ""
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name, customer_level, research_json, profile_json FROM crm_leads WHERE id = %s", (lead_id,))
+            cur.execute(
+                "SELECT id, name, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE id = %s",
+                (lead_id,),
+            )
             existing = cur.fetchone()
             if not existing:
                 raise HTTPException(status_code=404, detail="Lead not found")
             final_lvl = req_lvl or _suggest_gz_level(existing)
+            final_note = req_note if has_req_note else str(existing.get("review_note") or "").strip()[:600]
             cur.execute(
                 """UPDATE crm_leads
-                   SET in_crm = TRUE, status = 'confirmed', customer_level = %s,
-                       gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                   SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
+                       gz_sync_status = CASE
+                           WHEN gz_sync_status IN ('synced', 'linked_existing') AND %s = '' THEN gz_sync_status
+                           ELSE 'pending'
+                       END,
                        gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
                        gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
-                (final_lvl, lead_id),
+                (final_lvl, final_note, final_note, lead_id),
             )
             lead = cur.fetchone()
         conn.commit()
@@ -258,17 +299,19 @@ async def drop_lead(lead_id: int, user: dict = Depends(require_user)):
 @router.post("/leads/bulk-confirm")
 async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_perm("can_onboard_crm"))):
     lvl_map = req.lead_levels or {}
+    note_map = req.lead_notes or {}
+    bulk_note = req.bulk_note.strip()[:240]
     def_lvl = _norm_gz_level(req.default_level)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if req.lead_ids:
                 cur.execute(
-                    "SELECT id, customer_level, research_json, profile_json FROM crm_leads WHERE id = ANY(%s)",
+                    "SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE id = ANY(%s)",
                     (req.lead_ids,),
                 )
             else:
                 cur.execute(
-                    "SELECT id, customer_level, research_json, profile_json FROM crm_leads WHERE status = 'pending_confirm'"
+                    "SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE status = 'pending_confirm'"
                 )
             rows = cur.fetchall()
             for r in rows:
@@ -279,14 +322,23 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_per
                     or def_lvl
                     or _suggest_gz_level(r)
                 )
+                base_note = (note_map[str(lid)] if str(lid) in note_map else (r.get("review_note") or "")).strip()
+                if bulk_note and bulk_note not in base_note:
+                    final_note = f"{base_note}；{bulk_note}" if base_note else bulk_note
+                else:
+                    final_note = base_note
+                final_note = final_note[:600]
                 cur.execute(
                     """UPDATE crm_leads
-                       SET in_crm = TRUE, status = 'confirmed', customer_level = %s,
-                           gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                       SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
+                           gz_sync_status = CASE
+                               WHEN gz_sync_status IN ('synced', 'linked_existing') AND %s = '' THEN gz_sync_status
+                               ELSE 'pending'
+                           END,
                            gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
                            gz_sync_error = '', updated_at = NOW()
                        WHERE id = %s""",
-                    (final_lvl, lid),
+                    (final_lvl, final_note, final_note, lid),
                 )
             cnt = len(rows)
         conn.commit()

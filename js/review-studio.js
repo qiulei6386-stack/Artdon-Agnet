@@ -4,7 +4,7 @@
 const SAPI=window.__slApi;if(!SAPI)return;
 const {B,api,refreshData}=SAPI;
 
-const ST={open:false,tab:'pending',flt:'all',q:'',activeId:null,checked:new Set(),busy:false,bulkLvl:''};
+const ST={open:false,tab:'pending',flt:'all',q:'',activeId:null,checked:new Set(),busy:false,bulkLvl:'',bulkNote:''};
 let modal=null,imgTimer=null;
 
 const leadScore=l=>{
@@ -52,7 +52,7 @@ function filteredLeads(){
     if(ST.flt==='res'&&l.research_status!=='done')return false;
     if(ST.flt==='maps'&&!(sv.photos&&sv.photos.length))return false;
     if(kw){
-      const hay=[l.name,l.domain,l.country,l.city,l.email,l.source,l.gz_customer_code,l.gz_owner_name].join(' ').toLowerCase();
+      const hay=[l.name,l.domain,l.country,l.city,l.email,l.source,l.gz_customer_code,l.gz_owner_name,l.review_note].join(' ').toLowerCase();
       if(!hay.includes(kw))return false;
     }
     return true;
@@ -67,6 +67,7 @@ function ensureModal(){
   modal.addEventListener('click',e=>{if(e.target===modal)close();else onClick(e);});
   modal.addEventListener('change',onChange);
   modal.addEventListener('input',onInput);
+  modal.addEventListener('focusout',e=>{if(e.target&&e.target.dataset&&e.target.dataset.rvnote&&window.__rvNote){const l=(B.leads||[]).find(a=>a.id===+e.target.dataset.rvnote);if(l)window.__rvNote.saveNote(l,true);}});
   return modal;
 }
 
@@ -133,7 +134,7 @@ function renderBody(){
     return `<div class="rv-it${on?' on':''}${pk?' picked':''}" data-rv="sel:${l.id}">
       <input type="checkbox" class="rv-chk" data-rvchk="${l.id}"${pk?' checked':''}${l.in_crm?' disabled':''}>
       <div style="min-width:0">
-        <div class="rv-it-top"><b>${esc(l.name)}</b><span class="rv-plvl pl-${esc(lvl)}">${esc(gzLevelShort(lvl))}</span><span class="rv-sc${sc>=85?' hi':''}">${sc||'-'}分</span></div>
+        <div class="rv-it-top"><b>${esc(l.name)}</b>${window.__rvNote?window.__rvNote.noteBadge(l):''}<span class="rv-plvl pl-${esc(lvl)}">${esc(gzLevelShort(lvl))}</span><span class="rv-sc${sc>=85?' hi':''}">${sc||'-'}分</span></div>
         <div class="rv-it-sub">
           <span>${esc(l.country||'—')}</span>
           <span><i class="rv-dot ${rsDot}"></i> ${rsTxt}</span>
@@ -152,6 +153,7 @@ function renderBody(){
   const chips=validIds.slice(0,6).map(id=>{const x=(B.leads||[]).find(a=>a.id===id);return x?`<span class="rv-chip">${esc(x.name)}</span>`:'';}).join('')+(validIds.length>6?`<span class="rv-chip">+${validIds.length-6} 家</span>`:'');
   ftEl.innerHTML=`<span>已选待入库：<b>${validIds.length}</b> 家（推广州 SUKIE）</span>
     <div class="rv-chips">${chips||'<span class="mut">勾选左侧客户，或点右上「加入入库清单 & 下一家」</span>'}</div>
+    <input id="rvBulkNote" class="rv-bnote" value="${esc(ST.bulkNote)}" maxlength="240" placeholder="批量补充备注（选填，同步广州）">
     <select id="rvBulkLvl" class="rv-blvl" title="批量入库客户等级"><option value="">按各家已选等级</option>${gzLevelOpts(ST.bulkLvl)}</select>
     ${validIds.length?'<button class="sm" data-rv="selClear">清空勾选</button>':''}
     <button class="pri" data-rv="bulkImport"${!validIds.length||ST.busy?' disabled':''}>🚀 批量导入 CRM（${validIds.length} 家）</button>`;
@@ -212,6 +214,7 @@ function renderDetail(detEl,l,list){
       </div>
     </div>
     <div class="rv-dc">
+      ${window.__rvNote?window.__rvNote.renderNoteBox(l,ST.busy):''}
       <div class="rv-sec">
         <div class="rv-sec-hd"><span>📸 Google Maps 街景 / 商家实拍 &amp; 官网案例（${photos.length} 张）</span><span class="sp"></span>
           ${sv.maps_url?`<a class="sm" href="${esc(sv.maps_url)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}
@@ -249,7 +252,14 @@ function moveStep(delta){
   const list=filteredLeads(),i=list.findIndex(x=>x.id===ST.activeId),ni=Math.max(0,Math.min(list.length-1,(i<0?0:i+delta)));
   if(list[ni]){ST.activeId=list[ni].id;renderBody();const el=modal.querySelector(`.rv-it[data-rv="sel:${ST.activeId}"]`);if(el)el.scrollIntoView({block:'nearest'});}
 }
-function onInput(e){if(e.target.id==='rvQ'){ST.q=e.target.value;renderBody();}}
+function onInput(e){
+  if(e.target.id==='rvQ'){ST.q=e.target.value;renderBody();return;}
+  if(e.target.id==='rvBulkNote'){ST.bulkNote=e.target.value;return;}
+  if(e.target.dataset&&e.target.dataset.rvnote&&window.__rvNote){
+    const l=(B.leads||[]).find(a=>a.id===+e.target.dataset.rvnote);
+    if(l){l.review_note=e.target.value;window.__rvNote.scheduleSave(l);}
+  }
+}
 async function onChange(e){
   if(e.target.id==='rvBulkLvl'){ST.bulkLvl=e.target.value;return;}
   if(e.target.dataset.rvlvl){
@@ -266,6 +276,8 @@ async function onChange(e){
 
 async function onClick(e){
   if(e.target.matches('[data-rvchk]')){e.stopPropagation();return;}
+  const nTag=e.target.closest('[data-rvnote-tag]');
+  if(nTag&&window.__rvNote){const l=(B.leads||[]).find(a=>a.id===ST.activeId);if(l)window.__rvNote.appendTag(l,nTag.dataset.rvnoteTag);return;}
   const b=e.target.closest('[data-rv]');if(!b)return;
   const v=b.dataset.rv;
   if(v==='close'){close();return;}
@@ -285,17 +297,18 @@ async function onClick(e){
   if(v==='bulkImport'){
     const ids=[...ST.checked].filter(id=>{const x=(B.leads||[]).find(a=>a.id===id);return x&&!x.in_crm&&x.status!=='dropped';});
     if(!ids.length)return;
-    const lead_levels={};ids.forEach(id=>{const x=(B.leads||[]).find(a=>a.id===id);if(x)lead_levels[String(id)]=ST.bulkLvl||gzLevelOf(x);});
+    const lead_levels={},lead_notes={};ids.forEach(id=>{const x=(B.leads||[]).find(a=>a.id===id);if(x){lead_levels[String(id)]=ST.bulkLvl||gzLevelOf(x);lead_notes[String(id)]=x.review_note||'';}});
     ST.busy=true;renderBody();
-    try{const r=await api('/leads/bulk-confirm',{method:'POST',json:{lead_ids:ids,lead_levels,default_level:ST.bulkLvl}});
-      ids.forEach(id=>ST.checked.delete(id));await refreshData();toast(`已批量导入 ${r.confirmed||ids.length} 家客户到 CRM 并推入广州 SUKIE`);}
+    try{const r=await api('/leads/bulk-confirm',{method:'POST',json:{lead_ids:ids,lead_levels,default_level:ST.bulkLvl,lead_notes,bulk_note:ST.bulkNote}});
+      ST.bulkNote='';ids.forEach(id=>ST.checked.delete(id));await refreshData();toast(`已批量导入 ${r.confirmed||ids.length} 家客户到 CRM 并推入广州 SUKIE`);}
     catch(err){toast(err.message);}finally{ST.busy=false;renderAll();}
     return;
   }
+  if(v.startsWith('saveNote:')&&window.__rvNote){const l=(B.leads||[]).find(a=>a.id===+v.slice(9));if(l)await window.__rvNote.saveNote(l,false);return;}
   if(v.startsWith('confirmOne:')||v.startsWith('dropOne:')||v.startsWith('res:')||v.startsWith('sv:')||v.startsWith('intel:')){
     const [act,rawId]=v.split(':'),id=+rawId;ST.busy=true;renderBody();
     try{
-      if(act==='confirmOne'){const x=(B.leads||[]).find(a=>a.id===id);await api(`/leads/${id}/confirm-crm`,{method:'POST',json:{customer_level:gzLevelOf(x)}});ST.checked.delete(id);toast('已入库正式 CRM 并推送广州');}
+      if(act==='confirmOne'){const x=(B.leads||[]).find(a=>a.id===id);await api(`/leads/${id}/confirm-crm`,{method:'POST',json:{customer_level:gzLevelOf(x),review_note:(x&&x.review_note)||''}});ST.checked.delete(id);toast('已入库正式 CRM 并推送广州');}
       else if(act==='dropOne'){await api(`/leads/${id}/drop`,{method:'POST'});ST.checked.delete(id);toast('已淘汰该线索');}
       else if(act==='res'){await api(`/leads/${id}/research`,{method:'POST'});toast('已启动深度背调');}
       else if(act==='sv'){await api(`/leads/${id}/research/streetview`,{method:'POST'});B.imgVer++;toast('已刷新 Google Maps 街景实拍');}
