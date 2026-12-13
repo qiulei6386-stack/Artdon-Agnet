@@ -32,6 +32,7 @@ from .routes_alerts import router as alerts_router
 from .routes_mail_inbound import router as mail_inbound_router
 from .routes_funnel import router as funnel_router
 from .routes_orch import router as orch_router
+from .routes_orch_viz import router as orch_viz_router
 from .routes_sourcing import router as sourcing_router
 from .routes_wf_quotes import router as wf_quotes_router
 from .routes_wf_emails import router as wf_emails_router
@@ -93,6 +94,7 @@ app.include_router(alerts_router)
 app.include_router(mail_inbound_router)
 app.include_router(funnel_router)
 app.include_router(orch_router)
+app.include_router(orch_viz_router)
 app.include_router(mail_reply_router)
 
 app.include_router(auth_llm_router)
