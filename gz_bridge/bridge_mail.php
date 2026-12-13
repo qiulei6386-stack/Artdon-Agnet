@@ -12,6 +12,29 @@ use Artdon\Centers\Mail\MailDelivery;
 use Artdon\Centers\Mail\MailDeliveryStatus;
 use Artdon\Centers\Mail\MailUploadService;
 
+function bridge_mail_resolve_customer(PDO $db, array $body): ?array
+{
+    $cid = (int) ($body['customer_id'] ?? 0);
+    if ($cid > 0) {
+        $r = \erp_query($db, "SELECT id, code, name FROM customers WHERE id=? AND deleted_at IS NULL AND status='active' LIMIT 1", [$cid])->fetch(PDO::FETCH_ASSOC);
+        if ($r) {
+            return $r;
+        }
+    }
+    foreach (array_values(array_unique(array_filter([trim((string) ($body['customer_code'] ?? '')), trim((string) ($body['customer_name'] ?? ''))]))) as $key) {
+        $r = \erp_query(
+            $db,
+            "SELECT id, code, name FROM customers WHERE deleted_at IS NULL AND status='active'
+             AND (lower(code)=lower(?) OR lower(name)=lower(?) OR lower(COALESCE(name_en,''))=lower(?)) LIMIT 1",
+            [$key, $key, $key]
+        )->fetch(PDO::FETCH_ASSOC);
+        if ($r) {
+            return $r;
+        }
+    }
+    return null;
+}
+
 function bridge_mail_accounts(PDO $db, array $actor): array
 {
     $cfg = new MailConfig();
@@ -29,7 +52,7 @@ function bridge_mail_write_links(PDO $db, array $actor, array $payload): array
         throw new \ErpInputError('缺少有效的 email_task_id。', 422);
     }
     $reqKey = 'wfmail-' . substr(hash('sha256', $emailTaskId), 0, 24);
-    $customer = bridge_resolve_quote_customer($db, $payload);
+    $customer = bridge_mail_resolve_customer($db, $payload);
     $custId = $customer ? (int) $customer['id'] : ((int) ($payload['customer_id'] ?? 0) ?: null);
 
     $gzQuoteId = trim((string) ($payload['gz_quote_id'] ?? $payload['quote_id'] ?? ''));
@@ -155,55 +178,29 @@ function bridge_mail_send(PDO $db, array $rawUser, array $body): array
             $st = (string) $old['state'];
             if ($st === 'sent') {
                 $links = bridge_mail_write_links($db, $actor, $body + [
-                    'state' => 'sent',
-                    'gz_intent_id' => $intentId,
-                    'message_id' => (string) $old['message_id'],
-                    'provider_receipt' => (string) $old['provider_receipt'],
-                    'sent_copy_state' => (string) $old['sent_copy_state'],
+                    'state' => 'sent', 'gz_intent_id' => $intentId, 'message_id' => (string) $old['message_id'],
+                    'provider_receipt' => (string) $old['provider_receipt'], 'sent_copy_state' => (string) $old['sent_copy_state'],
                     'sender_email' => (string) $account['email_address'],
                 ]);
-                return [
-                    'action' => 'done',
-                    'result' => [
-                        'ok' => true,
-                        'idempotent_replay' => true,
-                        'gz_intent_id' => $intentId,
-                        'state' => 'sent',
-                        'message_id' => (string) $old['message_id'],
-                        'provider_receipt' => (string) $old['provider_receipt'],
-                        'sent_copy_state' => (string) $old['sent_copy_state'],
-                        'sender_email' => (string) $account['email_address'],
-                        'links' => $links,
-                    ],
-                ];
+                return ['action' => 'done', 'result' => [
+                    'ok' => true, 'idempotent_replay' => true, 'gz_intent_id' => $intentId, 'state' => 'sent',
+                    'message_id' => (string) $old['message_id'], 'provider_receipt' => (string) $old['provider_receipt'],
+                    'sent_copy_state' => (string) $old['sent_copy_state'], 'sender_email' => (string) $account['email_address'], 'links' => $links,
+                ]];
             }
             if (in_array($st, ['sending', 'unknown'], true)) {
-                return [
-                    'action' => 'done',
-                    'result' => [
-                        'ok' => false,
-                        'ambiguous' => true,
-                        'idempotent_replay' => true,
-                        'gz_intent_id' => $intentId,
-                        'state' => $st,
-                        'message_id' => (string) $old['message_id'],
-                        'detail' => '发送状态尚待核对（' . $st . '），请先查询实际状态，禁止盲目重发。',
-                    ],
-                ];
+                return ['action' => 'done', 'result' => [
+                    'ok' => false, 'ambiguous' => true, 'idempotent_replay' => true, 'gz_intent_id' => $intentId,
+                    'state' => $st, 'message_id' => (string) $old['message_id'],
+                    'detail' => '发送状态尚待核对（' . $st . '），请先查询实际状态，禁止盲目重发。',
+                ]];
             }
             if ($st !== 'queued') {
-                return [
-                    'action' => 'done',
-                    'result' => [
-                        'ok' => false,
-                        'ambiguous' => false,
-                        'idempotent_replay' => true,
-                        'gz_intent_id' => $intentId,
-                        'state' => $st,
-                        'message_id' => (string) $old['message_id'],
-                        'detail' => '该发送任务已记录终态（' . $st . '），不能直接用同任务号重发。',
-                    ],
-                ];
+                return ['action' => 'done', 'result' => [
+                    'ok' => false, 'ambiguous' => false, 'idempotent_replay' => true, 'gz_intent_id' => $intentId,
+                    'state' => $st, 'message_id' => (string) $old['message_id'],
+                    'detail' => '该发送任务已记录终态（' . $st . '），不能直接用同任务号重发。',
+                ]];
             }
             return ['action' => 'deliver', 'intent_id' => $intentId, 'sender_email' => (string) $account['email_address']];
         }

@@ -6,19 +6,6 @@ declare(strict_types=1);
  * Deployed outside release trees at /opt/artdon-ai-bridge/index.php.
  */
 
-$erpRoot = '/www/wwwroot/new-artdon-erp/current';
-require_once $erpRoot . '/app/bootstrap.php';
-require_once $erpRoot . '/centers/documents/bootstrap.php';
-require_once $erpRoot . '/centers/quotation/bootstrap.php';
-require_once $erpRoot . '/centers/mail/bootstrap.php';
-require_once __DIR__ . '/bridge_auth.php';
-require_once __DIR__ . '/bridge_crm.php';
-require_once __DIR__ . '/bridge_suppliers.php';
-require_once __DIR__ . '/bridge_suppliers_extract.php';
-require_once __DIR__ . '/bridge_quote_rules.php';
-require_once __DIR__ . '/bridge_quote_sync.php';
-require_once __DIR__ . '/bridge_mail.php';
-
 use Artdon\Centers\Base\AccessContext;
 use Artdon\Centers\Documents\DocumentsCos;
 use Artdon\Centers\Documents\DocumentsPolicy;
@@ -31,6 +18,23 @@ $rawBody = (string) (file_get_contents('php://input') ?: '');
 $actorName = '';
 $nonce = '';
 $status = 200;
+
+if (strncmp($route, '/mail/', 6) === 0) {
+    require_once '/www/server/artdon_runtime/new_erp/services/mail/current/service/bootstrap.php';
+    require_once __DIR__ . '/bridge_auth.php';
+    require_once __DIR__ . '/bridge_mail.php';
+} else {
+    $erpRoot = '/www/wwwroot/new-artdon-erp/current';
+    require_once $erpRoot . '/app/bootstrap.php';
+    require_once $erpRoot . '/centers/documents/bootstrap.php';
+    require_once $erpRoot . '/centers/quotation/bootstrap.php';
+    require_once __DIR__ . '/bridge_auth.php';
+    require_once __DIR__ . '/bridge_crm.php';
+    require_once __DIR__ . '/bridge_suppliers.php';
+    require_once __DIR__ . '/bridge_suppliers_extract.php';
+    require_once __DIR__ . '/bridge_quote_rules.php';
+    require_once __DIR__ . '/bridge_quote_sync.php';
+}
 
 try {
     $cfg = bridge_load_config();
