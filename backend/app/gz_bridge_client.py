@@ -207,6 +207,15 @@ async def gz_fetch_supplier_asset(actor: str, version_id: str, kind: str, slot: 
     return await bridge_request("GET", f"/suppliers/assets/{v}/{k}/{s}", actor=actor, binary=True)
 
 
+async def gz_visual_search_suppliers(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/suppliers/visual-search", actor=actor, json_body=payload, timeout=25.0)
+
+
+async def gz_fetch_supplier_product_image(actor: str, image_id: str, kind: str = "thumb") -> dict[str, Any]:
+    iid = urllib.parse.quote(image_id, safe="")
+    return await bridge_request("GET", f"/suppliers/product-images/{iid}", actor=actor, params={"kind": kind}, binary=True)
+
+
 async def gz_get_quote_rules(actor: str, *, customer_id: str = "") -> dict[str, Any]:
     return await bridge_request("GET", "/quote/rules", actor=actor, params={"customer_id": customer_id} if customer_id else None)
 

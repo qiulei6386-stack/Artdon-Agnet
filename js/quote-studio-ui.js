@@ -105,15 +105,19 @@ function renderThirdPartyHits(GZQ){
     <div style="display:flex;flex-direction:column;gap:6px">${hits.slice(0,5).map(p=>{
       const pr=p.min_price!=null?`¥${p.min_price} ${p.currency||'CNY'}`:'待核价';
       const spec=[p.power_label,p.cutout?`开孔${p.cutout}`:'',p.outer_size,p.beam_deg].filter(Boolean).join(' · ');
-      return `<div style="border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:6px 8px;font-size:12px">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <b data-notr>${esc(p.supplier_model)}</b><span>${esc(p.supplier_name||'')}</span>
-          <b style="color:#34d399">${esc(pr)}</b><span class="sp"></span>
-          <button type="button" class="sm${p.supplier_model===GZQ.model?' pri':''}" data-qz="pickThirdParty" data-v="${esc(p.supplier_model)}">${p.supplier_model===GZQ.model?'✓ 当前核价':'✓ 选用核价'}</button>
-          <button type="button" class="sm" data-qz="quoteThirdParty" data-v="${esc(p.supplier_model)}">🚀 选型流</button>
+      const vtag=p.visual_score!=null?` <span class="qz-vscore">${p.visual_score}%</span>`:'';
+      const thumb=isImgUrl(p.image_url)?`<img class="qz-bom-thumb" src="${esc(p.image_url)}" alt="${esc(p.supplier_model)}" style="width:42px;height:42px">`:'';
+      return `<div style="border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:6px 8px;font-size:12px;display:flex;gap:8px;align-items:flex-start">${thumb}
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <b data-notr>${esc(p.supplier_model)}${vtag}</b><span>${esc(p.supplier_name||'')}</span>
+            <b style="color:#34d399">${esc(pr)}</b><span class="sp"></span>
+            <button type="button" class="sm${p.supplier_model===GZQ.model?' pri':''}" data-qz="pickThirdParty" data-v="${esc(p.supplier_model)}">${p.supplier_model===GZQ.model?'✓ 当前核价':'✓ 选用核价'}</button>
+            <button type="button" class="sm" data-qz="quoteThirdParty" data-v="${esc(p.supplier_model)}">🚀 选型流</button>
+          </div>
+          <div class="mut" style="font-size:11px;margin-top:2px">${esc(p.product_name||'')}</div>
+          ${spec||p.source_loc_label?`<div class="mut" style="font-size:11px;margin-top:2px">${esc(spec)} ${p.source_loc_label?`· ${esc(p.source_loc_label)}`:''}</div>`:''}
         </div>
-        <div class="mut" style="font-size:11px;margin-top:2px">${esc(p.product_name||'')}</div>
-        ${spec||p.source_loc_label?`<div class="mut" style="font-size:11px;margin-top:2px">${esc(spec)} ${p.source_loc_label?`· ${esc(p.source_loc_label)}`:''}</div>`:''}
       </div>`;
     }).join('')}</div>
   </div>`;

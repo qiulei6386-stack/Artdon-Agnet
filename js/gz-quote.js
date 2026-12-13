@@ -131,8 +131,9 @@ async function applyParseResult(res,cmdText){
   S.dockOpen=true;if(typeof renderDock==='function')renderDock();
   openModal('work');
   const tp=res.third_party_hits||[];
-  const tpHit=res.match_info&&res.match_info.source==='third_party_exact'&&res.bom;
-  toast(tpHit?`✅ 广州第三方资料库精确命中 ${res.bom.model}（采购价 ¥${res.bom.base_cost_cny}）并算出报价`:(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:(tp.length?`在广州第三方资料库找到 ${tp.length} 款（如 ${tp[0].supplier_model} ¥${tp[0].min_price??'待核'}），可一键选用核价`:'未匹配到自有 BOM，请在左栏搜索广州 BOM 或第三方型号')));
+  const miSrc=res.match_info&&res.match_info.source;
+  const tpHit=(miSrc==='third_party_exact'||miSrc==='third_party_visual')&&res.bom;
+  toast(tpHit?`✅ 广州第三方资料库${miSrc==='third_party_visual'?'视觉':'精确'}命中 ${res.bom.model}（采购价 ¥${res.bom.base_cost_cny}）并算出报价`:(res.bom?`AI 已匹配广州 BOM ${res.bom.model} 并算出报价`:(tp.length?`在广州第三方资料库找到 ${tp.length} 款（如 ${tp[0].supplier_model} ¥${tp[0].min_price??'待核'}），可一键选用核价`:'未匹配到自有 BOM，请在左栏搜索广州 BOM 或第三方型号')));
 }
 
 async function runParse(text){
@@ -217,7 +218,7 @@ async function onModalClick(e){
         ...(tp.ip_rating?{ip:tp.ip_rating}:{}),
       });
       GZQ.res=Object.assign(GZQ.res||{},{
-        bom:{model:v,name:tp.product_name||v,dimensions:tp.outer_size||'',cutout:tp.cutout_mm!=null?String(tp.cutout_mm):'',base_cost_cny:tp.min_price||0,is_third_party:true,supplier_name:tp.supplier_name,source_loc_label:tp.source_loc_label,rows:[{name:`第三方整灯采购价（${tp.supplier_name||'供应商'}）`,spec:`${tp.source_doc_title||''} ${tp.source_loc_label||''}`.trim(),subtotal:tp.min_price||0}]},
+        bom:{model:v,name:tp.product_name||v,dimensions:tp.outer_size||'',cutout:tp.cutout_mm!=null?String(tp.cutout_mm):'',base_cost_cny:tp.min_price||0,image_url:tp.image_url||'',is_third_party:true,supplier_name:tp.supplier_name,source_loc_label:tp.source_loc_label,rows:[{name:`第三方整灯采购价（${tp.supplier_name||'供应商'}）`,spec:`${tp.source_doc_title||''} ${tp.source_loc_label||''}`.trim(),subtotal:tp.min_price||0}]},
         match_info:{source:'third_party_exact',label:`广州第三方资料库精确命中（${tp.supplier_name||'供应商'} · ${v}）`,detail:`采购价 ¥${tp.min_price??'待核'} ${tp.currency||'CNY'} · 来源：${tp.source_loc_label||''}`},
       });
     }

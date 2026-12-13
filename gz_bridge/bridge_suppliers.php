@@ -9,10 +9,12 @@ use Artdon\Centers\Documents\DocumentsCatalogRead;
 use Artdon\Centers\Documents\DocumentsCategoryService;
 use Artdon\Centers\Documents\DocumentsCos;
 use Artdon\Centers\Documents\DocumentsDates;
+use Artdon\Centers\Documents\DocumentsHybridSearch;
 use Artdon\Centers\Documents\DocumentsParamDefs;
 use Artdon\Centers\Documents\DocumentsParamService;
 use Artdon\Centers\Documents\DocumentsPolicy;
 use Artdon\Centers\Documents\DocumentsPreviewRead;
+use Artdon\Centers\Documents\DocumentsProductImages;
 use Artdon\Centers\Documents\DocumentsRepository;
 use Artdon\Centers\Documents\DocumentsScope;
 use Artdon\Centers\Documents\DocumentsSearchService;
@@ -245,4 +247,60 @@ function bridge_supplier_doc_detail(PDO $db, array $actor, string $versionId): a
 function bridge_supplier_stream_asset(PDO $db, array $actor, string $versionId, string $kind, string $slot, string $method): void
 {
     DocumentsPreviewRead::streamAsset($db, $actor, $versionId, $kind, $slot, new DocumentsCos(), $method);
+}
+
+function bridge_suppliers_visual_search(PDO $db, array $actor, array $body): array
+{
+    DocumentsPolicy::require($actor, 'view');
+    $canPrice = DocumentsPolicy::canViewPrice($actor);
+    $limit = max(1, min(12, (int) ($body['limit'] ?? 8)));
+    $vecB64 = trim((string) ($body['vec_b64'] ?? ''));
+
+    if ($vecB64 !== '') {
+        $raw = base64_decode($vecB64, true);
+        if ($raw === false || strlen($raw) !== 384 * 4) {
+            throw new \ErpInputError('vec_b64 须为 384 维 float32 向量', 422);
+        }
+        $qArr = array_values(unpack('g*', $raw) ?: []);
+        [$scopeSql, $params] = DocumentsScope::sqlPredicate($db, $actor, 'd');
+        $rows = \erp_query(
+            $db,
+            "SELECT i.id AS img_id, i.visual_vec_blob, l.product_id
+             FROM supplier_product_images i
+             JOIN supplier_documents d ON d.id=i.document_id AND d.status='active' AND $scopeSql
+             JOIN supplier_product_image_links l ON l.image_id=i.id
+             JOIN supplier_product_index p ON p.id=l.product_id AND p.is_active=1
+             WHERE i.visual_vec_blob IS NOT NULL AND i.review_status<>'rejected'",
+            $params
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        $best = [];
+        foreach ($rows as $r) {
+            $sim = DocumentsHybridSearch::cosine($qArr, (string) $r['visual_vec_blob']);
+            $pid = (string) $r['product_id'];
+            if (!isset($best[$pid]) || $sim > $best[$pid]['score']) {
+                $best[$pid] = ['score' => $sim, 'imgId' => (string) $r['img_id']];
+            }
+        }
+        uasort($best, static fn(array $a, array $b): int => ($b['score'] <=> $a['score']));
+        $topIds = array_slice(array_keys($best), 0, $limit);
+        $items = $topIds ? DocumentsCatalogRead::hydrateByIds($db, $actor, $topIds, $canPrice) : [];
+        foreach ($items as &$it) {
+            $b = $best[$it['id']] ?? ['score' => 0.0, 'imgId' => ''];
+            $it['visualScore'] = round((float) $b['score'], 4);
+            $it['matchedImageId'] = (string) $b['imgId'];
+        }
+        unset($it);
+        usort($items, static fn(array $a, array $b): int => ($b['visualScore'] <=> $a['visualScore']));
+        return ['matches' => $items, 'total_indexed' => count($rows), 'price_hidden' => !$canPrice, 'model' => 'dinov2-small-quantized-v1'];
+    }
+
+    $res = DocumentsProductImages::searchByImage($db, $actor, $body);
+    $matches = array_slice($res['matches'] ?? [], 0, $limit);
+    return ['matches' => $matches, 'total_indexed' => count($matches), 'price_hidden' => !$canPrice, 'model' => (string) ($res['model'] ?? 'dinov2-small-quantized-v1')];
+}
+
+function bridge_supplier_stream_product_image(PDO $db, array $actor, string $imageId, string $kind, string $method): void
+{
+    DocumentsProductImages::streamImage($db, $actor, $imageId, $kind === 'hd' ? 'hd' : 'thumb', new DocumentsCos(), $method);
 }
