@@ -109,7 +109,8 @@ function renderThirdPartyHits(GZQ){
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <b data-notr>${esc(p.supplier_model)}</b><span>${esc(p.supplier_name||'')}</span>
           <b style="color:#34d399">${esc(pr)}</b><span class="sp"></span>
-          <button type="button" class="sm pri" data-qz="quoteThirdParty" data-v="${esc(p.supplier_model)}">🚀 第三方报价</button>
+          <button type="button" class="sm${p.supplier_model===GZQ.model?' pri':''}" data-qz="pickThirdParty" data-v="${esc(p.supplier_model)}">${p.supplier_model===GZQ.model?'✓ 当前核价':'✓ 选用核价'}</button>
+          <button type="button" class="sm" data-qz="quoteThirdParty" data-v="${esc(p.supplier_model)}">🚀 选型流</button>
         </div>
         <div class="mut" style="font-size:11px;margin-top:2px">${esc(p.product_name||'')}</div>
         ${spec||p.source_loc_label?`<div class="mut" style="font-size:11px;margin-top:2px">${esc(spec)} ${p.source_loc_label?`· ${esc(p.source_loc_label)}`:''}</div>`:''}
@@ -123,16 +124,16 @@ function renderLeftConfig(GZQ){
   const mbadge=mi?`<div class="qz-mbadge ${esc(mi.source||'params_match')}"><b>${esc(mi.label||'')}</b><small style="opacity:.9">${esc(mi.detail||'')}</small></div>`:'';
   const tpHtml=renderThirdPartyHits(GZQ);
   const bomCard=b?`<div class="qz-card">
-    <h4>📦 BOM 灯体来源 <span class="sp"></span><button type="button" class="sm" data-qz="toggleBom">${GZQ.showBom?'收起 BOM':'BOM 明细'}</button></h4>
+    <h4>${b.is_third_party?`📚 第三方供应商灯体（${esc(b.supplier_name||'广州资料库')}）`:'📦 BOM 灯体来源'} <span class="sp"></span><button type="button" class="sm" data-qz="toggleBom">${GZQ.showBom?'收起明细':'成本明细'}</button></h4>
     <div class="qz-bom-top">${isImgUrl(b.image_url)?`<img class="qz-bom-thumb" src="${esc(b.image_url)}" alt="${esc(b.model)}">`:''}
       <div style="min-width:0;flex:1"><b data-notr>${esc(b.model)}</b> · <span data-notr>${esc(b.name)}</span>
-        <div class="mut" style="font-size:11.5px;margin-top:2px">${esc(b.dimensions||'')} ${b.cutout?'开孔 '+esc(b.cutout)+'mm':''} · 基准 BOM ¥${b.base_cost_cny} (${(b.rows||[]).length}项)</div>
+        <div class="mut" style="font-size:11.5px;margin-top:2px">${esc(b.dimensions||'')} ${b.cutout?'开孔 '+esc(b.cutout)+'mm':''} · ${b.is_third_party?'第三方采购基准':'基准 BOM'} ¥${b.base_cost_cny} (${(b.rows||[]).length}项)${b.source_loc_label?` · ${esc(b.source_loc_label)}`:''}</div>
       </div></div>
-    ${renderCandSwitcher(r,b)}
+    ${b.is_third_party?'':renderCandSwitcher(r,b)}
     ${GZQ.showBom&&b.rows?`<table class="t" style="margin-top:6px"><tr><th>子件</th><th>规格</th><th class="r">CNY</th></tr>${b.rows.map(x=>`<tr><td>${esc(x.name)}</td><td><small>${esc(x.spec||x.code||'')}</small></td><td class="n">¥${(+x.subtotal||0).toFixed(2)}</td></tr>`).join('')}</table>`:''}
   </div>`:(tpHtml?'':'<div class="warnbox">请先输入一句话或上传图片，或在下方直接搜广州 595 款 BOM / 第三方型号开始报价：</div>');
 
-  const bomSrch=`<div class="qz-slot"><label>切换广州 BOM 型号（676 款）</label>
+  const bomSrch=`<div class="qz-slot"><label>切换广州 BOM 型号（595 款 / 第三方资料库）</label>
     <div style="display:flex;gap:4px"><input id="qzBomQ" placeholder="输型号或系列 如 52.08516 / SPECTRUM"><button type="button" class="sm pri" data-qz="searchBom">搜 BOM</button></div>
     ${GZQ.bomSearch.length?`<div class="gzq-chips">${GZQ.bomSearch.map(x=>`<button type="button" class="sm${x.model===GZQ.model?' pri':''}" data-qz="pickBom" data-v="${esc(x.model)}">${esc(x.model)} · ${esc(x.name)} (¥${x.base_cost_cny})</button>`).join('')}</div>`:''}
   </div>`;

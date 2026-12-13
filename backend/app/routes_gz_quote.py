@@ -16,6 +16,7 @@ from .gz_quote_store import (
     find_bom, get_component, get_doc_profiles, get_gz_customer, get_policy_and_fx,
     search_components, search_gz_customers,
 )
+from .gz_quote_third_party import enrich_parse_with_third_party, resolve_bom_or_third_party
 from .gz_quote_visual import THUMB_DIR, is_visual_ready, safe_thumb_name
 from .gz_third_party_lookup import cached_supplier_bridge, lookup_gz_catalog_and_bom
 
@@ -142,11 +143,7 @@ def gz_quote_std_configs(_user: dict = Depends(require_user)):
 @router.post("/gz-quotes/parse")
 async def gz_quote_parse(req: ParseReq, user: dict = Depends(require_user)):
     res = await parse_gz_command(req.command)
-    tp_hits: list[dict[str, Any]] = []
-    if req.command.strip():
-        tp_hits = (await lookup_gz_catalog_and_bom(user, req.command.strip(), limit=8)).get("third_party_products") or []
-    res["third_party_hits"] = tp_hits
-    return res
+    return await enrich_parse_with_third_party(res, user, extra_text=req.command)
 
 
 @router.post("/gz-quotes/parse-image")
@@ -157,20 +154,14 @@ async def gz_quote_parse_image(
 ):
     data = await file.read()
     res = await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
-    p = res.get("parsed") or {}
-    q_txt = " ".join(str(x or "") for x in (p.get("model_code"), note, p.get("ai_summary"))).strip()
-    tp_hits: list[dict[str, Any]] = []
-    if q_txt:
-        tp_hits = (await lookup_gz_catalog_and_bom(user, q_txt, limit=8)).get("third_party_products") or []
-    res["third_party_hits"] = tp_hits
-    return res
+    return await enrich_parse_with_third_party(res, user, extra_text=note)
 
 
 @router.post("/gz-quotes/calculate")
-def gz_quote_calculate(req: CalcReq, _user: dict = Depends(require_user)):
-    bom, _ = find_bom(req.model)
+async def gz_quote_calculate(req: CalcReq, user: dict = Depends(require_user)):
+    bom, _ = await resolve_bom_or_third_party(req.model, user)
     if not bom:
-        raise HTTPException(status_code=404, detail=f"未在广州 ERP BOM 库找到型号：{req.model}")
+        raise HTTPException(status_code=404, detail=f"未在广州 ERP BOM 库或第三方资料库找到型号：{req.model}")
     led = get_component(req.led_code) if req.led_code else None
     drv = get_component(req.driver_code) if (req.driver_code and not req.exclude_driver) else None
     opt = get_component(req.optic_code) if req.optic_code else None
@@ -186,7 +177,7 @@ def gz_quote_calculate(req: CalcReq, _user: dict = Depends(require_user)):
 
 @router.post("/gz-quotes")
 async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
-    bom, _ = find_bom(req.model)
+    bom, _ = await resolve_bom_or_third_party(req.model, user)
     if not bom:
         raise HTTPException(status_code=404, detail=f"未找到型号：{req.model}")
     led = get_component(req.led_code) if req.led_code else None
