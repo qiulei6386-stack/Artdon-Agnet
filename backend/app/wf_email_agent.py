@@ -50,7 +50,7 @@ _FORBIDDEN_INTERNAL_TERMS = (
     "采购成本", "采购价", "出厂底价", "毛利率", "内部利润", "供应商底价", "核价底表",
     "purchase_cost", "supplier_cost", "cost_rmb", "profit_margin", "margin_pct", "draft only",
 )
-_EMAIL_RE = re.compile(r"\A[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+\z")
+_EMAIL_RE = re.compile(r"\A[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+\Z")
 
 
 def sha256_file(path: str) -> str:
