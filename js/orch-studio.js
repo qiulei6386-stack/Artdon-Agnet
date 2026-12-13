@@ -20,7 +20,9 @@ function ensureModal(){
   modal.addEventListener('click',e=>{if(e.target===modal)close();else onClick(e);});
   modal.addEventListener('input',onInput);
   modal.addEventListener('change',onChange);
-  modal.addEventListener('paste',e=>{if(ST.tab==='quick'&&QQW)QQW.onPaste(e,render);});
+  modal.addEventListener('dragover',e=>{if(ST.open&&ST.tab==='quick'&&e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();const z=modal.querySelector('.qq-shots');if(z)z.classList.add('over');}});
+  modal.addEventListener('dragleave',e=>{const z=modal.querySelector('.qq-shots');if(z&&!modal.contains(e.relatedTarget))z.classList.remove('over');});
+  modal.addEventListener('drop',e=>{if(!ST.open||ST.tab!=='quick'||!QQW)return;e.preventDefault();const z=modal.querySelector('.qq-shots');if(z)z.classList.remove('over');QQW.onDrop(e,render);});
   return modal;
 }
 
@@ -187,6 +189,8 @@ async function onClick(e){
 }
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ST.open&&!S.modal)close();});
-window.ORCH={open,close};
+document.addEventListener('paste',e=>{if(ST.open&&ST.tab==='quick'&&QQW)QQW.onPaste(e,render);});
+function openQuickWithFiles(files,note){open('quick');if(QQW)QQW.ingestFiles(files,note,render);}
+window.ORCH={open,close,openQuickWithFiles};
 Object.assign(A,{orchOpen:tab=>open(tab)});
 })();

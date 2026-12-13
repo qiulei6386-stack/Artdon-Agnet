@@ -46,9 +46,19 @@ async function load(st,render,opts){
   finally{QQ.loading=false;if(render)render();}
 }
 
+const isImgFile=f=>!!(f&&((f.type&&f.type.startsWith('image/'))||/\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name||'')));
+function extractImages(dt){
+  if(!dt)return [];
+  const out=[],seen=new Set();
+  const push=f=>{if(!isImgFile(f))return;const k=`${f.name}|${f.size}|${f.lastModified||0}`;if(!seen.has(k)){seen.add(k);out.push(f);}};
+  for(const it of (dt.items||[])){if(it.kind==='file')push(it.getAsFile());}
+  for(const f of (dt.files||[]))push(f);
+  return out;
+}
+
 function addFiles(fileList,render){
   for(const f of (fileList||[])){
-    if(!f||!f.type||!f.type.startsWith('image/'))continue;
+    if(!isImgFile(f))continue;
     if(QQ.files.length>=8){toast('最多支持 8 张截图');break;}
     const url=URL.createObjectURL(f);
     QQ.files.push({file:f,url,name:f.name||'screenshot.png'});
@@ -57,10 +67,18 @@ function addFiles(fileList,render){
 }
 
 function onPaste(e,render){
-  const items=(e.clipboardData&&e.clipboardData.items)||[];
-  const imgs=[];
-  for(const it of items){if(it.kind==='file'&&it.type.startsWith('image/')){const f=it.getAsFile();if(f)imgs.push(f);}}
+  const imgs=extractImages(e&&e.clipboardData);
   if(imgs.length){e.preventDefault();addFiles(imgs,render);toast(`已粘贴 ${imgs.length} 张截图`);}
+}
+
+function onDrop(e,render){
+  const imgs=extractImages(e&&e.dataTransfer);
+  if(imgs.length){e.preventDefault();addFiles(imgs,render);toast(`已拖入 ${imgs.length} 张截图`);}
+}
+
+function ingestFiles(fileList,note,render){
+  if(note&&!QQ.form.instruction)QQ.form.instruction=note;
+  addFiles(fileList,render);
 }
 
 async function downloadFile(qid,kind){
@@ -86,8 +104,8 @@ function render(st,renderFn){
   const leftCol=`<div class="em-col">
     <div class="or-card">
       <div class="or-card-hd"><span>⚡ 快速报价：截图 + 配置文字</span></div>
-      <div style="font-size:11px;color:var(--mut);margin-bottom:6px">支持从资料中心截取多张图片（直接 Ctrl+V 粘贴或选择文件），再附带芯片/电源/数量要求：</div>
-      <div class="qq-shots">${shotsHtml}<label class="qq-add">+ 选图<input id="qqFileInp" type="file" accept="image/*" multiple hidden></label></div>
+      <div style="font-size:11px;color:var(--mut);margin-bottom:6px">支持 Ctrl/⌘+V 直接粘贴、拖拽多张截图到此处或点击选图（最多 8 张），再附带芯片/电源/数量要求：</div>
+      <div class="qq-shots" data-qq-drop="1">${shotsHtml}<label class="qq-add">+ 选图<input id="qqFileInp" type="file" accept="image/*" multiple hidden></label></div>
       <div class="qt-grid" style="margin-top:6px">
         <label>客户编码/名称<input class="qt-inp" data-qqf="customer_code" value="${esc(QQ.form.customer_code)}" placeholder="如 LEGACY-1411"></label>
         <label>币种<select class="qt-inp" data-qqf="currency"><option value="USD"${QQ.form.currency==='USD'?' selected':''}>USD</option><option value="EUR"${QQ.form.currency==='EUR'?' selected':''}>EUR</option><option value="CNY"${QQ.form.currency==='CNY'?' selected':''}>CNY</option></select></label>
@@ -263,5 +281,5 @@ async function onClick(cmd,render){
   finally{QQ.loading=false;render();}
 }
 
-W.__orchQuick={render,load,onInput,onChange:(t,r)=>{if(t.id==='qqFileInp')addFiles(t.files,r);else onInput(t);},onClick,onPaste};
+W.__orchQuick={render,load,onInput,onChange:(t,r)=>{if(t.id==='qqFileInp')addFiles(t.files,r);else onInput(t);},onClick,onPaste,onDrop,ingestFiles};
 })(window);
