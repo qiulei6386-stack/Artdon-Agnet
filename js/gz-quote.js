@@ -18,6 +18,24 @@ const GZQ=window.GZ_QUOTE={
 };
 let modal=null,_recalcT=0,_custT=0;
 
+const isImgF=f=>!!(f&&((f.type&&f.type.startsWith('image/'))||/\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name||'')));
+function extractImgs(dt){
+  if(!dt)return [];
+  const out=[],seen=new Set();
+  const push=f=>{if(!isImgF(f))return;const k=`${f.name}|${f.size}|${f.lastModified||0}`;if(!seen.has(k)){seen.add(k);out.push(f);}};
+  for(const it of (dt.items||[])){if(it.kind==='file')push(it.getAsFile());}
+  for(const f of (dt.files||[]))push(f);
+  return out;
+}
+function handleIncomingImages(imgs,note){
+  if(!imgs||!imgs.length)return;
+  if(imgs.length>1&&window.ORCH&&window.ORCH.openQuickWithFiles){
+    window.ORCH.openQuickWithFiles(imgs,note);
+    return toast(`已将 ${imgs.length} 张截图导入「⚡ 快速报价」`);
+  }
+  return runParseImage(imgs[0],note);
+}
+
 function ensureModal(){
   if(modal)return modal;
   modal=document.createElement('div');modal.id='qzModal';modal.hidden=true;
@@ -26,9 +44,9 @@ function ensureModal(){
   modal.addEventListener('click',e=>{if(e.target===modal)closeModal();else onModalClick(e);});
   modal.addEventListener('input',onModalInput);
   modal.addEventListener('change',onModalChange);
-  modal.addEventListener('dragover',e=>{const z=e.target.closest&&e.target.closest('[data-qz-drop]');if(z){e.preventDefault();z.classList.add('over');}});
-  modal.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('[data-qz-drop]');if(z&&!z.contains(e.relatedTarget))z.classList.remove('over');});
-  modal.addEventListener('drop',e=>{const z=e.target.closest&&e.target.closest('[data-qz-drop]');if(!z)return;e.preventDefault();z.classList.remove('over');const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)runParseImage(f);});
+  modal.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();const z=modal.querySelector('[data-qz-drop]');if(z)z.classList.add('over');}});
+  modal.addEventListener('dragleave',e=>{const z=modal.querySelector('[data-qz-drop]');if(z&&!modal.contains(e.relatedTarget))z.classList.remove('over');});
+  modal.addEventListener('drop',e=>{const imgs=extractImgs(e.dataTransfer);if(!imgs.length)return;e.preventDefault();const z=modal.querySelector('[data-qz-drop]');if(z)z.classList.remove('over');handleIncomingImages(imgs,GZQ.cmdText);});
   return modal;
 }
 
@@ -61,7 +79,7 @@ async function loadMeta(force){
     if(dp.headers&&dp.headers[0]&&!dp.headers.some(x=>x.id===GZQ.headerId))GZQ.headerId=dp.headers[0].id;
     if(dp.terms&&dp.terms[0]&&!dp.terms.some(x=>x.id===GZQ.termsId))GZQ.termsId=dp.terms[0].id;
     if(dp.banks&&dp.banks[0]&&!dp.banks.some(x=>x.id===GZQ.bankId))GZQ.bankId=dp.banks[0].id;
-    if($('#cmd'))$('#cmd').placeholder='输入型号或产品描述，如 52.08516 / SPECTRUM 55 15W';
+    if($('#cmd'))$('#cmd').placeholder='输入型号或产品描述，或直接 ⌘V 粘贴 / 拖入图片报价';
     syncQuoteNodes();if(typeof renderDock==='function')renderDock();renderDockReal();renderModal();
   }catch(_){}
 }
@@ -249,9 +267,22 @@ SAPI.panel=function(id,c,w){if(B.tok&&GZQ.status&&GZQ.status.bom_count&&['cmd','
 const origSendCmd=A.sendCmd;
 A.sendCmd=function(){if(B.tok&&GZQ.status&&GZQ.status.bom_count)return runParse($('#cmd').value);return origSendCmd();};
 
-document.addEventListener('change',e=>{if(e.target&&e.target.id==='dkGzImg'){const f=e.target.files&&e.target.files[0];if(f)runParseImage(f);e.target.value='';}});
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='dkGzImg'){const fs=[...(e.target.files||[])];if(fs.length)handleIncomingImages(fs,($('#cmd')&&$('#cmd').value)||'');e.target.value='';}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&GZQ.open)closeModal();});
-document.addEventListener('paste',e=>{if(!GZQ.open||GZQ.tab!=='work')return;const it=[...((e.clipboardData&&e.clipboardData.items)||[])].find(x=>x.type&&x.type.startsWith('image/'));if(it){const f=it.getAsFile();if(f){e.preventDefault();runParseImage(f);}}});
+document.addEventListener('paste',e=>{
+  const om=$('#orchModal');if(om&&!om.hidden)return;
+  const imgs=extractImgs(e.clipboardData);if(!imgs.length)return;
+  if(GZQ.open){e.preventDefault();return handleIncomingImages(imgs,GZQ.cmdText);}
+  const dk=$('#dock');
+  const busyModal=['#modal','#gaModal','#searchModal','#admModal'].some(sel=>{const m=$(sel);return m&&!m.hidden;});
+  if(dk&&!dk.hidden&&!busyModal){e.preventDefault();return handleIncomingImages(imgs,($('#cmd')&&$('#cmd').value)||'');}
+});
+(()=>{
+  const dk=$('#dock');if(!dk)return;
+  dk.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();dk.classList.add('qz-dock-over');}});
+  dk.addEventListener('dragleave',e=>{if(!dk.contains(e.relatedTarget))dk.classList.remove('qz-dock-over');});
+  dk.addEventListener('drop',e=>{const imgs=extractImgs(e.dataTransfer);if(!imgs.length)return;e.preventDefault();dk.classList.remove('qz-dock-over');handleIncomingImages(imgs,($('#cmd')&&$('#cmd').value)||'');});
+})();
 
 Object.assign(A,{
   qzOpen(){openModal('work');},

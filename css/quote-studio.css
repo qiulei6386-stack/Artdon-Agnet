@@ -114,3 +114,4 @@ html[data-theme=light] .qz-vscore{color:#0284c7}
   .qz-hd{padding:7px 12px}.qz-strip{padding:6px 12px;gap:6px}.qz-aibar{padding:6px 12px;gap:8px}
   .qz-chd{padding:6px 10px}.qz-cscroll{padding:8px 10px;gap:7px}.qz-cfoot{padding:7px 10px}
 }
+#dock.qz-dock-over{border-color:#38bdf8!important;box-shadow:0 0 0 2px rgba(56,189,248,.45),0 12px 32px rgba(56,189,248,.22)!important}
