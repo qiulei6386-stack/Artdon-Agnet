@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 from typing import Any
+
+from PIL import Image
 
 from .gz_bridge_client import (
     gz_visual_search_suppliers,
@@ -68,6 +71,14 @@ async def visual_search_third_party(
     if not image_bytes or not is_bridge_configured():
         return {"hits": [], "total_indexed": 0}
     actor = resolve_bridge_actor(user_or_owner)
+    if bbox is None:
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as im:
+                w, h = im.size
+            if w > h * 2.0 and h > 0:
+                bbox = [0.0, 0.0, min(1000.0, round(1000.0 * h * 1.25 / w, 1)), 1000.0]
+        except Exception:
+            pass
     payload: dict[str, Any] = {"limit": max(1, min(12, int(limit)))}
     q_vec = encode_query_image(image_bytes, bbox) if is_visual_ready() else None
     if q_vec is not None:
@@ -111,8 +122,11 @@ async def resolve_bom_or_third_party(model: str, user: dict[str, Any]) -> tuple[
 
 def _build_tp_query(res: dict[str, Any], extra_text: str) -> str:
     p = res.get("parsed") or {}
-    ai_sum = (res.get("ai_analysis") or {}).get("summary") or ""
-    parts = [p.get("model_code"), p.get("notes"), ai_sum, p.get("series_name"), extra_text]
+    ai_sum = str((res.get("ai_analysis") or {}).get("summary") or "").strip()
+    if ai_sum.startswith("已识别：通用"):
+        ai_sum = ""
+    codes = " ".join(str(c or "").strip() for c in (p.get("model_codes") or []) if str(c or "").strip())
+    parts = [codes, p.get("model_code"), p.get("notes"), ai_sum, p.get("series_name"), extra_text]
     raw = " ".join(str(x or "").strip() for x in parts if str(x or "").strip())
     if not extract_model_tokens(raw):
         extra_specs = [
@@ -157,7 +171,7 @@ async def enrich_parse_with_third_party(
     vis_hits, total_vis = [], 0
     if image_bytes:
         try:
-            vis_res = await visual_search_third_party(user, image_bytes, limit=8)
+            vis_res = await visual_search_third_party(user, image_bytes, bbox=res.get("photo_bbox"), limit=8)
             vis_hits = vis_res.get("hits") or []
             total_vis = int(vis_res.get("total_indexed") or 0)
         except Exception:
@@ -166,8 +180,9 @@ async def enrich_parse_with_third_party(
     merged = _merge_hits(text_hits, vis_hits)
     res["third_party_hits"] = merged
 
-    models_in_q = {m.upper() for m in extract_model_tokens(q_txt)}
-    exact_tp = next((tp for tp in merged if str(tp.get("supplier_model") or "").upper() in models_in_q), None)
+    q_tokens = [m.upper() for m in extract_model_tokens(q_txt)]
+    by_mod = {str(tp.get("supplier_model") or "").upper(): tp for tp in merged}
+    exact_tp = next((by_mod[m] for m in q_tokens if m in by_mod), None)
     bom_src = str((res.get("match_info") or {}).get("source") or "")
     own_vis = float((((res.get("bom_candidates") or [{}])[0]).get("visual_score") if res.get("bom_candidates") else 0.0) or 0.0)
     best_vis = vis_hits[0] if vis_hits else None
