@@ -60,6 +60,7 @@ function renderRightColumn(q,val,auditLogs,gzCheck,loading,showChecks,revNote,re
       <span class="or-st ${approved?'st-done':q.status==='rejected'?'st-failed':'st-waiting_approval'}">${approved?'不可变已批准快照':esc(q.status)}</span>
     </div>
     ${approved?`<div class="qt-ok" style="margin-bottom:8px">已由 <b>${esc(q.approved_by||'admin')}</b> 批准并锁定，如需修改请新建修订版。</div>
+      <button class="pri sm" style="width:100%;margin-bottom:6px" data-or="goto-email:${q.id}">📧 去撰写并发送报价邮件</button>
       <input id="qtRevNote" class="qt-inp" style="width:100%;margin-bottom:6px" value="${esc(revNote||'')}" placeholder="修订原因（如：客户要求调整数量）">
       <button class="pri sm" style="width:100%" data-qt="newVer"${loading?' disabled':''}>📑 基于 v${q.version} 新建修订版 (v${q.version+1})</button>`:`
       <input id="qtRevNote" class="qt-inp" style="width:100%;margin-bottom:6px" value="${esc(revNote||'')}" placeholder="审核备注（可选）">

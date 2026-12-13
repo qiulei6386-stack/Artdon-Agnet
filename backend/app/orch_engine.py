@@ -13,10 +13,18 @@ from .model_router import _redis, invoke_model
 from .orch_store import get_task_detail, list_agents
 from .sourcing_nodes import SOURCING_HANDLERS
 from .wf_quote_nodes import QUOTE_HANDLERS
+from .wf_email_nodes import EMAIL_HANDLERS
 
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "sourcing_quote_mail_flow": {
+        "label": "阶段6报价审核到邮件发送闭环（规划→需求→检索→选型→报价→审核回传→写信→发送广州入档）",
+        "steps": [
+            "orchestrator", "requirement", "product_search", "product_matching",
+            "product_data", "quotation", "validation", "sync", "email", "delivery",
+        ],
+    },
     "sourcing_quote_sync_flow": {
         "label": "阶段5审核与回传闭环（规划→需求→检索→选型→数据卡→报价→校验审核→回传广州）",
         "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data", "quotation", "validation", "sync"],
@@ -132,6 +140,7 @@ HANDLERS = {
     "requirement": _run_requirement,
     **SOURCING_HANDLERS,
     **QUOTE_HANDLERS,
+    **EMAIL_HANDLERS,
 }
 
 

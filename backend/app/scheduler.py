@@ -115,6 +115,8 @@ async def scheduler_loop() -> None:
             await sweep_auto_research()
             from .outreach_sender import dispatch_due_outreach
             await dispatch_due_outreach()
+            from .wf_email_delivery import dispatch_due_wf_emails
+            await dispatch_due_wf_emails()
         except Exception:
             pass
         try:

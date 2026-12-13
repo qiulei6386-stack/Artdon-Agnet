@@ -10,12 +10,14 @@ $erpRoot = '/www/wwwroot/new-artdon-erp/current';
 require_once $erpRoot . '/app/bootstrap.php';
 require_once $erpRoot . '/centers/documents/bootstrap.php';
 require_once $erpRoot . '/centers/quotation/bootstrap.php';
+require_once $erpRoot . '/centers/mail/bootstrap.php';
 require_once __DIR__ . '/bridge_auth.php';
 require_once __DIR__ . '/bridge_crm.php';
 require_once __DIR__ . '/bridge_suppliers.php';
 require_once __DIR__ . '/bridge_suppliers_extract.php';
 require_once __DIR__ . '/bridge_quote_rules.php';
 require_once __DIR__ . '/bridge_quote_sync.php';
+require_once __DIR__ . '/bridge_mail.php';
 
 use Artdon\Centers\Base\AccessContext;
 use Artdon\Centers\Documents\DocumentsCos;
@@ -55,6 +57,12 @@ try {
             bridge_supplier_stream_asset($db, $actor, $m[1], $m[2], $m[3], $method);
         });
         exit;
+    }
+
+    if ($method === 'POST' && $route === '/mail/send') {
+        $data = bridge_mail_send($db, $auth['user'], $body);
+        bridge_audit_log(['ok' => true, 'status' => 200, 'method' => $method, 'route' => $route, 'actor' => $actorName, 'nonce' => $nonce, 'ms' => (int) round((microtime(true) - $t0) * 1000)]);
+        bridge_json(200, ['ok' => true, 'data' => $data]);
     }
 
     $exclusive = ($method === 'POST' && $route === '/quote/sync');
@@ -109,6 +117,15 @@ try {
         }
         if ($method === 'GET' && preg_match('#\A/quote/sync/([^/]+)\z#', $route, $m)) {
             return bridge_quote_sync_status($db, $actor, rawurldecode($m[1]));
+        }
+        if ($method === 'GET' && $route === '/mail/accounts') {
+            return bridge_mail_accounts($db, $actor);
+        }
+        if ($method === 'GET' && preg_match('#\A/mail/status/([^/]+)\z#', $route, $m)) {
+            return bridge_mail_status($db, $actor, rawurldecode($m[1]));
+        }
+        if ($method === 'POST' && $route === '/mail/record-sync') {
+            return bridge_mail_record_sync($db, $actor, $body);
         }
         throw new \ErpInputError('Unknown bridge endpoint: ' . $route, 404);
     }, $exclusive);

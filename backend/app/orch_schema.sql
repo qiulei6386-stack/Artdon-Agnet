@@ -265,3 +265,55 @@ CREATE TABLE IF NOT EXISTS wf_quote_audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wf_quote_audit_qid ON wf_quote_audit_logs (quote_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS wf_email_tasks (
+    id SERIAL PRIMARY KEY,
+    email_uid TEXT UNIQUE NOT NULL,
+    task_id INTEGER REFERENCES wf_tasks(id) ON DELETE SET NULL,
+    quote_id INTEGER REFERENCES wf_quotations(id) ON DELETE SET NULL,
+    gz_quote_id TEXT NOT NULL DEFAULT '',
+    gz_quote_number TEXT NOT NULL DEFAULT '',
+    customer_id INTEGER,
+    customer_code TEXT NOT NULL DEFAULT '',
+    customer_name TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT 'en',
+    account_id TEXT NOT NULL DEFAULT 'legacy-1',
+    sender_email TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL DEFAULT '',
+    to_email TEXT NOT NULL DEFAULT '',
+    cc_emails TEXT NOT NULL DEFAULT '',
+    bcc_emails TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    greeting TEXT NOT NULL DEFAULT '',
+    body_text TEXT NOT NULL DEFAULT '',
+    body_html TEXT NOT NULL DEFAULT '',
+    signature TEXT NOT NULL DEFAULT '',
+    followup_suggestion TEXT NOT NULL DEFAULT '',
+    attachments_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    safety_check_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    delivery_mode TEXT NOT NULL DEFAULT 'immediate' CHECK (delivery_mode IN ('immediate', 'scheduled', 'local_work_hours')),
+    customer_timezone TEXT NOT NULL DEFAULT 'UTC',
+    scheduled_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending_review', 'approved', 'queued', 'sending', 'sent', 'failed', 'unknown', 'cancelled')),
+    approved_by TEXT NOT NULL DEFAULT '',
+    approved_at TIMESTAMPTZ,
+    gz_intent_id TEXT NOT NULL DEFAULT '',
+    provider_message_id TEXT NOT NULL DEFAULT '',
+    provider_receipt TEXT NOT NULL DEFAULT '',
+    sent_copy_state TEXT NOT NULL DEFAULT '',
+    sent_at TIMESTAMPTZ,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    last_error TEXT NOT NULL DEFAULT '',
+    gz_sync_status TEXT NOT NULL DEFAULT 'not_synced' CHECK (gz_sync_status IN ('not_synced', 'pending', 'acked', 'failed')),
+    gz_customer_followup_id BIGINT,
+    gz_quote_followup_id BIGINT,
+    gz_synced_at TIMESTAMPTZ,
+    gz_sync_error TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_email_tasks_quote ON wf_email_tasks (quote_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_wf_email_tasks_queue ON wf_email_tasks (status, scheduled_at, id);
