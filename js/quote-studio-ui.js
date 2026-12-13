@@ -226,13 +226,16 @@ function renderHistoryTab(GZQ){
 }
 
 function renderShell(GZQ){
-  const st=GZQ.status,statTxt=st&&st.bom_count?`🟢 ${st.bom_count} BOM${st.visual_count?` · 图库 ${st.visual_count} 款`:''} · ${st.priced_components}/${st.component_count} 物料 · ${st.customer_count||0} 客户（USD=${st.usd_rate} / EUR=${st.eur_rate}）`:'⏳ 广州库连接中…';
+  const st=GZQ.status,sb=(st&&st.supplier_bridge)||{};
+  const supTxt=sb.supplier_products?` · 第三方灯具 ${sb.supplier_products} 款(${sb.supplier_docs||0}资料)`:(sb.supplier_docs?` · 供应商资料 ${sb.supplier_docs} 份`:'');
+  const statTxt=st&&st.bom_count?`🟢 ${st.bom_count} 自有BOM${supTxt}${st.visual_count?` · 图库 ${st.visual_count} 款`:''} · ${st.priced_components}/${st.component_count} 物料 · ${st.customer_count||0} 客户（USD=${st.usd_rate} / EUR=${st.eur_rate}）`:'⏳ 广州库连接中…';
   return `<div class="qz-hd"><h2>💰 智能报价工作台（广州 ERP 同款）</h2>
     <div class="qz-tabs">
       <button type="button" class="${GZQ.tab==='work'?'on':''}" data-qz="tab:work">📝 报价工作台</button>
       <button type="button" class="${GZQ.tab==='hist'?'on':''}" data-qz="tab:hist">📋 已保存报价单 (${(GZQ.quotes||[]).length})</button>
     </div>
     <span class="qz-stat">${statTxt}</span><span class="sp"></span>
+    <button type="button" class="sm" data-qz="openSupBridge">📚 第三方资料库</button>
     <button type="button" class="sm" data-qz="refresh">↻ 刷新广州库</button>
     <button type="button" class="ghost" data-qz="close" aria-label="关闭">✕</button>
   </div>

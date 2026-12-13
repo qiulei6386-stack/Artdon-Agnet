@@ -66,7 +66,9 @@ function syncQuoteNodes(){
     const stLbl=last&&last.gz_status==='approved'?'✅广州已批':last&&last.gz_status==='review'?'🔍广州审中':last&&last.gz_quote_number?last.gz_quote_number:'待推广州';
     Object.assign(N.appr,{status:last&&last.gz_status==='approved'?'done':'review',label:stLbl,progress:1});
   }else if(N.cmd){
-    Object.assign(N.cmd,{status:'review',label:`已同步 ${GZQ.status.bom_count} BOM`,progress:1});
+    const sb=(GZQ.status&&GZQ.status.supplier_bridge)||{};
+    const supTag=sb.supplier_products?` · 第三方 ${sb.supplier_products} 款`:(sb.supplier_docs?` · 资料 ${sb.supplier_docs} 份`:'');
+    Object.assign(N.cmd,{status:'review',label:`已同步 ${GZQ.status.bom_count} BOM${supTag}`,progress:1});
   }
 }
 
@@ -187,6 +189,7 @@ async function onModalClick(e){
   if(b.dataset.act){e.stopPropagation();if(A[b.dataset.act])A[b.dataset.act](b.dataset.v);return;}
   const act=b.dataset.qz,v=b.dataset.v;
   if(act==='close')return closeModal();
+  if(act==='openSupBridge'){closeModal();if(window.ORCH)window.ORCH.open('bridge');return;}
   if(act&&act.startsWith('tab:')){GZQ.tab=act.slice(4);return renderModal();}
   if(act==='refresh'){await loadMeta(true);return toast('已刷新广州 BOM 与易飞物料库');}
   if(act==='parseCmd')return runParse(($('#qzCmd')&&$('#qzCmd').value)||GZQ.cmdText);

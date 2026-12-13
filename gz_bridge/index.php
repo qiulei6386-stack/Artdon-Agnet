@@ -78,6 +78,13 @@ try {
         if ($method === 'GET' && $route === '/health') {
             $caps = DocumentsPolicy::caps($actor);
             $cos = new DocumentsCos();
+            $safeCount = static function (PDO $db, string $sql): int {
+                try {
+                    return (int) $db->query($sql)->fetchColumn();
+                } catch (\Throwable $e) {
+                    return 0;
+                }
+            };
             return [
                 'ok' => true,
                 'bridge_version' => 'v1',
@@ -86,11 +93,14 @@ try {
                 'actor' => $actor['username'] ?? '',
                 'capabilities' => ['docs_view' => (bool) ($caps['view'] ?? false), 'price_view' => (bool) ($caps['priceView'] ?? false)],
                 'counts' => [
-                    'customers' => (int) $db->query('SELECT COUNT(*) FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL')->fetchColumn(),
-                    'supplier_docs' => (int) $db->query("SELECT COUNT(*) FROM supplier_documents WHERE status='active' AND deleted_at IS NULL")->fetchColumn(),
-                    'param_values' => (int) $db->query("SELECT COUNT(*) FROM supplier_doc_param_values WHERE status <> 'rejected'")->fetchColumn(),
-                    'search_chunks' => (int) $db->query('SELECT COUNT(*) FROM supplier_doc_search_chunks')->fetchColumn(),
-                    'preview_assets' => (int) $db->query('SELECT COUNT(*) FROM supplier_doc_preview_assets')->fetchColumn(),
+                    'customers' => $safeCount($db, 'SELECT COUNT(*) FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL'),
+                    'supplier_docs' => $safeCount($db, "SELECT COUNT(*) FROM supplier_documents WHERE status='active' AND deleted_at IS NULL"),
+                    'supplier_products' => $safeCount($db, 'SELECT COUNT(*) FROM supplier_product_index WHERE is_active = 1'),
+                    'supplier_variants' => $safeCount($db, 'SELECT COUNT(*) FROM supplier_product_variants'),
+                    'supplier_prices' => $safeCount($db, 'SELECT COUNT(*) FROM supplier_product_prices WHERE is_current = 1'),
+                    'param_values' => $safeCount($db, "SELECT COUNT(*) FROM supplier_doc_param_values WHERE status <> 'rejected'"),
+                    'search_chunks' => $safeCount($db, 'SELECT COUNT(*) FROM supplier_doc_search_chunks'),
+                    'preview_assets' => $safeCount($db, 'SELECT COUNT(*) FROM supplier_doc_preview_assets'),
                 ],
                 'server_time_utc' => gmdate('c'),
             ];
