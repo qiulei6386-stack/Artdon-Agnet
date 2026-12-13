@@ -12,6 +12,7 @@ require_once $erpRoot . '/centers/documents/bootstrap.php';
 require_once __DIR__ . '/bridge_auth.php';
 require_once __DIR__ . '/bridge_crm.php';
 require_once __DIR__ . '/bridge_suppliers.php';
+require_once __DIR__ . '/bridge_suppliers_extract.php';
 require_once __DIR__ . '/bridge_quote_rules.php';
 
 use Artdon\Centers\Base\AccessContext;
@@ -87,6 +88,9 @@ try {
         }
         if ($method === 'POST' && $route === '/suppliers/search') {
             return bridge_suppliers_search($db, $actor, $body);
+        }
+        if ($method === 'POST' && $route === '/suppliers/extract-candidates') {
+            return bridge_suppliers_extract_candidates($db, $actor, $body);
         }
         if ($method === 'GET' && preg_match('#\A/suppliers/documents/([a-zA-Z0-9_-]+)\z#', $route, $m)) {
             return bridge_supplier_doc_detail($db, $actor, $m[1]);

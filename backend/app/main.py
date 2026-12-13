@@ -32,6 +32,7 @@ from .routes_alerts import router as alerts_router
 from .routes_mail_inbound import router as mail_inbound_router
 from .routes_funnel import router as funnel_router
 from .routes_orch import router as orch_router
+from .routes_sourcing import router as sourcing_router
 from .mail_reply import router as mail_reply_router
 from .mail_inbound import ensure_schema as ensure_mail_schema
 from .alerts import ensure_schema as ensure_alert_schema
@@ -104,6 +105,7 @@ app.include_router(ppt_router)
 app.include_router(gz_quote_router)
 app.include_router(gz_quote_sync_router)
 app.include_router(gz_bridge_router)
+app.include_router(sourcing_router)
 app.include_router(research_router)
 app.include_router(users_router)
 app.include_router(user_admin_router)

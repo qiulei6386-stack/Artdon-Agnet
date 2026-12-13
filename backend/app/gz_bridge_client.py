@@ -196,6 +196,10 @@ async def gz_get_supplier_doc(actor: str, version_id: str) -> dict[str, Any]:
     return await bridge_request("GET", f"/suppliers/documents/{urllib.parse.quote(version_id, safe='')}", actor=actor)
 
 
+async def gz_extract_candidates(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/suppliers/extract-candidates", actor=actor, json_body=payload, timeout=30.0)
+
+
 async def gz_fetch_supplier_asset(actor: str, version_id: str, kind: str, slot: str) -> dict[str, Any]:
     v = urllib.parse.quote(version_id, safe="")
     k = urllib.parse.quote(kind, safe="")

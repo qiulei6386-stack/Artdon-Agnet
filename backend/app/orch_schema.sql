@@ -159,3 +159,40 @@ CREATE TABLE IF NOT EXISTS wf_gz_sync_outbox (
 
 CREATE INDEX IF NOT EXISTS idx_wf_bridge_audit_created ON wf_bridge_audit_logs (created_at DESC, ok);
 CREATE INDEX IF NOT EXISTS idx_wf_gz_outbox_status ON wf_gz_sync_outbox (status, next_retry_at, created_at);
+
+CREATE TABLE IF NOT EXISTS wf_sourcing_candidates (
+    id SERIAL PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES wf_tasks(id) ON DELETE CASCADE,
+    temp_product_id TEXT NOT NULL,
+    supplier_code TEXT NOT NULL DEFAULT '',
+    supplier_name TEXT NOT NULL DEFAULT '',
+    supplier_model TEXT NOT NULL DEFAULT '',
+    product_name TEXT NOT NULL DEFAULT '',
+    source_doc_id TEXT NOT NULL DEFAULT '',
+    source_version_id TEXT NOT NULL DEFAULT '',
+    source_title TEXT NOT NULL DEFAULT '',
+    source_location TEXT NOT NULL DEFAULT '',
+    data_version TEXT NOT NULL DEFAULT 'v1',
+    match_tier TEXT NOT NULL DEFAULT 'near_match' CHECK (match_tier IN ('exact', 'near_match', 'alternative', 'manual')),
+    match_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    hard_checks_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    differences_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recommendation_reason TEXT NOT NULL DEFAULT '',
+    specs_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    images_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    purchase_price NUMERIC(12, 4),
+    price_currency TEXT NOT NULL DEFAULT 'CNY',
+    tax_note TEXT NOT NULL DEFAULT '',
+    moq INTEGER,
+    lead_time_days TEXT NOT NULL DEFAULT '',
+    price_valid_until TEXT NOT NULL DEFAULT '',
+    price_valid_status TEXT NOT NULL DEFAULT 'unverified',
+    review_status TEXT NOT NULL DEFAULT 'candidate',
+    selected BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    data_card_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_sourcing_cand_task ON wf_sourcing_candidates (task_id, selected DESC, match_score DESC, id ASC);

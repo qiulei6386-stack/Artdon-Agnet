@@ -9,19 +9,17 @@ import uuid
 from typing import Any
 from .db import pool
 from .events import emit_event
-from .gz_bridge_client import (
-    build_supplier_query_from_req,
-    gz_search_customers,
-    gz_search_suppliers,
-    is_bridge_configured,
-    resolve_bridge_actor,
-)
 from .model_router import _redis, invoke_model
 from .orch_store import get_task_detail, list_agents
+from .sourcing_nodes import SOURCING_HANDLERS
 
 _ACTIVE_TASKS: set[int] = set()
 
 PRESET_FLOWS: dict[str, dict[str, Any]] = {
+    "sourcing_match_flow": {
+        "label": "阶段3智能选型闭环（规划 → 需求确认 → 广州检索 → 智能选型对比 → 产品数据卡）",
+        "steps": ["orchestrator", "requirement", "product_search", "product_matching", "product_data"],
+    },
     "requirement_demo": {
         "label": "阶段2联通闭环（规划 → 需求解析 → 人工确认 → 广州CRM/供应商检索）",
         "steps": ["orchestrator", "requirement", "product_search"],
@@ -120,63 +118,10 @@ async def _run_stage_pending(task: dict, node: dict, ctx: dict, _snap: dict) -> 
     }
 
 
-async def _run_product_search(task: dict, _node: dict, ctx: dict, _snap: dict) -> dict[str, Any]:
-    if not is_bridge_configured():
-        return {
-            "output": {"stage_status": "bridge_not_configured", "message": "广州安全桥接未配置，无法执行跨服检索"},
-            "model_res": {"provider": "gz-bridge", "model": "novlight-v1", "latency_ms": 0, "tokens_in": 0, "tokens_out": 0, "thoughts_tokens": 0, "cost_usd": 0.0},
-        }
-    t0 = time.monotonic()
-    actor = resolve_bridge_actor(task.get("created_by") or "")
-    req_json = ctx.get("requirements") or ctx.get("requirement") or {}
-    cust_q = str(req_json.get("customer_name") or ctx.get("customer_name") or task.get("customer_name") or "").strip()
-
-    crm_matches: list[dict[str, Any]] = []
-    if cust_q:
-        crm_res = await gz_search_customers(actor, q=cust_q, limit=5)
-        crm_matches = (crm_res.get("data") or {}).get("items") or []
-    ctx["gz_crm_candidates"] = crm_matches
-
-    sq = build_supplier_query_from_req(req_json, task.get("input_text") or "")
-    sup_res = await gz_search_suppliers(actor, sq)
-    sdata = sup_res.get("data") or {}
-    docs = sdata.get("docs") or []
-    ctx["gz_supplier_search"] = {
-        "query": sq,
-        "total_matched": int(sdata.get("total_matched") or 0),
-        "relaxed_fallback": bool(sdata.get("relaxed_fallback")),
-        "docs": [
-            {
-                "document_id": d.get("document_id"),
-                "version_id": d.get("version_id"),
-                "title": d.get("title"),
-                "supplier_code": d.get("supplier_code"),
-                "supplier_name": d.get("supplier_name"),
-                "match_label": d.get("match_label"),
-                "param_hits_count": len(d.get("param_values") or []),
-                "preview_assets": (d.get("preview_assets") or [])[:4],
-            }
-            for d in docs
-        ],
-    }
-    ms = int((time.monotonic() - t0) * 1000)
-    return {
-        "output": {
-            "crm_matches": [{"id": c.get("id"), "code": c.get("code"), "name": c.get("name"), "level": c.get("level"), "owner_name": c.get("owner_name")} for c in crm_matches],
-            "supplier_query": sq,
-            "total_matched": int(sdata.get("total_matched") or 0),
-            "relaxed_fallback": bool(sdata.get("relaxed_fallback")),
-            "price_hidden": bool(sdata.get("price_hidden")),
-            "top_docs": ctx["gz_supplier_search"]["docs"],
-        },
-        "model_res": {"provider": "gz-bridge", "model": "novlight-v1", "latency_ms": ms, "tokens_in": 0, "tokens_out": 0, "thoughts_tokens": 0, "cost_usd": 0.0},
-    }
-
-
 HANDLERS = {
     "orchestrator": _run_orchestrator,
     "requirement": _run_requirement,
-    "product_search": _run_product_search,
+    **SOURCING_HANDLERS,
 }
 
 
