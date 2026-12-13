@@ -110,7 +110,7 @@ def ensure_orch_schema() -> None:
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (policy_key) DO NOTHING""",
                     pol,
                 )
-            cur.execute("UPDATE wf_agents SET require_human_approval=TRUE WHERE agent_key='validation' AND updated_at = created_at")
+            cur.execute("UPDATE wf_agents SET require_human_approval=TRUE WHERE agent_key='validation' AND updated_by='system'")
         conn.commit()
 
 
