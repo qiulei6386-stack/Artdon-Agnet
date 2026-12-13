@@ -134,5 +134,11 @@ html[data-theme=light] .qt-ok{background:#ecfdf5;color:#065f46}
 .em-att{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:rgba(15,23,42,.55);font-size:11px;color:var(--fg)}
 .em-preview{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;color:#0f172a}
 html[data-theme=light] .em-item,html[data-theme=light] .em-att{background:#fff;color:#0f172a}
+.qq-shots{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px dashed var(--line);border-radius:8px;min-height:58px;align-items:center}
+.qq-shot{position:relative;width:54px;height:54px;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.qq-shot img{width:100%;height:100%;object-fit:cover}
+.qq-shot button{position:absolute;top:1px;right:1px;width:16px;height:16px;padding:0;border-radius:50%;font-size:10px;line-height:14px;background:rgba(0,0,0,.72);color:#fff;border:0;cursor:pointer}
+.qq-add{display:inline-flex;align-items:center;justify-content:center;height:54px;padding:0 12px;border:1px dashed #38bdf8;border-radius:6px;color:#38bdf8;font-size:12px;cursor:pointer}
+.qq-pipe{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 @media(max-width:1080px){.qt-3col,.em-2col{grid-template-columns:1fr;overflow-y:auto}.qt-col,.em-col{overflow:visible}}
 @media(max-width:860px){.or-split{grid-template-columns:1fr;grid-template-rows:240px 1fr}.or-left{border-right:0;border-bottom:1px solid var(--line)}.or-form,.br-grid,.src-grid{grid-template-columns:1fr}}
