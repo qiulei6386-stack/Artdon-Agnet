@@ -81,7 +81,8 @@ def update_quotation(quote_id: int, patch: dict[str, Any]) -> dict[str, Any] | N
         "margin_target_pct", "min_margin_pct", "tax_rate_pct", "header_id", "bank_id", "terms_id",
         "payment_terms", "delivery_terms", "trade_terms", "valid_until", "packaging_fee",
         "freight_fee", "other_fee", "subtotal", "grand_total", "total_cost_quote", "avg_margin_pct",
-        "status", "pdf_path", "excel_path", "approved_by",
+        "status", "pdf_path", "excel_path", "approved_by", "approved_at",
+        "gz_quote_id", "gz_quote_number", "gz_sync_status", "gz_synced_at", "gz_sync_error",
     }
     jsons = {"lines_json", "rules_snapshot_json", "validation_json", "locked_snapshot_json"}
     sets: list[str] = []
@@ -105,3 +106,25 @@ def update_quotation(quote_id: int, patch: dict[str, Any]) -> dict[str, Any] | N
 
 def save_quote_files(quote_id: int, pdf_path: str, excel_path: str) -> dict[str, Any] | None:
     return update_quotation(quote_id, {"pdf_path": pdf_path, "excel_path": excel_path})
+
+
+def log_quote_audit(
+    quote_id: int, task_id: int | None, version: int, action: str, actor: str,
+    note: str = "", diff: dict[str, Any] | None = None,
+) -> None:
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO wf_quote_audit_logs (quote_id, task_id, version, action, actor, note, diff_json)
+               VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb)""",
+            (quote_id, task_id, int(version or 1), action[:48], actor[:64], (note or "")[:500], json.dumps(diff or {}, ensure_ascii=False)),
+        )
+        conn.commit()
+
+
+def list_quote_audit(quote_id: int, limit: int = 40) -> list[dict[str, Any]]:
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT * FROM wf_quote_audit_logs WHERE quote_id = %s ORDER BY id DESC LIMIT %s",
+            (quote_id, max(1, min(100, int(limit)))),
+        )
+        return cur.fetchall()

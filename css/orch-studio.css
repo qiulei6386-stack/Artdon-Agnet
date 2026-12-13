@@ -124,4 +124,7 @@ html[data-theme=light] .qt-grid input,html[data-theme=light] .qt-grid select,htm
 html[data-theme=light] .qt-err{background:#fef2f2;color:#b91c1c}
 html[data-theme=light] .qt-warn{background:#fffbeb;color:#92400e}
 html[data-theme=light] .qt-ok{background:#ecfdf5;color:#065f46}
+.qt-3col{flex:1;min-height:0;display:grid;grid-template-columns:245px minmax(0,1fr) 315px;gap:10px;padding:12px 14px;overflow:hidden}
+.qt-col{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px}
+@media(max-width:1080px){.qt-3col{grid-template-columns:1fr;overflow-y:auto}.qt-col{overflow:visible}}
 @media(max-width:860px){.or-split{grid-template-columns:1fr;grid-template-rows:240px 1fr}.or-left{border-right:0;border-bottom:1px solid var(--line)}.or-form,.br-grid,.src-grid{grid-template-columns:1fr}}

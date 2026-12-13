@@ -245,3 +245,23 @@ CREATE TABLE IF NOT EXISTS wf_quotations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wf_quotations_task ON wf_quotations (task_id, version DESC, id DESC);
+
+ALTER TABLE wf_quotations ADD COLUMN IF NOT EXISTS gz_quote_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE wf_quotations ADD COLUMN IF NOT EXISTS gz_quote_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE wf_quotations ADD COLUMN IF NOT EXISTS gz_sync_status TEXT NOT NULL DEFAULT 'not_synced';
+ALTER TABLE wf_quotations ADD COLUMN IF NOT EXISTS gz_synced_at TIMESTAMPTZ;
+ALTER TABLE wf_quotations ADD COLUMN IF NOT EXISTS gz_sync_error TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS wf_quote_audit_logs (
+    id SERIAL PRIMARY KEY,
+    quote_id INTEGER NOT NULL REFERENCES wf_quotations(id) ON DELETE CASCADE,
+    task_id INTEGER,
+    version INTEGER NOT NULL DEFAULT 1,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    diff_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wf_quote_audit_qid ON wf_quote_audit_logs (quote_id, id DESC);

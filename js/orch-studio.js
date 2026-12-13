@@ -5,7 +5,7 @@ const SAPI=window.__slApi,UI=window.__orchUI,BR=window.__orchBridge,SR=window.__
 const {B,api}=SAPI;
 
 const ST={
-  open:false,tab:'tasks',busy:false,q:'',flowKey:'sourcing_quote_flow',custDraft:'',inputDraft:'',
+  open:false,tab:'tasks',busy:false,q:'',flowKey:'sourcing_quote_sync_flow',custDraft:'',inputDraft:'',
   agents:[],policies:[],providers:[],flows:{},stats:{},tasks:[],taskDet:null,nodeStep:null,
   selAgent:'orchestrator',agentDraft:null,isNewAgent:false,promptVers:[],testRes:null,poll:null,
 };
@@ -71,7 +71,7 @@ function render(){
       <button class="sm" data-or="refresh">↻ 刷新</button>
       <button class="ghost" data-or="close" aria-label="关闭">✕</button>
     </div>
-    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='sourcing'&&SR?SR.render(ST,render,()=>loadAll(true)):ST.tab==='quote'&&QTW?QTW.render(ST,render):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
+    <div class="or-body">${ST.tab==='tasks'?UI.renderTasksTab(ST):ST.tab==='sourcing'&&SR?SR.render(ST,render,()=>loadAll(true)):ST.tab==='quote'&&QTW?QTW.render(ST,render,()=>loadAll(true)):ST.tab==='agents'?UI.renderAgentsTab(ST):ST.tab==='bridge'&&BR?BR.render(render):UI.renderModelsTab(ST)}</div>`;
   if(ST.tab==='bridge'&&BR)BR.hydrateThumbs(box);
   if(ST.tab==='sourcing'&&SR)SR.hydrateThumbs(box);
   if(ST.tab==='quote'&&QTW)QTW.hydrateThumbs(box);
@@ -113,10 +113,10 @@ async function onClick(e){
   const b=e.target.closest('[data-or]');if(!b)return;
   const v=b.dataset.or;
   if(v==='close')return close();
-  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);if(ST.tab==='sourcing'&&SR)SR.loadTask(SR.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='quote'&&QTW)QTW.loadTask(QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id),render);return toast('已刷新调度中心');}
+  if(v==='refresh'){await loadAll(false);if(ST.tab==='bridge'&&BR)BR.loadOverview(render);if(ST.tab==='sourcing'&&SR)SR.loadTask(SR.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));if(ST.tab==='quote'&&QTW)QTW.loadTask(QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id),render,()=>loadAll(true));return toast('已刷新调度中心');}
   if(v.startsWith('openSourcing:')){ST.tab='sourcing';const tid=+v.slice(13);if(SR)SR.loadTask(tid,render,()=>loadAll(true));render();return;}
-  if(v.startsWith('openQuote:')){ST.tab='quote';const tid=+v.slice(10);if(QTW)QTW.loadTask(tid,render);render();return;}
-  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);if(ST.tab==='sourcing'&&SR){const tid=SR.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)SR.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='quote'&&QTW){const tid=QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)QTW.loadTask(tid,render);}render();return;}
+  if(v.startsWith('openQuote:')){ST.tab='quote';const tid=+v.slice(10);if(QTW)QTW.loadTask(tid,render,()=>loadAll(true));render();return;}
+  if(v.startsWith('tab:')){ST.tab=v.slice(4);if(ST.tab==='agents'&&ST.selAgent)loadPrompts(ST.selAgent);if(ST.tab==='bridge'&&BR&&!BR.hasData())BR.loadOverview(render);if(ST.tab==='sourcing'&&SR){const tid=SR.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)SR.loadTask(tid,render,()=>loadAll(true));}if(ST.tab==='quote'&&QTW){const tid=QTW.getTaskId()||(ST.taskDet&&ST.taskDet.id)||(ST.tasks[0]&&ST.tasks[0].id);if(tid)QTW.loadTask(tid,render,()=>loadAll(true));}render();return;}
   if(v.startsWith('selNode:')){ST.nodeStep=+v.slice(8);render();return;}
   if(v.startsWith('selAgent:')){
     ST.isNewAgent=false;ST.selAgent=v.slice(9);

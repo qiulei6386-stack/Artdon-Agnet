@@ -215,6 +215,14 @@ async def gz_reserve_quote_number(actor: str, customer_code: str, prefix: str = 
     return await bridge_request("POST", "/quote/reserve-number", actor=actor, json_body={"customer_code": customer_code, "prefix": prefix})
 
 
+async def gz_sync_quote(actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return await bridge_request("POST", "/quote/sync", actor=actor, json_body=payload, timeout=30.0)
+
+
+async def gz_get_quote_sync_status(actor: str, gz_quote_id_or_number: str) -> dict[str, Any]:
+    return await bridge_request("GET", f"/quote/sync/{urllib.parse.quote(gz_quote_id_or_number, safe='')}", actor=actor)
+
+
 def bridge_audit_summary(limit: int = 30) -> dict[str, Any]:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
