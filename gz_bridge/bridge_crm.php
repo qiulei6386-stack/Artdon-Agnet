@@ -95,12 +95,17 @@ function bridge_crm_search(PDO $db, array $actor, array $query): array
 
     if ($q !== '') {
         $lk = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-        $sql .= " AND (c.name LIKE ? OR c.name_en LIKE ? OR c.code LIKE ? OR c.website LIKE ?
-                  OR EXISTS(SELECT 1 FROM customer_contacts ct WHERE ct.customer_id=c.id AND (ct.email LIKE ? OR ct.name LIKE ?)))";
+        $sql .= " AND (c.name LIKE ? OR c.name_en LIKE ? OR CAST(c.code AS CHAR CHARACTER SET utf8mb4) LIKE ? OR c.website LIKE ?
+                  OR EXISTS(SELECT 1 FROM customer_contacts ct WHERE ct.customer_id=c.id AND (ct.email LIKE ? OR ct.name LIKE ?))";
         array_push($params, $lk, $lk, $lk, $lk, $lk, $lk);
+        if (preg_match('/\b(LEGACY-\d+|(?:EX|CN)\d{2,6})\b/i', $q, $cm)) {
+            $sql .= " OR CAST(c.code AS CHAR CHARACTER SET utf8mb4) = ?";
+            $params[] = strtoupper($cm[1]);
+        }
+        $sql .= ')';
     }
     if ($country !== '') {
-        $sql .= ' AND upper(c.country_code) = ?';
+        $sql .= ' AND upper(CAST(c.country_code AS CHAR CHARACTER SET utf8mb4)) = ?';
         $params[] = $country;
     }
     if ($level !== '') {
