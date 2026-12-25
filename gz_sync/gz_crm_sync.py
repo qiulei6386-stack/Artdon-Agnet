@@ -9,6 +9,7 @@ import time
 import urllib.request
 
 from gz_research_media import download_lead_research_media
+from gz_research_requests import process_research_requests
 
 TOKYO_API = os.environ.get("TOKYO_API_BASE", "https://raxlio.com/api/v1").rstrip("/")
 SYNC_TOKEN = os.environ.get("ERP_SYNC_TOKEN", "")
@@ -140,6 +141,10 @@ def main() -> None:
             except Exception as exc:
                 last_index_sync = now - INDEX_SYNC_SEC + 60.0
                 print(f"[gz-crm-sync] customer-index error: {exc}", file=sys.stderr, flush=True)
+        try:
+            process_research_requests(api_call)
+        except Exception as exc:
+            print(f"[gz-crm-sync] research-req error: {exc}", file=sys.stderr, flush=True)
         try:
             run_once()
         except Exception as exc:

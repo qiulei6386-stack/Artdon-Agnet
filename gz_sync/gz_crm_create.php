@@ -127,7 +127,8 @@ if (!$existing && $email !== '') {
 }
 
 if ($existing) {
-    if ($reviewNote !== '') {
+    $fromGzSelf = trim((string) ($lead['source'] ?? '')) === '广州CRM自建';
+    if ($reviewNote !== '' && !$fromGzSelf) {
         $row = erp_query($db, "SELECT c.*, cp.profile_json FROM customers c LEFT JOIN customer_profiles cp ON cp.customer_id=c.id WHERE c.id=? LIMIT 1", [(int) $existing['id']])->fetch(PDO::FETCH_ASSOC);
         if ($row) {
             $newRemark = merge_review_note((string) ($row['remark'] ?? ''), $reviewNote);
