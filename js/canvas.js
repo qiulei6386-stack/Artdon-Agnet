@@ -109,14 +109,14 @@ function render(){
     const dCls=bgRun.length?'run':w.cls,dHeld=bgRun.length?false:w.held;
     const dTxt=bgRun.length?(bgRun.length>1?`运行中 (${bgRun.length} 家)`:bgRun[0].txt):w.txt;
     const dTk=bgRun.length?`正在为 ${bgRun[0].f.label}${bgRun.length>1?` 等 ${bgRun.length} 家`:''} 执行${l.name}`:taskLine(w);
-    const dN=bgRun.length?bgRun[0].n:w.n;
+    const dN=(bgRun.length&&bgRun[0].n)||w.n;
     if(dCls==='run')activeRun[id]=true;
     const c='node st-'+dCls+(dHeld?' held':'')+(sel?' sel':'');
     if(r._c!==c){r._c=c;r.el.className=c+dg;r.bd.className='badge s-'+dCls;}
     const mi=window.AGENT_RECS?window.AGENT_RECS.modelInfo(id,d):null;
     if(mi){setText(r.ty,mi.label);if(r.ty._tt!==mi.full){r.ty._tt=mi.full;r.ty.title=mi.full;}const tc='ty m-'+mi.cls;if(r.ty._cl!==tc){r.ty._cl=tc;r.ty.className=tc;}}
     setText(r.bd,dTxt);setText(r.tk,dTk);if(r.tk._tt!==r.tk._t){r.tk._tt=r.tk._t;r.tk.title=r.tk._t;}
-    const pc=Math.round(dN.progress*100);setText(r.pc,(dN.status==='running'&&!dHeld?pc+'%':'')+(dN.attempt>1?' 第'+dN.attempt+'次':''));
+    const pc=Math.round(((dN&&dN.progress)||0)*100);setText(r.pc,(dN.status==='running'&&!dHeld?pc+'%':'')+(dN.attempt>1?' 第'+dN.attempt+'次':''));
     r.go.hidden=(dCls==='run');
     const bw=(dN.status==='idle'||dN.status==='queued'?0:pc)+'%';if(r._w!==bw){r._w=bw;r.bar.style.width=bw;}
     /* 其他客户停在此节点的提示点 */
@@ -140,7 +140,7 @@ function render(){
   renderTop(sc,f);renderSide(sc,f);renderPop(sc,f,vs);renderLog(sc);renderDock();
   fxNodes(sc,f,vs);fxUI();
 }
-function others(sc,f,id){const r=[];for(const x of sc.flows){if(x===f)continue;const w=vw(sc,x,id);if(['running','queued','wait','review','failed'].includes(w.n.status))r.push({f:x,cls:w.cls,txt:w.txt});}return r;}
+function others(sc,f,id){const r=[];for(const x of sc.flows){if(x===f)continue;const w=vw(sc,x,id);if(['running','queued','wait','review','failed'].includes(w.n.status))r.push({f:x,cls:w.cls,txt:w.txt,n:w.n});}return r;}
 function stageOf(sc,f){for(const id of sc.order){const d=sc.defs[id];if(d.kind==='res'||d.agg)continue;const w=vw(sc,f,id);if(w.n.status!=='done')return w.n.status==='idle'&&id==='cmd'?'等待指令':`${sc.lay[id].name} · ${w.txt}`;}return '流程已完成';}
 function todo(){const r=[];for(const k in S.scenes){const sc=S.scenes[k];for(const f of sc.flows)for(const id of sc.order){const n=f.nodes[id];if(n&&(n.status==='review'||n.status==='failed'))r.push({sc,f,id,n});}}return r;}
 function renderTop(sc,f){
