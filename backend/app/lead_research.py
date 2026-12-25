@@ -13,6 +13,7 @@ from .db import pool
 from .deep_crawler import deep_crawl_company_site
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
+from .research_live import finish_live, report_stage, start_live
 from .free_intel_service import REGISTRY_HINTS, fetch_free_deep_intel, merge_free_intel
 from .gemini_guard import (
     check_grounding_budget, log_gemini_usage, parse_gemini_usage, post_gemini_generate, thinking_gen_config,
@@ -245,26 +246,32 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
             cur.execute("UPDATE crm_leads SET research_status = 'running', updated_at = NOW() WHERE id = %s", (lead_id,))
         conn.commit()
 
-    await emit_event("lead", "research", lead_id, "run", f"开始深度背调：{lead['name']}（抓取官网产品/案例 + 全网检索）")
+    start_live(lead_id, lead["name"])
     try:
+        await report_stage(lead_id, 1, "抓取官网", "正在抓取官网产品与项目案例", 12)
         site_url = lead["domain"] or (lead.get("profile_json") or {}).get("site", {}).get("v") or ""
         img_dir = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}"
         crawled = await deep_crawl_company_site(site_url, img_dir)
+        await report_stage(lead_id, 2, "全网检索", "正在通过 Gemini 检索全网公开情报", 32)
         ext_text, web_sources, ext_extra = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
         matched = pick_matching_products(lead, limit=3)
+        await report_stage(lead_id, 3, "AI 分析", "正在综合分析画像与 Artdon 产品匹配度", 52)
         research = await synthesize_dossier_with_llm(lead, crawled, ext_text, web_sources, matched)
+        await report_stage(lead_id, 4, "抓街景图", "正在抓取 Google 街景与展厅实拍", 68)
         sv = await fetch_lead_streetview(lead, (research.get("company_profile") or {}).get("headquarters_address") or "", img_dir)
         research["streetview"] = sv
         cp_obj = research.setdefault("company_profile", {})
         if not cp_obj.get("headquarters_address") and sv.get("formatted_address"):
             cp_obj["headquarters_address"] = sv["formatted_address"]
         old_hunter = ((lead.get("research_json") or {}).get("social_intel") or {}).get("hunter")
+        await report_stage(lead_id, 5, "工商社媒", "正在核查工商信息、PDF 目录与社媒决策人", 82)
         intel, free_intel = await asyncio.gather(
             fetch_lead_social_intel(lead, crawled.get("socials") or [], include_hunter=int(research.get("fit_score") or 0) >= 85, existing_hunter=old_hunter, external_socials=ext_extra.get("socials")),
             fetch_free_deep_intel(lead, crawled.get("pdf_urls") or [], external_registry=ext_extra),
         )
         merge_social_intel(research, intel)
         merge_free_intel(research, free_intel)
+        await report_stage(lead_id, 6, "生成 PDF", "正在生成图文 A4 中文背调 PDF", 92)
         pdf_path = generate_lead_dossier_pdf(lead, research)
 
         cv = research["contacts_verified"]
@@ -314,8 +321,10 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
                     (json.dumps({"error": err_msg}, ensure_ascii=False), lead_id),
                 )
             conn.commit()
-        await emit_event("lead", "research", lead_id, "fail", f"背调失败（{lead['name']}）：{err_msg}")
+        await emit_event("lead", "research", lead_id, "fail", f"背调失败（{lead['name']}）：{err_msg}", payload={"lead_id": lead_id, "name": lead["name"], "error": err_msg})
         raise
+    finally:
+        finish_live(lead_id)
 
 
 async def run_batch_research(lead_ids: list[int]) -> None:

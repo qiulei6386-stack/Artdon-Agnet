@@ -56,7 +56,7 @@ function ptrEnd(){
   if(!ptr)return;const p=ptr;ptr=null;stage.classList.remove('pan');if(p.el)p.el.classList.remove('drag','resizing-node');
   if(p.resize&&p.moved){saveNodeScale(cur().id,p.id,p.node.s);if(window.WF)WF.saveLayout();toast(`${p.node.name}：${Math.round(p.node.s*100)}%`);return;}
   if(p.node&&p.moved){if(window.WF)WF.saveLayout();return;}
-  if(!p.moved){S.inboxOpen=false;if(p.id)S.sel=p.id;}
+  if(!p.moved){S.inboxOpen=false;if(p.id){if(typeof window.__focusRunningOnNode==='function')window.__focusRunningOnNode(p.id);S.sel=p.id;}}
 }
 stage.addEventListener('dblclick',e=>{
   const rz=e.target.closest('.n-rz');if(!rz)return;const ne=rz.closest('.node');if(!ne)return;

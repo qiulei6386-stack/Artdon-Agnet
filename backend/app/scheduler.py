@@ -104,6 +104,8 @@ async def scheduler_loop() -> None:
         await rs_recover()
         from .ga_engine import recover_after_restart as ga_recover
         await ga_recover()
+        from .research_live import recover_stale_lead_research
+        await recover_stale_lead_research(on_startup=True)
     except Exception:
         pass
     while not _stop_event.is_set():
@@ -112,6 +114,8 @@ async def scheduler_loop() -> None:
             await watchdog()
             from .rs_engine import watchdog as rs_watchdog
             await rs_watchdog()
+            from .research_live import recover_stale_lead_research
+            await recover_stale_lead_research(on_startup=False)
             await sweep_auto_research()
             from .outreach_sender import dispatch_due_outreach
             await dispatch_due_outreach()
