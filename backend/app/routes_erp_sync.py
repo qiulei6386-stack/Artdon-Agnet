@@ -189,7 +189,7 @@ def get_crm_outbox(_tok: str = Depends(require_sync_token)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT id, name, country, city, domain, email, phone, contact, ai_note,
+                """SELECT id, name, country, city, domain, email, phone, contact, source, ai_note,
                           review_note, customer_level, profile_json, research_json,
                           gz_owner_name, gz_customer_uuid, gz_customer_code,
                           research_status, dossier_pdf_path, researched_at

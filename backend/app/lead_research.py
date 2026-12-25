@@ -34,7 +34,7 @@ def _extract_json_obj(text: str) -> dict[str, Any] | None:
         return None
 
 
-async def external_search_company_gemini(name: str, domain: str, country: str, city: str) -> tuple[str, list[dict[str, str]], dict[str, Any]]:
+async def external_search_company_gemini(name: str, domain: str, country: str, city: str, address: str = "", note: str = "") -> tuple[str, list[dict[str, str]], dict[str, Any]]:
     allowed, used, limit = check_grounding_budget()
     if not allowed:
         return (f"已达今日 Gemini 联网搜索上限（{used}/{limit} 次），本次背调仅基于官网抓取与免费情报完成。", [], {})
@@ -49,8 +49,10 @@ async def external_search_company_gemini(name: str, domain: str, country: str, c
     model = prov["default_model"] or "gemini-3.8-flash"
     loc = f"{city}, {country}" if city else country
     reg_hint = REGISTRY_HINTS.get((country or "").strip().lower(), "Search public business registry for official company registration ID, legal representative, incorporation date, and status.")
+    hint_lines = "".join(x for x in [f"Known address: {address}\n" if address else "", f"CRM research note: {note}\n" if note else ""] if x)
     prompt = (
         f"Use Google Search to research B2B lighting company '{name}' (website: {domain}, location: {loc}).\n"
+        f"{hint_lines}"
         f"Report ONLY verified facts found in search results (leave unknown strings \"\" and unknown lists []). Include:\n"
         f"1. Overview: business model, founding year, headquarters/showroom address, brands carried, decision makers.\n"
         f"2. Lighting projects/installations, recent hiring (designer/sales/engineer), and lighting tenders.\n"
@@ -253,12 +255,14 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
         img_dir = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}"
         crawled = await deep_crawl_company_site(site_url, img_dir)
         await report_stage(lead_id, 2, "全网检索", "正在通过 Gemini 检索全网公开情报", 32)
-        ext_text, web_sources, ext_extra = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"])
+        crm_addr = str(((lead.get("profile_json") or {}).get("address") or {}).get("v") or "").strip()
+        crm_note = str(lead.get("review_note") or "").strip()
+        ext_text, web_sources, ext_extra = await external_search_company_gemini(lead["name"], lead["domain"], lead["country"], lead["city"], crm_addr, crm_note)
         matched = pick_matching_products(lead, limit=3)
         await report_stage(lead_id, 3, "AI 分析", "正在综合分析画像与 Artdon 产品匹配度", 52)
         research = await synthesize_dossier_with_llm(lead, crawled, ext_text, web_sources, matched)
         await report_stage(lead_id, 4, "抓街景图", "正在抓取 Google 街景与展厅实拍", 68)
-        sv = await fetch_lead_streetview(lead, (research.get("company_profile") or {}).get("headquarters_address") or "", img_dir)
+        sv = await fetch_lead_streetview(lead, (research.get("company_profile") or {}).get("headquarters_address") or crm_addr, img_dir)
         research["streetview"] = sv
         cp_obj = research.setdefault("company_profile", {})
         if not cp_obj.get("headquarters_address") and sv.get("formatted_address"):

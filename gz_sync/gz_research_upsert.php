@@ -140,5 +140,23 @@ function upsert_customer_research_dossier(PDO $db, int $customerId, array $lead)
         [$customerId, $leadId ?: null, $fitGrade, $fitScore, $custLevel, $execSum, $fitReason, $revNote, $aiNote, $dossierJson, $pdfPublicId, $imgCount, $researchedAt]
     );
 
+    if (gz_res_table_exists($db, 'customer_research_requests')) {
+        $doneProg = json_encode([
+            'step' => 6,
+            'total_steps' => 6,
+            'stage_short' => '已完成',
+            'stage' => '背调报告、PDF 与图片已同步入库',
+            'pct' => 100,
+        ], JSON_UNESCAPED_UNICODE);
+        erp_query(
+            $db,
+            "UPDATE customer_research_requests
+             SET status='done', tokyo_lead_id=COALESCE(tokyo_lead_id, ?), progress_json=?,
+                 error_message='', completed_at=UTC_TIMESTAMP(6), updated_at=UTC_TIMESTAMP(6)
+             WHERE customer_id=? AND status IN ('queued','dispatched','running')",
+            [$leadId ?: null, $doneProg, $customerId]
+        );
+    }
+
     return ['dossier_saved' => true, 'pdf' => ($pdfPublicId !== null), 'images' => $imgCount];
 }

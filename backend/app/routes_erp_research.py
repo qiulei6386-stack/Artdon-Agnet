@@ -1,19 +1,30 @@
-"""Sync-token-protected deep-research PDF, photo, and backfill endpoints for Guangzhou CRM."""
+"""Sync-token-protected deep-research PDF, photo, backfill, and CRM-trigger endpoints."""
+import asyncio
 from datetime import datetime
+import json
 from pathlib import Path
 import re
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from .auth import require_sync_token
 from .config import settings
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
+from .events import emit_event
+from .lead_research import run_deep_research
+from .research_live import list_live
 
 router = APIRouter(prefix="/api/v1", tags=["erp-research-sync"])
 
 _IMG_RE = re.compile(r"(?:[cpg]|sv|gp|gm)\d{1,3}\.jpg")
 _KIND_ORDER = {"streetview": 0, "place": 1, "case": 2, "product": 3, "gallery": 4, "other": 5}
+_FREE_MAIL_HOSTS = {
+    "gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com",
+    "icloud.com", "qq.com", "163.com", "126.com", "foxmail.com", "protonmail.com",
+}
+_URL_RE = re.compile(r"(?:https?://|www\.)[A-Za-z0-9.-]+\.[A-Za-z]{2,}", re.I)
 
 
 def _fallback_kind(filename: str) -> str:
@@ -185,3 +196,130 @@ def list_research_backfill(
             )
             rows = [enrich_outbox_lead(r) for r in cur.fetchall()]
     return {"leads": rows}
+
+
+class CrmResearchReq(BaseModel):
+    gz_request_id: str = ""
+    gz_customer_uuid: str = ""
+    gz_customer_code: str = ""
+    name: str
+    name_en: str = ""
+    country: str = ""
+    city: str = ""
+    domain: str = ""
+    email: str = ""
+    phone: str = ""
+    contact: str = ""
+    address: str = ""
+    owner_name: str = "SUKIE"
+    note: str = ""
+
+
+def _clean_host(raw: str) -> str:
+    s = re.sub(r"^https?://", "", (raw or "").strip().lower()).split("/", 1)[0].split("?", 1)[0].split(":", 1)[0].strip(".")
+    s = s[4:] if s.startswith("www.") else s
+    return s if ("." in s and " " not in s) else ""
+
+
+def _derive_domain(domain: str, email: str, note: str) -> str:
+    dom = _clean_host(domain)
+    if dom:
+        return dom
+    m = _URL_RE.search(note or "")
+    if m and (dom := _clean_host(m.group(0))):
+        return dom
+    eh = _clean_host(email.split("@", 1)[1]) if "@" in (email or "") else ""
+    return eh if (eh and eh not in _FREE_MAIL_HOSTS) else ""
+
+
+@router.post("/erp/research-requests")
+async def trigger_crm_research(req: CrmResearchReq, _tok: str = Depends(require_sync_token)):
+    name = (req.name or req.name_en or "").strip()[:160]
+    if not name:
+        raise HTTPException(status_code=400, detail="客户名称不能为空")
+    gz_uuid, gz_code = req.gz_customer_uuid.strip()[:60], req.gz_customer_code.strip()[:40]
+    country, city = (req.country or "").strip()[:60] or "未知", (req.city or "").strip()[:60]
+    email, phone = (req.email or "").strip().lower()[:160], (req.phone or "").strip()[:80]
+    contact, address = (req.contact or "").strip()[:100], (req.address or "").strip()[:260]
+    owner_name, note = (req.owner_name or "SUKIE").strip()[:60] or "SUKIE", (req.note or "").strip()[:500]
+    dom, live_map, created = _derive_domain(req.domain, email, note), list_live(), False
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            row = None
+            for sql, arg in [
+                ("SELECT * FROM crm_leads WHERE gz_customer_uuid = %s ORDER BY id DESC LIMIT 1", gz_uuid),
+                ("SELECT * FROM crm_leads WHERE gz_customer_code = %s ORDER BY id DESC LIMIT 1", gz_code),
+                ("SELECT * FROM crm_leads WHERE domain <> '' AND lower(domain) = %s ORDER BY id DESC LIMIT 1", dom),
+                ("SELECT * FROM crm_leads WHERE lower(name) = lower(%s) ORDER BY id DESC LIMIT 1", name),
+            ]:
+                if not row and arg:
+                    cur.execute(sql, (arg,))
+                    row = cur.fetchone()
+            if row:
+                lid = int(row["id"])
+                if str(lid) in live_map:
+                    return {"lead_id": lid, "research_status": "running", "already_running": True, "created_lead": False}
+                prof = dict(row.get("profile_json") or {})
+                for k, v in [("address", address), ("site", dom), ("email", email), ("phone", phone), ("contact", contact)]:
+                    if v:
+                        prof[k] = {"v": v, "c": "f"}
+                cur.execute(
+                    """UPDATE crm_leads
+                       SET domain = COALESCE(NULLIF(%s,''), domain), email = COALESCE(NULLIF(%s,''), email),
+                           phone = COALESCE(NULLIF(%s,''), phone), contact = COALESCE(NULLIF(%s,''), contact),
+                           country = CASE WHEN country IN ('','未知') AND %s <> '未知' THEN %s ELSE country END,
+                           city = COALESCE(NULLIF(%s,''), city),
+                           gz_customer_uuid = COALESCE(NULLIF(%s,''), gz_customer_uuid),
+                           gz_customer_code = COALESCE(NULLIF(%s,''), gz_customer_code),
+                           gz_owner_name = COALESCE(NULLIF(%s,''), gz_owner_name),
+                           review_note = CASE WHEN %s <> '' THEN %s ELSE review_note END,
+                           in_crm = TRUE, status = 'confirmed', gz_sync_status = 'synced', gz_sync_error = '',
+                           profile_json = %s::jsonb, research_status = 'running', updated_at = NOW()
+                       WHERE id = %s""",
+                    (dom, email, phone, contact, country, country, city, gz_uuid, gz_code, owner_name,
+                     note, note, json.dumps(prof, ensure_ascii=False), lid),
+                )
+            else:
+                prof = {k: {"v": v, "c": "f" if v else "u"} for k, v in
+                        [("name", name), ("site", dom), ("country", country), ("email", email),
+                         ("phone", phone), ("contact", contact), ("address", address)]}
+                cur.execute(
+                    """INSERT INTO crm_leads
+                       (name, country, city, tz_offset, lang, domain, email, phone, contact, source, status,
+                        in_crm, gz_sync_status, gz_customer_uuid, gz_customer_code, gz_owner_name,
+                        review_note, profile_json, research_status, updated_at)
+                       VALUES (%s,%s,%s,0,'英语',%s,%s,%s,%s,'广州CRM自建','confirmed',
+                               TRUE,'synced',%s,%s,%s,%s,%s::jsonb,'running',NOW())
+                       RETURNING id""",
+                    (name, country, city, dom, email, phone, contact, gz_uuid, gz_code, owner_name,
+                     note, json.dumps(prof, ensure_ascii=False)),
+                )
+                lid, created = int(cur.fetchone()["id"]), True
+        conn.commit()
+    asyncio.create_task(run_deep_research(lid))
+    await emit_event("lead", "research", lid, "run", f"收到广州CRM背调指令：{name}（{gz_code or '自建客户'}）")
+    return {"lead_id": lid, "research_status": "running", "already_running": False, "created_lead": created}
+
+
+@router.get("/erp/research-requests/{lead_id}/status")
+def get_crm_research_status(lead_id: int, _tok: str = Depends(require_sync_token)):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, name, research_status, gz_sync_status, researched_at,
+                          COALESCE(research_json->>'error', '') AS err
+                   FROM crm_leads WHERE id = %s""",
+                (lead_id,),
+            )
+            row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    ra = row.get("researched_at")
+    return {
+        "lead_id": int(row["id"]),
+        "research_status": row["research_status"],
+        "gz_sync_status": row["gz_sync_status"],
+        "error": row.get("err") or "",
+        "researched_at": ra.isoformat() if isinstance(ra, datetime) else None,
+        "live": list_live().get(str(lead_id)),
+    }
