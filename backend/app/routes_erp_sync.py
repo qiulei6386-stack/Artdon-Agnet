@@ -7,6 +7,7 @@ from .auth import require_sync_token, require_user, require_perm
 from .db import pool
 from .events import emit_event
 from .gz_crm_index import gz_crm_index_stats, sync_gz_customers_snapshot
+from .routes_erp_research import enrich_outbox_lead
 
 router = APIRouter(prefix="/api/v1", tags=["erp-sync"])
 
@@ -190,12 +191,13 @@ def get_crm_outbox(_tok: str = Depends(require_sync_token)):
             cur.execute(
                 """SELECT id, name, country, city, domain, email, phone, contact, ai_note,
                           review_note, customer_level, profile_json, research_json,
-                          gz_owner_name, gz_customer_uuid, gz_customer_code
+                          gz_owner_name, gz_customer_uuid, gz_customer_code,
+                          research_status, dossier_pdf_path, researched_at
                    FROM crm_leads
                    WHERE in_crm = TRUE AND gz_sync_status = 'pending' AND status <> 'dropped'
                    ORDER BY id ASC LIMIT 20"""
             )
-            return {"leads": cur.fetchall()}
+            return {"leads": [enrich_outbox_lead(r) for r in cur.fetchall()]}
 
 
 @router.post("/erp/crm-outbox/{lead_id}/ack")

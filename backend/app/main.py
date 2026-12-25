@@ -17,6 +17,7 @@ from .routes_ppt import router as ppt_router
 from .routes_gz_quote import router as gz_quote_router
 from .routes_gz_quote_sync import router as gz_quote_sync_router
 from .routes_docs import router as docs_router
+from .routes_erp_research import router as erp_research_router
 from .routes_erp_sync import router as erp_router
 from .routes_quotes import router as quotes_router
 from .routes_outreach import router as outreach_router
@@ -99,6 +100,7 @@ app.include_router(mail_reply_router)
 
 app.include_router(auth_llm_router)
 app.include_router(erp_router)
+app.include_router(erp_research_router)
 app.include_router(quotes_router)
 app.include_router(outreach_router)
 app.include_router(whatsapp_router)
