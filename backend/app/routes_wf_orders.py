@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_sync_token, require_user
+from .auth import require_perm, require_sync_token, require_user
 from .gz_bridge_client import BridgeError
 from .wf_email_store import list_approved_quotes_brief
 from .wf_followup_store import list_followups
@@ -70,7 +70,7 @@ def api_get_wf_order(handoff_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/wf-orders/prepare")
-def api_prepare_wf_order(req: OrderPrepareReq, user: dict = Depends(require_user)):
+def api_prepare_wf_order(req: OrderPrepareReq, user: dict = Depends(require_perm("agent_order_prepare"))):
     try:
         row = create_or_get_order_handoff(
             req.quote_id, _actor_name(user),
@@ -82,7 +82,7 @@ def api_prepare_wf_order(req: OrderPrepareReq, user: dict = Depends(require_user
 
 
 @router.post("/wf-orders/{handoff_id}/confirm")
-def api_confirm_wf_order(handoff_id: int, req: OrderConfirmReq, user: dict = Depends(require_user)):
+def api_confirm_wf_order(handoff_id: int, req: OrderConfirmReq, user: dict = Depends(require_perm("agent_order_handoff"))):
     try:
         row = confirm_order_handoff(
             handoff_id, _actor_name(user),
@@ -94,7 +94,7 @@ def api_confirm_wf_order(handoff_id: int, req: OrderConfirmReq, user: dict = Dep
 
 
 @router.post("/wf-orders/{handoff_id}/gz-import")
-async def api_gz_one_click_import(handoff_id: int, req: GzImportReq, user: dict = Depends(require_user)):
+async def api_gz_one_click_import(handoff_id: int, req: GzImportReq, user: dict = Depends(require_perm("agent_order_handoff"))):
     try:
         return await execute_gz_one_click_import(
             handoff_id, _actor_name(user), gz_operator_confirmed=req.gz_operator_confirmed,

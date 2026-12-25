@@ -68,7 +68,7 @@ def api_list_mailboxes(user: dict = Depends(require_user)):
 
 
 @router.post("/outreach/mailboxes")
-def api_add_mailbox(req: MailboxCreateReq, user: dict = Depends(require_user)):
+def api_add_mailbox(req: MailboxCreateReq, user: dict = Depends(require_perm("agent_outreach_mailbox"))):
     email_addr = req.email.strip().lower()
     if "@" not in email_addr or " " in email_addr:
         raise HTTPException(status_code=400, detail="发件邮箱格式无效")
@@ -101,7 +101,7 @@ def api_add_mailbox(req: MailboxCreateReq, user: dict = Depends(require_user)):
 
 
 @router.patch("/outreach/mailboxes/{mid}")
-def api_patch_mailbox(mid: int, req: MailboxPatchReq, user: dict = Depends(require_user)):
+def api_patch_mailbox(mid: int, req: MailboxPatchReq, user: dict = Depends(require_perm("agent_outreach_mailbox"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM outreach_mailboxes WHERE id = %s", (mid,))
@@ -127,7 +127,7 @@ def api_patch_mailbox(mid: int, req: MailboxPatchReq, user: dict = Depends(requi
 
 
 @router.delete("/outreach/mailboxes/{mid}")
-def api_delete_mailbox(mid: int, user: dict = Depends(require_user)):
+def api_delete_mailbox(mid: int, user: dict = Depends(require_perm("agent_outreach_mailbox"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT source FROM outreach_mailboxes WHERE id = %s", (mid,))
@@ -148,7 +148,7 @@ async def api_list_templates(user: dict = Depends(require_user)):
 
 
 @router.post("/outreach/templates/regenerate")
-async def api_regen_template(req: TemplateRegenReq, user: dict = Depends(require_user)):
+async def api_regen_template(req: TemplateRegenReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
     pnames: list[str] = []
     if req.product_slugs:
         with pool.connection() as conn:

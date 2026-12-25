@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .auth import require_user
+from .auth import require_perm, require_user
 from .gz_bridge_client import resolve_bridge_actor
 from .orch_engine import approve_node
 from .orch_store import get_task_detail
@@ -98,7 +98,7 @@ def get_quote_detail(quote_id: int, _user: dict = Depends(require_user)):
 
 
 @router.patch("/{quote_id}")
-def patch_quote(quote_id: int, body: QuotePatchReq, user: dict = Depends(require_user)):
+def patch_quote(quote_id: int, body: QuotePatchReq, user: dict = Depends(require_perm("agent_quote_create"))):
     cur = get_quotation(quote_id)
     if not cur:
         raise HTTPException(status_code=404, detail="报价单不存在")
@@ -161,7 +161,7 @@ def patch_quote(quote_id: int, body: QuotePatchReq, user: dict = Depends(require
 
 
 @router.post("/{quote_id}/generate-files")
-async def generate_quote_files(quote_id: int, user: dict = Depends(require_user)):
+async def generate_quote_files(quote_id: int, user: dict = Depends(require_perm("agent_quote_create"))):
     q = get_quotation(quote_id)
     if not q:
         raise HTTPException(status_code=404, detail="报价单不存在")
@@ -211,7 +211,7 @@ def get_outbox_list(task_id: int | None = None, limit: int = 40, _user: dict = D
 
 
 @router.post("/outbox/{outbox_id}/retry")
-async def retry_outbox_api(outbox_id: int, user: dict = Depends(require_user)):
+async def retry_outbox_api(outbox_id: int, user: dict = Depends(require_perm("agent_quote_submit"))):
     return await dispatch_outbox_item(outbox_id, resolve_bridge_actor(user), audit_actor=user["sub"])
 
 
@@ -221,7 +221,7 @@ def get_quote_audit_api(quote_id: int, _user: dict = Depends(require_user)):
 
 
 @router.post("/{quote_id}/submit")
-def submit_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_user)):
+def submit_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_perm("agent_quote_submit"))):
     try:
         return _pack(submit_quote(quote_id, user["sub"], body.note))
     except ValueError as exc:
@@ -229,7 +229,7 @@ def submit_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(
 
 
 @router.post("/{quote_id}/reject")
-def reject_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_user)):
+def reject_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_perm("can_approve_quote"))):
     try:
         return _pack(reject_quote(quote_id, user["sub"], body.reason or body.note))
     except ValueError as exc:
@@ -237,7 +237,7 @@ def reject_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(
 
 
 @router.post("/{quote_id}/approve")
-async def approve_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_user)):
+async def approve_quote_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_perm("can_approve_quote"))):
     try:
         res = await approve_and_sync_quote(quote_id, user["sub"], resolve_bridge_actor(user), note=body.note, target_action=body.target_action)
     except ValueError as exc:
@@ -252,7 +252,7 @@ async def approve_quote_api(quote_id: int, body: ReviewActionReq, user: dict = D
 
 
 @router.post("/{quote_id}/new-version")
-async def new_quote_version_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_user)):
+async def new_quote_version_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_perm("agent_quote_create"))):
     try:
         nq = await create_quote_revision(quote_id, user["sub"], resolve_bridge_actor(user), reason=body.reason or body.note)
         return _pack(nq)
@@ -261,7 +261,7 @@ async def new_quote_version_api(quote_id: int, body: ReviewActionReq, user: dict
 
 
 @router.post("/{quote_id}/sync-gz")
-async def sync_quote_gz_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_user)):
+async def sync_quote_gz_api(quote_id: int, body: ReviewActionReq, user: dict = Depends(require_perm("agent_quote_submit"))):
     q = get_quotation(quote_id)
     if not q:
         raise HTTPException(status_code=404, detail="报价单不存在")

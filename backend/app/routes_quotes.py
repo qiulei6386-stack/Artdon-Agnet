@@ -6,7 +6,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user, require_perm
+from .auth import require_any_perm, require_perm, require_user
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -79,7 +79,7 @@ def _recompute_quote_fields(row: dict) -> dict:
 
 
 @router.post("/quotes/parse")
-async def parse_quote_cmd(req: ParseReq, user: dict = Depends(require_user)):
+async def parse_quote_cmd(req: ParseReq, user: dict = Depends(require_perm("agent_quote_create"))):
     parsed = parse_command(req.command)
     parsed_by = "rules"
     sys_p = "你是报价指令解析器。只输出一个 JSON 对象，不要其它文字。"
@@ -111,7 +111,7 @@ async def parse_quote_cmd(req: ParseReq, user: dict = Depends(require_user)):
 
 
 @router.post("/quotes")
-async def create_quote(req: QuoteCreateReq, user: dict = Depends(require_user)):
+async def create_quote(req: QuoteCreateReq, user: dict = Depends(require_perm("agent_quote_create"))):
     comp = _recompute_quote_fields(req.model_dump())
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -160,7 +160,7 @@ def get_quote(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.patch("/quotes/{quote_id}")
-async def patch_quote(quote_id: int, req: QuotePatchReq, user: dict = Depends(require_user)):
+async def patch_quote(quote_id: int, req: QuotePatchReq, user: dict = Depends(require_perm("agent_quote_create"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -196,7 +196,7 @@ async def patch_quote(quote_id: int, req: QuotePatchReq, user: dict = Depends(re
 
 
 @router.post("/quotes/{quote_id}/submit")
-async def submit_quote(quote_id: int, user: dict = Depends(require_user)):
+async def submit_quote(quote_id: int, user: dict = Depends(require_perm("agent_quote_submit"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -260,7 +260,7 @@ def download_quote_pdf(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/quotes/{quote_id}/confirm")
-async def confirm_quote_order(quote_id: int, user: dict = Depends(require_user)):
+async def confirm_quote_order(quote_id: int, user: dict = Depends(require_any_perm("agent_order_prepare", "agent_order_handoff"))):
     idem_key = f"order:quote:{quote_id}"
     with pool.connection() as conn:
         with conn.cursor() as cur:

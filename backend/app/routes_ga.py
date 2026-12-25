@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from . import ga_files as F
-from .auth import require_user
+from .auth import require_perm, require_user
 from .ga_chat import conv_of, turn
 from .ga_engine import create_task, retry_missing, revise
 from .ga_llm import CapError, q
@@ -64,12 +64,12 @@ def list_convs(search: str = "", user: dict = Depends(require_user)):
 
 
 @router.post("/conversations")
-def new_conv(body: dict[str, Any], user: dict = Depends(require_user)):
+def new_conv(body: dict[str, Any], user: dict = Depends(require_perm("agent_gpt_chat"))):
     return q("INSERT INTO agent_conversations (owner, title) VALUES (%s,%s) RETURNING id, title, updated_at", (me(user), (body.get("title") or "新对话")[:80]), one=True)
 
 
 @router.patch("/conversations/{cid}")
-def rename(cid: int, body: dict[str, Any], user: dict = Depends(require_user)):
+def rename(cid: int, body: dict[str, Any], user: dict = Depends(require_perm("agent_gpt_chat"))):
     try:
         conv_of(me(user), cid)
     except PermissionError:
@@ -82,7 +82,7 @@ def rename(cid: int, body: dict[str, Any], user: dict = Depends(require_user)):
 
 
 @router.delete("/conversations/{cid}")
-def delete_conv(cid: int, user: dict = Depends(require_user)):
+def delete_conv(cid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
     try:
         conv_of(me(user), cid)
     except PermissionError:
@@ -119,7 +119,7 @@ def _start(u: str, cid: int, content: str, mode: str, file_ids: list[int], edite
 
 
 @router.post("/conversations/{cid}/messages")
-async def send(cid: int, req: MsgReq, user: dict = Depends(require_user)):
+async def send(cid: int, req: MsgReq, user: dict = Depends(require_perm("agent_gpt_chat"))):
     try:
         conv_of(me(user), cid)
     except PermissionError:
@@ -135,14 +135,14 @@ def _msg(u: str, mid: int) -> dict[str, Any]:
 
 
 @router.post("/messages/{mid}/stop")
-def stop(mid: int, user: dict = Depends(require_user)):
+def stop(mid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
     _msg(me(user), mid)
     q("UPDATE agent_messages SET stop_requested=TRUE WHERE id=%s", (mid,))
     return {"ok": True}
 
 
 @router.post("/messages/{mid}/regenerate")
-async def regenerate(mid: int, user: dict = Depends(require_user)):
+async def regenerate(mid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
     a = _msg(me(user), mid)
     um = q("SELECT * FROM agent_messages WHERE id=%s", (a["parent_id"],), one=True)
     q("UPDATE agent_messages SET superseded=TRUE WHERE id=%s", (mid,))
@@ -157,14 +157,14 @@ async def regenerate(mid: int, user: dict = Depends(require_user)):
 
 
 @router.post("/messages/{mid}/edit")
-async def edit(mid: int, req: MsgReq, user: dict = Depends(require_user)):
+async def edit(mid: int, req: MsgReq, user: dict = Depends(require_perm("agent_gpt_chat"))):
     m = _msg(me(user), mid)
     q("UPDATE agent_messages SET superseded=TRUE WHERE conversation_id=%s AND id >= %s", (m["conversation_id"], mid))
     return _sse(_start(me(user), m["conversation_id"], req.content, req.mode or m["mode"], _own_files(me(user), req.file_ids or m["file_ids"]), edited_from=mid))
 
 
 @router.post("/files")
-async def upload(file: UploadFile = File(...), user: dict = Depends(require_user)):
+async def upload(file: UploadFile = File(...), user: dict = Depends(require_perm("agent_gpt_chat"))):
     data = await file.read()
     try:
         row = F.save(me(user), file.filename or "upload.bin", data, "upload", mime=file.content_type or "")
@@ -183,7 +183,7 @@ def download(fid: int, user: dict = Depends(require_user)):
 
 
 @router.post("/tasks")
-async def new_task(req: TaskReq, user: dict = Depends(require_user)):
+async def new_task(req: TaskReq, user: dict = Depends(require_perm("agent_gpt_chat"))):
     if not req.goal.strip():
         raise HTTPException(status_code=400, detail="请写明目标")
     _own_files(me(user), req.input_file_ids)
@@ -209,13 +209,13 @@ def get_task(tid: int, user: dict = Depends(require_user)):
 
 
 @router.post("/tasks/{tid}/retry")
-async def retry(tid: int, user: dict = Depends(require_user)):
+async def retry(tid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
     _task(me(user), tid)
     return {"rerun": await retry_missing(tid)}
 
 
 @router.post("/tasks/{tid}/revise")
-async def revise_one(tid: int, body: dict[str, Any], user: dict = Depends(require_user)):
+async def revise_one(tid: int, body: dict[str, Any], user: dict = Depends(require_perm("agent_gpt_chat"))):
     _task(me(user), tid)
     try:
         out = await revise(tid, body.get("key", ""), body.get("instruction", ""))
@@ -225,14 +225,14 @@ async def revise_one(tid: int, body: dict[str, Any], user: dict = Depends(requir
 
 
 @router.post("/tasks/{tid}/cancel")
-def cancel(tid: int, user: dict = Depends(require_user)):
+def cancel(tid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
     _task(me(user), tid)
     q("UPDATE agent_tasks SET cancel_requested=TRUE WHERE id=%s", (tid,))
     return {"ok": True}
 
 
 @router.post("/tasks/{tid}/supply")
-async def supply(tid: int, body: dict[str, Any], user: dict = Depends(require_user)):
+async def supply(tid: int, body: dict[str, Any], user: dict = Depends(require_perm("agent_gpt_chat"))):
     t = _task(me(user), tid)
     ids = _own_files(me(user), [int(x) for x in body.get("file_ids") or []])
     q("UPDATE agent_tasks SET input_file_ids=%s::jsonb, goal=goal || %s, status='queued', question='', plan_json=CASE WHEN status='needs_input' THEN '[]'::jsonb ELSE plan_json END WHERE id=%s",
@@ -245,7 +245,7 @@ async def supply(tid: int, body: dict[str, Any], user: dict = Depends(require_us
 
 
 @router.post("/tasks/{tid}/handoff")
-def handoff(tid: int, body: dict[str, Any], user: dict = Depends(require_user)):
+def handoff(tid: int, body: dict[str, Any], user: dict = Depends(require_perm("agent_gpt_chat"))):
     t = _task(me(user), tid)
     ids = [int(x) for x in body.get("file_ids") or []]
     for fid in ids:

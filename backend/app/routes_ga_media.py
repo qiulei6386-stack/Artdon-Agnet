@@ -3,14 +3,14 @@ import io
 from fastapi import APIRouter, Depends, HTTPException
 from PIL import Image
 from . import ga_files as F
-from .auth import require_user
+from .auth import require_perm
 from .ga_llm import CapError, config, image_request
 
 router = APIRouter(prefix="/api/v1/agent", tags=["gpt-agent-media"])
 
 
 @router.post("/files/{fid}/upscale")
-async def upscale_agent_file(fid: int, user: dict = Depends(require_user)):
+async def upscale_agent_file(fid: int, user: dict = Depends(require_perm("agent_gpt_media"))):
     owner = str(user.get("sub"))
     try:
         row = F.get(owner, fid)

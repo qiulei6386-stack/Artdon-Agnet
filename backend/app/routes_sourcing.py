@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .auth import require_user
+from .auth import require_perm, require_user
 from .orch_engine import approve_node, retry_from_node
 from .orch_store import get_task_detail
 from .sourcing_matcher import score_candidate_deterministic
@@ -76,7 +76,7 @@ def get_task_candidates(task_id: int, _user: dict = Depends(require_user)):
 
 
 @router.patch("/candidates/{cand_id}")
-def patch_candidate(cand_id: int, body: CandidatePatch, _user: dict = Depends(require_user)):
+def patch_candidate(cand_id: int, body: CandidatePatch, _user: dict = Depends(require_perm("agent_sourcing_select"))):
     cur = get_candidate(cand_id)
     if not cur:
         raise HTTPException(status_code=404, detail="候选产品不存在")
@@ -103,7 +103,7 @@ def patch_candidate(cand_id: int, body: CandidatePatch, _user: dict = Depends(re
 
 
 @router.post("/tasks/{task_id}/candidates")
-def create_manual_candidate(task_id: int, body: ManualCandidateReq, _user: dict = Depends(require_user)):
+def create_manual_candidate(task_id: int, body: ManualCandidateReq, _user: dict = Depends(require_perm("agent_sourcing_select"))):
     det = get_task_detail(task_id)
     if not det:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -123,14 +123,14 @@ def create_manual_candidate(task_id: int, body: ManualCandidateReq, _user: dict 
 
 
 @router.delete("/candidates/{cand_id}")
-def remove_candidate(cand_id: int, _user: dict = Depends(require_user)):
+def remove_candidate(cand_id: int, _user: dict = Depends(require_perm("agent_sourcing_select"))):
     if not delete_candidate(cand_id):
         raise HTTPException(status_code=404, detail="候选产品不存在")
     return {"ok": True}
 
 
 @router.post("/tasks/{task_id}/confirm-selection")
-async def confirm_selection(task_id: int, user: dict = Depends(require_user)):
+async def confirm_selection(task_id: int, user: dict = Depends(require_perm("agent_sourcing_select"))):
     det = get_task_detail(task_id)
     if not det:
         raise HTTPException(status_code=404, detail="任务不存在")

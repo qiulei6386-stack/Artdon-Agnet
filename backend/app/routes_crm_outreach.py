@@ -35,7 +35,7 @@ class InboundMsgReq(BaseModel):
 
 
 @router.post("/leads/{lead_id}/outreach/draft")
-async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depends(require_user)):
+async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
@@ -49,7 +49,7 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
 
 
 @router.post("/leads/{lead_id}/onboard-and-draft")
-async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_user)):
+async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_perm("can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -104,12 +104,12 @@ async def mark_opt_out(lead_id: int) -> int:
 
 
 @router.post("/leads/{lead_id}/outreach/opt-out")
-async def opt_out(lead_id: int, user: dict = Depends(require_user)):
+async def opt_out(lead_id: int, user: dict = Depends(require_perm("agent_outreach_draft"))):
     return {"cancelled": await mark_opt_out(lead_id)}
 
 
 @router.post("/leads/{lead_id}/messages/inbound")
-async def inbound_message(lead_id: int, req: InboundMsgReq, user: dict = Depends(require_user)):
+async def inbound_message(lead_id: int, req: InboundMsgReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
     return await handle_inbound(lead_id, req.channel, req.body, req.attachment)
 
 

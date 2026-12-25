@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from .auth import require_perm
+from .auth import require_any_perm, require_perm
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -64,7 +64,7 @@ def _customer_text(m: dict[str, Any]) -> str:
 
 
 @router.post("/leads/{lead_id}/messages/{msg_id}/draft-reply")
-async def draft_reply(lead_id: int, msg_id: int, user: dict = Depends(require_perm("can_send_outreach"))):
+async def draft_reply(lead_id: int, msg_id: int, user: dict = Depends(require_any_perm("agent_outreach_draft", "can_send_outreach"))):
     m, lead = _load(lead_id, msg_id)
     with pool.connection() as conn, conn.cursor() as cur:
         mb = _mailbox(cur, m, lead_id)

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .disc_channels import METHODS, availability
 from .disc_channels_extra import hunter_quota
 from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge, normalize, summary_lines
@@ -83,7 +83,7 @@ def channels(user: dict = Depends(require_user)):
 
 
 @router.put("/discovery/channels/{channel}/credential")
-def set_channel_key(channel: str, body: dict[str, str], user: dict = Depends(require_user)):
+def set_channel_key(channel: str, body: dict[str, str], user: dict = Depends(require_perm("agent_discovery_channel"))):
     if channel not in ("youtube", "google_maps", "apollo", "hunter"):
         raise HTTPException(status_code=400, detail="不支持配置凭据的渠道")
     key = (body.get("api_key") or "").strip()
@@ -98,14 +98,14 @@ def list_presets(user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/presets")
-def create_preset(req: PresetReq, user: dict = Depends(require_user)):
+def create_preset(req: PresetReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
     cfg = _cfg(req.config)
     r = q("INSERT INTO discovery_presets (name, config_json) VALUES (%s, %s::jsonb) RETURNING *", (req.name.strip() or "未命名市场", json.dumps(cfg, ensure_ascii=False)), one=True)
     return {"id": r["id"], "name": r["name"], "config": r["config_json"]}
 
 
 @router.put("/discovery/presets/{preset_id}")
-def update_preset(preset_id: int, req: PresetReq, user: dict = Depends(require_user)):
+def update_preset(preset_id: int, req: PresetReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
     cfg = _cfg(req.config)
     r = q("UPDATE discovery_presets SET name=%s, config_json=%s::jsonb, updated_at=NOW() WHERE id=%s RETURNING *", (req.name.strip(), json.dumps(cfg, ensure_ascii=False), preset_id), one=True)
     if not r:
@@ -114,13 +114,13 @@ def update_preset(preset_id: int, req: PresetReq, user: dict = Depends(require_u
 
 
 @router.delete("/discovery/presets/{preset_id}")
-def delete_preset(preset_id: int, user: dict = Depends(require_user)):
+def delete_preset(preset_id: int, user: dict = Depends(require_perm("agent_discovery_plan"))):
     q("DELETE FROM discovery_presets WHERE id=%s RETURNING id", (preset_id,), one=True)
     return {"ok": True}
 
 
 @router.post("/discovery/preview")
-def preview(body: dict[str, Any], user: dict = Depends(require_user)):
+def preview(body: dict[str, Any], user: dict = Depends(require_perm("can_run_discovery"))):
     """Config summary shown before starting; nothing is saved or run."""
     if body.get("preset_id"):
         p = q("SELECT config_json FROM discovery_presets WHERE id=%s", (int(body["preset_id"]),), one=True)
@@ -145,7 +145,7 @@ def list_plans(user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/campaigns")
-def create_plan(req: PlanReq, user: dict = Depends(require_user)):
+def create_plan(req: PlanReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
     try:
         return save_plan(None, req.name.strip() or "未命名计划", _cfg(req.config), req.rule, req.enabled)
     except ValueError as exc:
@@ -153,7 +153,7 @@ def create_plan(req: PlanReq, user: dict = Depends(require_user)):
 
 
 @router.put("/discovery/campaigns/{plan_id}")
-def update_plan(plan_id: int, req: PlanReq, user: dict = Depends(require_user)):
+def update_plan(plan_id: int, req: PlanReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
     _plan_row(plan_id)
     try:
         return save_plan(plan_id, req.name.strip() or "未命名计划", _cfg(req.config), req.rule, req.enabled)
@@ -162,13 +162,13 @@ def update_plan(plan_id: int, req: PlanReq, user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/campaigns/{plan_id}/copy")
-def copy_plan(plan_id: int, user: dict = Depends(require_user)):
+def copy_plan(plan_id: int, user: dict = Depends(require_perm("agent_discovery_plan"))):
     row = _plan_row(plan_id)
     return save_plan(None, f"{row['name']}（副本）", normalize(row["config_json"]), row["rule_json"], False)
 
 
 @router.patch("/discovery/campaigns/{plan_id}")
-def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_user)):
+def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_perm("agent_discovery_plan"))):
     """Pause / resume / update quota / keyword patch."""
     row = _plan_row(plan_id)
     cfg = dict(row["config_json"] or {})
@@ -198,7 +198,7 @@ def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_user))
 
 
 @router.delete("/discovery/campaigns/{plan_id}")
-def archive_plan(plan_id: int, user: dict = Depends(require_user)):
+def archive_plan(plan_id: int, user: dict = Depends(require_perm("agent_discovery_plan"))):
     """Plans are archived, not deleted, so their runs keep pointing at a plan name."""
     q("UPDATE lead_search_campaigns SET archived=TRUE, enabled=FALSE, next_run_at=NULL WHERE id=%s RETURNING id", (plan_id,), one=True)
     return {"ok": True}

@@ -12,48 +12,14 @@ from urllib.parse import quote
 from cryptography.fernet import Fernet
 import segno
 from .config import settings
-
-ALL_PERMS = (
-    "can_manage_users",
-    "can_manage_llm",
-    "can_onboard_crm",
-    "can_approve_quote",
-    "can_send_outreach",
-    "can_run_discovery",
-    "can_run_research",
-    "can_edit_workflows",
-)
-
-ROLE_PERMS: dict[str, dict[str, bool]] = {
-    "super_admin": {p: True for p in ALL_PERMS},
-    "admin": {p: True for p in ALL_PERMS},
-    "manager": {
-        "can_manage_users": False, "can_manage_llm": False, "can_onboard_crm": True,
-        "can_approve_quote": True, "can_send_outreach": True, "can_run_discovery": True,
-        "can_run_research": True, "can_edit_workflows": True,
-    },
-    "sales": {
-        "can_manage_users": False, "can_manage_llm": False, "can_onboard_crm": False,
-        "can_approve_quote": False, "can_send_outreach": True, "can_run_discovery": True,
-        "can_run_research": True, "can_edit_workflows": True,
-    },
-    "engineer": {
-        "can_manage_users": False, "can_manage_llm": False, "can_onboard_crm": False,
-        "can_approve_quote": False, "can_send_outreach": False, "can_run_discovery": False,
-        "can_run_research": True, "can_edit_workflows": True,
-    },
-    "viewer": {p: False for p in ALL_PERMS},
-}
-
-PRIVILEGED_ROLES = {"super_admin", "admin", "manager"}
-PRIVILEGED_PERMS = {"can_manage_users", "can_manage_llm", "can_onboard_crm", "can_approve_quote"}
+from .rbac_catalog import ALL_PERMS, PRIVILEGED_PERMS, PRIVILEGED_ROLES, ROLE_PERMS, get_role_perms
 
 
 def effective_perms(user_row: dict[str, Any]) -> dict[str, bool]:
     role = user_row.get("role") or "viewer"
-    base = dict(ROLE_PERMS.get(role, ROLE_PERMS["viewer"]))
     if role == "super_admin":
         return {p: True for p in ALL_PERMS}
+    base = get_role_perms(role)
     overrides = user_row.get("permissions_json") or {}
     for k, v in overrides.items():
         if k in base and isinstance(v, bool):

@@ -5,7 +5,7 @@ import json
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .disc_config import CUSTOMER_TYPES, merge, normalize
 from .disc_engine import compute_stats, create_run, event, execute, retry_failed
@@ -86,7 +86,7 @@ def _plan_row(plan_id: int) -> dict[str, Any]:
 
 
 @router.post("/discovery/run")
-async def start_run(req: RunReq, user: dict = Depends(require_user)):
+async def start_run(req: RunReq, user: dict = Depends(require_perm("can_run_discovery"))):
     plan_id = req.plan_id or req.campaign_id
     if plan_id:
         base = _plan_row(plan_id)["config_json"]
@@ -121,7 +121,7 @@ def get_run(run_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/runs/batch")
-async def batch_runs(req: BatchRunReq, user: dict = Depends(require_user)):
+async def batch_runs(req: BatchRunReq, user: dict = Depends(require_perm("can_run_discovery"))):
     """Execute multiple scheduled plans and/or repeat multiple historical discovery runs."""
     started: list[int] = []
     errors: list[str] = []
@@ -178,7 +178,7 @@ async def batch_runs(req: BatchRunReq, user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/runs/{run_id}/retry")
-async def retry(run_id: int, user: dict = Depends(require_user)):
+async def retry(run_id: int, user: dict = Depends(require_perm("can_run_discovery"))):
     ids = await retry_failed(run_id)
     if not ids:
         raise HTTPException(status_code=400, detail="没有需要重试的失败渠道（或该运行仍在进行）")
@@ -194,7 +194,7 @@ def get_timeline(date_from: str = "", date_to: str = "", country: str = "", chan
 
 
 @router.post("/discovery/hits/{hit_id}/action")
-async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_user)):
+async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_perm("can_run_discovery"))):
     """Manual review of one source hit: confirm as new customer, merge into an existing one, mark irrelevant, or reopen."""
     h = q("SELECT * FROM discovery_hits WHERE id=%s", (hit_id,), one=True)
     if not h:
@@ -231,7 +231,7 @@ async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_u
 
 
 @router.post("/discovery/imports")
-async def import_links(req: ImportReq, user: dict = Depends(require_user)):
+async def import_links(req: ImportReq, user: dict = Depends(require_perm("can_run_discovery"))):
     """「导入」入口：销售手里的 LinkedIn 企业页链接，标为人工导入，走同样的核验与去重。"""
     if req.kind != "linkedin":
         raise HTTPException(status_code=400, detail="目前支持导入 LinkedIn 企业页链接；CSV 名单请用「批量导入名单」")
@@ -260,7 +260,7 @@ def discovery_history(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/discovery/target-search")
-async def target_search(req: TargetSearchReq, user: dict = Depends(require_user)):
+async def target_search(req: TargetSearchReq, user: dict = Depends(require_perm("can_run_discovery"))):
     items = [it.model_dump() for it in req.items if it.name.strip()]
     if not items and req.name.strip():
         items = [{"name": req.name, "country": req.country, "city": req.city, "website": req.website}]
@@ -273,7 +273,7 @@ async def target_search(req: TargetSearchReq, user: dict = Depends(require_user)
 async def target_extract_image(
     file: UploadFile = File(...),
     country: str = Form(""),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_perm("can_run_discovery")),
 ):
     data = await file.read()
     mime = (file.content_type or "image/png").strip()

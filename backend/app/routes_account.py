@@ -1,31 +1,24 @@
-"""Account self-service and admin helpers that complement routes_users / routes_user_admin (2FA, RBAC stay there):
-own password change, admin password reset with a one-time temporary password, and the role / permission matrix for the UI."""
+"""Account self-service and admin helpers: password change/reset and customizable Agent-grouped RBAC role matrix."""
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from .auth import create_jwt, hash_password, require_perm, require_user, verify_password
-from .auth_security import ALL_PERMS, ROLE_PERMS, log_audit
+from .auth_security import log_audit
 from .config import settings
 from .db import pool
+from .rbac_catalog import ROLE_LABEL, ROLE_ORDER, build_roles_payload, get_role_perms, reset_role_perms, save_role_perms
 from .routes_users import req_ip
 
 router = APIRouter(prefix="/api/v1", tags=["account"])
-ROLE_LABEL = {"super_admin": "超级管理员", "admin": "管理员", "manager": "主管", "sales": "外贸业务", "engineer": "工程技术", "viewer": "只读访客"}
-PERM_LABEL = {
-    "can_manage_users": ("系统", "账号管理：审批注册、改角色、停用、重置密码与 2FA"),
-    "can_manage_llm": ("系统", "模型密钥、任务路由与外部系统配置"),
-    "can_onboard_crm": ("客户", "确认线索入库（写入 CRM）"),
-    "can_approve_quote": ("审批", "审批报价与技术资料、补录物料成本"),
-    "can_send_outreach": ("客户", "批准对外发送开发信与回复"),
-    "can_run_discovery": ("客户", "运行客户搜索"),
-    "can_run_research": ("客户", "运行企业背调"),
-    "can_edit_workflows": ("画布", "编辑自己的工作流模板"),
-}
 
 
 class PasswordReq(BaseModel):
     old_password: str
     new_password: str
+
+
+class RolePermsUpdateReq(BaseModel):
+    perms: dict[str, bool]
 
 
 def check_password(pw: str) -> None:
@@ -35,9 +28,31 @@ def check_password(pw: str) -> None:
 
 @router.get("/auth/roles")
 def roles(user: dict = Depends(require_user)):
-    return {"roles": [{"key": r, "label": ROLE_LABEL.get(r, r)} for r in ROLE_PERMS],
-            "perms": [{"key": p, "group": PERM_LABEL[p][0], "label": PERM_LABEL[p][1], "roles": [r for r, m in ROLE_PERMS.items() if m.get(p)]} for p in ALL_PERMS],
-            "env_admin": settings.admin_user}
+    can_edit = bool((user.get("perms") or {}).get("can_manage_users"))
+    return build_roles_payload(settings.admin_user, can_edit=can_edit)
+
+
+@router.put("/auth/roles/{role}")
+def update_role_perms(role: str, req: RolePermsUpdateReq, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    if role not in ROLE_ORDER or role == "super_admin":
+        raise HTTPException(status_code=400, detail="无效角色或不可修改超级管理员权限")
+    if role == admin["role"] and req.perms.get("can_manage_users") is False:
+        raise HTTPException(status_code=400, detail="不可取消当前角色自身的账号与权限管理权限，防止锁死后台")
+    prev = get_role_perms(role)
+    updated = save_role_perms(role, req.perms, admin["sub"])
+    added = sum(1 for k, v in updated.items() if v and not prev.get(k))
+    removed = sum(1 for k, v in updated.items() if not v and prev.get(k))
+    log_audit(admin["sub"], "role_perms_update", ROLE_LABEL.get(role, role), req_ip(request), True, f"role={role} +{added}/-{removed}")
+    return {"ok": True, "roles": build_roles_payload(settings.admin_user, can_edit=True)}
+
+
+@router.post("/auth/roles/{role}/reset")
+def reset_role_perms_api(role: str, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    if role not in ROLE_ORDER or role == "super_admin":
+        raise HTTPException(status_code=400, detail="无效角色或不可重置超级管理员权限")
+    reset_role_perms(role)
+    log_audit(admin["sub"], "role_perms_reset", ROLE_LABEL.get(role, role), req_ip(request), True, f"role={role} 还原为系统默认权限")
+    return {"ok": True, "roles": build_roles_payload(settings.admin_user, can_edit=True)}
 
 
 @router.post("/auth/change-password")

@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from .auth import require_user
+from .auth import require_perm, require_user
 from .config import settings
 from .gz_bridge_client import (
     BridgeError,
@@ -101,7 +101,7 @@ async def bridge_crm_customer_detail(id_or_code: str, user: dict = Depends(requi
 
 
 @router.get("/suppliers/params")
-async def bridge_suppliers_params_api(user: dict = Depends(require_user)):
+async def bridge_suppliers_params_api(user: dict = Depends(require_perm("agent_sourcing_search"))):
     actor = _actor_or_403(user)
     try:
         res = await gz_supplier_params(actor)
@@ -111,7 +111,7 @@ async def bridge_suppliers_params_api(user: dict = Depends(require_user)):
 
 
 @router.post("/suppliers/search")
-async def bridge_suppliers_search_api(body: SupplierSearchPayload, user: dict = Depends(require_user)):
+async def bridge_suppliers_search_api(body: SupplierSearchPayload, user: dict = Depends(require_perm("agent_sourcing_search"))):
     actor = _actor_or_403(user)
     try:
         prm = body.params if isinstance(body.params, dict) else {}
@@ -125,7 +125,7 @@ async def bridge_suppliers_search_api(body: SupplierSearchPayload, user: dict = 
 
 
 @router.get("/suppliers/documents/{version_id}")
-async def bridge_supplier_doc_api(version_id: str, user: dict = Depends(require_user)):
+async def bridge_supplier_doc_api(version_id: str, user: dict = Depends(require_perm("agent_sourcing_search"))):
     actor = _actor_or_403(user)
     try:
         res = await gz_get_supplier_doc(actor, version_id)

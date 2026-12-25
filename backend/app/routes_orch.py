@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_any_perm, require_perm, require_user
 from .db import pool
 from .model_router import invoke_model, resolve_route, router_stats
 from .orch_engine import PRESET_FLOWS, approve_node, cancel_task, create_task, pause_task, retry_from_node
@@ -104,7 +104,7 @@ def api_list_agents(user: dict = Depends(require_user)):
 
 
 @router.post("/agents")
-def api_create_agent(req: AgentPayload, user: dict = Depends(require_perm("can_manage_llm"))):
+def api_create_agent(req: AgentPayload, user: dict = Depends(require_any_perm("agent_orch_config", "can_manage_llm"))):
     try:
         return {"agent": upsert_agent(req.agent_key, req.model_dump(), _actor(user), create=True)}
     except ValueError as exc:
@@ -112,7 +112,7 @@ def api_create_agent(req: AgentPayload, user: dict = Depends(require_perm("can_m
 
 
 @router.put("/agents/{agent_key}")
-def api_update_agent(agent_key: str, req: AgentPayload, user: dict = Depends(require_perm("can_manage_llm"))):
+def api_update_agent(agent_key: str, req: AgentPayload, user: dict = Depends(require_any_perm("agent_orch_config", "can_manage_llm"))):
     try:
         data = req.model_dump()
         data["agent_key"] = agent_key
@@ -132,7 +132,7 @@ def api_list_policies(user: dict = Depends(require_user)):
 
 
 @router.put("/policies/{policy_key}")
-def api_update_policy(policy_key: str, req: PolicyPayload, user: dict = Depends(require_perm("can_manage_llm"))):
+def api_update_policy(policy_key: str, req: PolicyPayload, user: dict = Depends(require_any_perm("agent_orch_config", "can_manage_llm"))):
     try:
         return {"policy": update_policy(policy_key, req.model_dump())}
     except ValueError as exc:
@@ -140,7 +140,7 @@ def api_update_policy(policy_key: str, req: PolicyPayload, user: dict = Depends(
 
 
 @router.post("/model-test")
-async def api_model_test(req: ModelTestPayload, user: dict = Depends(require_perm("can_manage_llm"))):
+async def api_model_test(req: ModelTestPayload, user: dict = Depends(require_any_perm("agent_orch_config", "can_manage_llm"))):
     res = await invoke_model(
         req.agent_key, "你是 Artdon AI 工作流模型路由连通性检测助手。", req.prompt,
         complexity=req.complexity, modality=req.modality or "text", max_tokens=200,
@@ -162,7 +162,7 @@ def api_get_task(task_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/tasks")
-async def api_create_task(req: TaskCreatePayload, user: dict = Depends(require_user)):
+async def api_create_task(req: TaskCreatePayload, user: dict = Depends(require_perm("agent_orch_run"))):
     if not req.input_text.strip():
         raise HTTPException(status_code=400, detail="请输入任务内容")
     return create_task(
@@ -173,17 +173,17 @@ async def api_create_task(req: TaskCreatePayload, user: dict = Depends(require_u
 
 
 @router.post("/tasks/{task_id}/pause")
-def api_pause_task(task_id: int, user: dict = Depends(require_user)):
+def api_pause_task(task_id: int, user: dict = Depends(require_perm("agent_orch_run"))):
     return pause_task(task_id, _actor(user))
 
 
 @router.post("/tasks/{task_id}/cancel")
-def api_cancel_task(task_id: int, user: dict = Depends(require_user)):
+def api_cancel_task(task_id: int, user: dict = Depends(require_perm("agent_orch_run"))):
     return cancel_task(task_id, _actor(user))
 
 
 @router.post("/tasks/{task_id}/nodes/{step_no}/approve")
-async def api_approve_node(task_id: int, step_no: int, req: ApprovePayload | None = None, user: dict = Depends(require_user)):
+async def api_approve_node(task_id: int, step_no: int, req: ApprovePayload | None = None, user: dict = Depends(require_perm("agent_orch_approve"))):
     try:
         return await approve_node(task_id, step_no, _actor(user), req.context_patch if req else None)
     except ValueError as exc:
@@ -191,7 +191,7 @@ async def api_approve_node(task_id: int, step_no: int, req: ApprovePayload | Non
 
 
 @router.post("/tasks/{task_id}/nodes/{step_no}/retry")
-async def api_retry_node(task_id: int, step_no: int, user: dict = Depends(require_user)):
+async def api_retry_node(task_id: int, step_no: int, user: dict = Depends(require_perm("agent_orch_run"))):
     try:
         return await retry_from_node(task_id, step_no, _actor(user))
     except ValueError as exc:

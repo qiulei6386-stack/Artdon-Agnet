@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user, require_worker_token, require_perm
+from .auth import require_any_perm, require_perm, require_user, require_worker_token
 from .config import settings
 from .db import pool
 from .events import emit_event
@@ -40,7 +40,7 @@ async def upload_cad(
     file: UploadFile = File(...),
     model_code: str = Form("TL-20"),
     machine: str = Form("办公室 M4 Max · 64GB"),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_perm("agent_doc_upload")),
 ):
     orig = Path(file.filename or "model.step").name
     ext = Path(orig).suffix.lower()
@@ -87,7 +87,7 @@ def get_doc(doc_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/docs/{doc_id}/assign-machine")
-async def assign_machine(doc_id: int, req: MachineReq, user: dict = Depends(require_user)):
+async def assign_machine(doc_id: int, req: MachineReq, user: dict = Depends(require_perm("agent_doc_upload"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE doc_jobs SET machine = %s, updated_at = NOW() WHERE id = %s RETURNING *", (req.machine, doc_id))
@@ -100,7 +100,7 @@ async def assign_machine(doc_id: int, req: MachineReq, user: dict = Depends(requ
 
 
 @router.post("/docs/{doc_id}/approve")
-async def approve_doc(doc_id: int, user: dict = Depends(require_perm("can_approve_quote"))):
+async def approve_doc(doc_id: int, user: dict = Depends(require_any_perm("agent_doc_approve", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))
@@ -120,7 +120,7 @@ async def approve_doc(doc_id: int, user: dict = Depends(require_perm("can_approv
 
 
 @router.post("/docs/{doc_id}/reject")
-async def reject_doc(doc_id: int, req: DocRejectReq, user: dict = Depends(require_perm("can_approve_quote"))):
+async def reject_doc(doc_id: int, req: DocRejectReq, user: dict = Depends(require_any_perm("agent_doc_approve", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))

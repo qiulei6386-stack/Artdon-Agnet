@@ -79,5 +79,5 @@ ADM.views.me=()=>{const me=B.me||{},R=ADM.roles||{},perms=R.perms||[],mine=perms
     <div class="adm-card"><h4>修改密码</h4>${env?'<p class="mut">这是服务器内置的超级管理员，密码写在服务器的配置里，每次启动都会按配置重置，所以不能在这里修改。</p>'
       :`<div class="adm-form"><label>当前密码<input id="me-old" type="password" autocomplete="current-password"></label><label>新密码<input id="me-new" type="password" placeholder="至少 10 位，含字母和数字" autocomplete="new-password"></label>
         <label>再输一次<input id="me-new2" type="password" autocomplete="new-password"></label></div><div class="adm-acts">${btn('修改密码','admPwSave',null,1)}</div><small class="mut">修改后，其他设备上的登录会立即失效。</small>`}</div></div>`],
-    ['perm',`<div class="adm-card"><h4>我能做什么</h4><div class="adm-perms">${me.role!=='viewer'?'<span class="y">✓ 查看全部数据，录入线索，创建与提交报价，登记订单，上传资料</span>':'<span class="y">✓ 查看全部数据</span>'}${mine.map(p=>`<span class="y">✓ ${esc(p.label)}</span>`).join('')}${not.map(p=>`<span class="n">— ${esc(p.label)}</span>`).join('')}</div></div>`]];};
+    ['perm',`<div class="adm-card"><h4>我能做什么（按 Agent 分组）</h4>${ADM.permsUI?ADM.permsUI.renderMyPerms(me):`<div class="adm-perms">${mine.map(p=>`<span class="y">✓ ${esc(p.label)}</span>`).join('')}${not.map(p=>`<span class="n">— ${esc(p.label)}</span>`).join('')}</div>`}</div>`]];};
 })();

@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .disc_samples import samples_enabled
 from .routes_crm import _norm_gz_level, _suggest_gz_level
 from .rs_engine import create_task, retry, task_event
@@ -48,7 +48,7 @@ def get_settings(user: dict = Depends(require_user)):
 
 
 @router.put("/settings")
-def put_settings(body: dict[str, Any], user: dict = Depends(require_user)):
+def put_settings(body: dict[str, Any], user: dict = Depends(require_perm("agent_research_config"))):
     for k, v in body.items():
         if k not in DEFAULTS:
             raise HTTPException(status_code=400, detail=f"未知设置：{k}")
@@ -68,7 +68,7 @@ def put_settings(body: dict[str, Any], user: dict = Depends(require_user)):
 
 
 @router.post("/screen")
-async def rescore(req: ScreenReq, user: dict = Depends(require_user)):
+async def rescore(req: ScreenReq, user: dict = Depends(require_perm("can_run_research"))):
     """Re-score selected leads from stored evidence only (no external queries)."""
     ids = sorted(set(req.lead_ids))
     if not ids or len(ids) > 50:
@@ -84,7 +84,7 @@ async def rescore(req: ScreenReq, user: dict = Depends(require_user)):
 
 
 @router.post("/tasks")
-async def start(req: TaskReq, user: dict = Depends(require_user)):
+async def start(req: TaskReq, user: dict = Depends(require_perm("can_run_research"))):
     if not q("SELECT id FROM crm_leads WHERE id=%s", (req.lead_id,), one=True):
         raise HTTPException(status_code=404, detail="客户不存在")
     sc = q("SELECT * FROM lead_screenings WHERE lead_id=%s ORDER BY id DESC LIMIT 1", (req.lead_id,), one=True)
@@ -94,7 +94,7 @@ async def start(req: TaskReq, user: dict = Depends(require_user)):
 
 
 @router.post("/tasks/{task_id}/retry")
-async def retry_task(task_id: int, user: dict = Depends(require_user)):
+async def retry_task(task_id: int, user: dict = Depends(require_perm("can_run_research"))):
     try:
         return {"task_id": await retry(task_id, me(user))}
     except ValueError as exc:
@@ -176,14 +176,14 @@ def get_pdf(report_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/reports/{report_id}/retry-pdf")
-async def retry_pdf(report_id: int, user: dict = Depends(require_user)):
+async def retry_pdf(report_id: int, user: dict = Depends(require_perm("can_run_research"))):
     if not q("SELECT id FROM research_reports WHERE id=%s", (report_id,), one=True):
         raise HTTPException(status_code=404, detail="报告不存在")
     return {"pdf_status": await render_report_pdf(report_id)}
 
 
 @router.post("/review")
-async def review(req: ReviewReq, user: dict = Depends(require_user)):
+async def review(req: ReviewReq, user: dict = Depends(require_perm("can_run_research"))):
     """Onboard (or hold) exactly the submitted leads. Empty selection does nothing; duplicates are removed server-side;
     already-onboarded, outdated reports, conflicts, dropped or opted-out leads keep their state with a stated reason."""
     if req.decision not in ("onboard", "hold"):
