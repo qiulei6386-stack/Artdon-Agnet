@@ -304,7 +304,9 @@ async def run_deep_research(lead_id: int) -> dict[str, Any]:
                 cur.execute(
                     """UPDATE crm_leads
                        SET research_status='done', research_json=%s::jsonb, dossier_pdf_path=%s, researched_at=NOW(),
-                           email=%s, phone=%s, contact=%s, profile_json=%s::jsonb, ai_note=%s, updated_at=NOW()
+                           email=%s, phone=%s, contact=%s, profile_json=%s::jsonb, ai_note=%s,
+                           gz_sync_status = CASE WHEN in_crm = TRUE AND gz_sync_status IN ('synced', 'linked_existing') THEN 'pending' ELSE gz_sync_status END,
+                           updated_at=NOW()
                        WHERE id=%s RETURNING *""",
                     (json.dumps(research, ensure_ascii=False), pdf_path, new_email, new_phone, new_contact, json.dumps(prof, ensure_ascii=False), ai_note, lead_id),
                 )

@@ -248,14 +248,11 @@ async def confirm_crm(
             cur.execute(
                 """UPDATE crm_leads
                    SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
-                       gz_sync_status = CASE
-                           WHEN gz_sync_status IN ('synced', 'linked_existing') AND %s = '' THEN gz_sync_status
-                           ELSE 'pending'
-                       END,
+                       gz_sync_status = 'pending',
                        gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
                        gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
-                (final_lvl, final_note, final_note, lead_id),
+                (final_lvl, final_note, lead_id),
             )
             lead = cur.fetchone()
         conn.commit()
@@ -270,7 +267,7 @@ async def retry_sync_gz(lead_id: int, user: dict = Depends(require_perm("can_onb
             cur.execute(
                 """UPDATE crm_leads
                    SET in_crm = TRUE,
-                       gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
+                       gz_sync_status = 'pending',
                        gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
                        gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
@@ -331,14 +328,11 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_per
                 cur.execute(
                     """UPDATE crm_leads
                        SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
-                           gz_sync_status = CASE
-                               WHEN gz_sync_status IN ('synced', 'linked_existing') AND %s = '' THEN gz_sync_status
-                               ELSE 'pending'
-                           END,
+                           gz_sync_status = 'pending',
                            gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
                            gz_sync_error = '', updated_at = NOW()
                        WHERE id = %s""",
-                    (final_lvl, final_note, final_note, lid),
+                    (final_lvl, final_note, lid),
                 )
             cnt = len(rows)
         conn.commit()

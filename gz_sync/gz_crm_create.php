@@ -10,6 +10,7 @@ if (!is_array($lead) || empty($lead['name'])) {
 }
 
 require_once '/www/server/artdon_runtime/new_erp/services/customer/current/service/bootstrap.php';
+require_once __DIR__ . '/gz_research_upsert.php';
 
 function norm_host(?string $u): string {
     $s = strtolower(trim((string) $u));
@@ -102,11 +103,15 @@ $dom = norm_host((string) ($lead['domain'] ?? ''));
 $email = strtolower(trim((string) ($lead['email'] ?? '')));
 $reviewNote = trim((string) ($lead['review_note'] ?? ''));
 $prevUuid = trim((string) ($lead['gz_customer_uuid'] ?? ''));
+$prevCode = trim((string) ($lead['gz_customer_code'] ?? ''));
 
-// Strict deduplication before create (prefer known gz_customer_uuid when syncing note updates)
+// Strict deduplication before create (prefer known gz_customer_uuid / gz_customer_code)
 $existing = null;
 if ($prevUuid !== '') {
     $existing = erp_query($db, "SELECT id, public_id, code, name, website, owner_user_id FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL AND public_id = ? LIMIT 1", [$prevUuid])->fetch(PDO::FETCH_ASSOC);
+}
+if (!$existing && $prevCode !== '') {
+    $existing = erp_query($db, "SELECT id, public_id, code, name, website, owner_user_id FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL AND code = ? LIMIT 1", [$prevCode])->fetch(PDO::FETCH_ASSOC);
 }
 if (!$existing && $dom !== '') {
     $cands = erp_query($db, "SELECT id, public_id, code, name, website, owner_user_id FROM customers WHERE deleted_at IS NULL AND merged_into_customer_id IS NULL AND website LIKE ? LIMIT 10", ['%' . $dom . '%'])->fetchAll(PDO::FETCH_ASSOC);
@@ -132,12 +137,14 @@ if ($existing) {
             \Artdon\Centers\Customer\CustomerStore::writeProfile($db, (int) $row['id'], $prof);
         }
     }
+    $resStats = upsert_customer_research_dossier($db, (int) $existing['id'], $lead);
     echo json_encode([
         'status' => $prevUuid !== '' ? 'synced' : 'linked_existing',
         'gz_customer_code' => (string) $existing['code'],
         'gz_customer_uuid' => (string) $existing['public_id'],
         'gz_owner_name' => 'SUKIE',
         'matched_name' => (string) $existing['name'],
+        'research' => $resStats,
     ], JSON_UNESCAPED_UNICODE) . "\n";
     exit(0);
 }
@@ -228,6 +235,9 @@ if ($created && !empty($created['id'])) {
         'promotionStatus' => 'not_promoted',
     ];
     \Artdon\Centers\Customer\CustomerStore::writeProfile($db, (int) $created['id'], $profile);
+    $resStats = upsert_customer_research_dossier($db, (int) $created['id'], $lead);
+} else {
+    $resStats = ['skipped' => 'no_customer'];
 }
 
 echo json_encode([
@@ -236,4 +246,5 @@ echo json_encode([
     'gz_customer_uuid' => (string) ($created['public_id'] ?? $uuid),
     'gz_owner_name' => 'SUKIE (' . (string) $ownerUser['display_name'] . ')',
     'gz_level' => $level,
+    'research' => $resStats,
 ], JSON_UNESCAPED_UNICODE) . "\n";
