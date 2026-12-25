@@ -146,15 +146,9 @@ def clear_failures(scope: str, key: str) -> None:
         pass
 
 
-def log_audit(actor: str, action: str, target: str = "", ip: str = "", ok: bool = True, detail: str = "") -> None:
+def log_audit(actor: str, action: str, target: str = "", ip: str = "", ok: bool = True, detail: str = "", **extra: Any) -> None:
     try:
-        from .db import pool
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO auth_audit_logs (actor, action, target, ip, ok, detail) VALUES (%s,%s,%s,%s,%s,%s)",
-                    (actor[:80], action[:60], target[:80], ip[:64], ok, detail[:300]),
-                )
-            conn.commit()
+        from .audit_service import write_audit
+        write_audit(actor, action, target, ip, ok, detail, **extra)
     except Exception:
         pass

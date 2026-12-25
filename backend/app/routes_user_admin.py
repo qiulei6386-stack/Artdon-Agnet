@@ -2,6 +2,7 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
+from .audit_service import compute_diff, format_diff_summary
 from .auth import hash_password, require_perm, require_sync_token
 from .auth_security import ALL_PERMS, ROLE_PERMS, effective_perms, log_audit, must_use_2fa
 from .db import pool
@@ -84,7 +85,14 @@ def create_user(req: UserCreateReq, request: Request, admin: dict = Depends(requ
             )
             uid = int(cur.fetchone()["id"])
         conn.commit()
-    log_audit(admin["sub"], "user_create", uname, req_ip(request), True, f"role={req.role} req_2fa={req.require_2fa}")
+    request.state.audit_logged = True
+    after_snap = {"username": uname, "display_name": req.display_name.strip() or uname, "email": req.email.strip().lower(), "role": req.role, "require_2fa": req.require_2fa, "permissions": perms}
+    log_audit(
+        admin["sub"], "user_create", uname, req_ip(request), True, f"角色={req.role} 强制2FA={'是' if req.require_2fa else '否'}",
+        user_id=admin["uid"], actor_name=admin.get("display_name"), category="create", module="system",
+        method="POST", path=request.url.path, resource_type="user", resource_id=str(uid),
+        after_json=after_snap, user_agent=request.headers.get("user-agent", ""),
+    )
     return {"ok": True, "id": uid}
 
 
@@ -142,7 +150,23 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
             )
             updated = cur.fetchone()
         conn.commit()
-    log_audit(admin["sub"], "user_patch", target["username"], req_ip(request), True, f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}{perm_note}")
+    before_snap = {k: target.get(k) for k in ("display_name", "email", "role", "status", "require_2fa", "permissions_json")}
+    after_snap = {
+        "display_name": req.display_name if req.display_name is not None else target.get("display_name"),
+        "email": req.email if req.email is not None else target.get("email"),
+        "role": updated["role"], "status": updated["status"], "require_2fa": updated["require_2fa"],
+        "permissions_json": updated["permissions_json"] or {},
+    }
+    diffs = compute_diff(before_snap, after_snap)
+    detail = format_diff_summary(diffs) if diffs else (f"强制下线" if req.force_logout else f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}{perm_note}")
+    request.state.audit_logged = True
+    log_audit(
+        admin["sub"], "user_patch", target["username"], req_ip(request), True, detail,
+        user_id=admin["uid"], actor_name=admin.get("display_name"), category="update", module="system",
+        method="PATCH", path=request.url.path, resource_type="user", resource_id=str(uid),
+        before_json=before_snap, after_json=after_snap, diff_json=diffs or None,
+        user_agent=request.headers.get("user-agent", ""),
+    )
     return updated
 
 
@@ -160,7 +184,13 @@ def reset_user_2fa(uid: int, request: Request, admin: dict = Depends(require_per
             if not row:
                 raise HTTPException(status_code=404, detail="账号不存在")
         conn.commit()
-    log_audit(admin["sub"], "user_reset_2fa", row["username"], req_ip(request), True, "管理员重置 2FA 并强制下线")
+    request.state.audit_logged = True
+    log_audit(
+        admin["sub"], "user_reset_2fa", row["username"], req_ip(request), True, "管理员重置 2FA 并强制下线",
+        user_id=admin["uid"], actor_name=admin.get("display_name"), category="update", module="system",
+        method="POST", path=request.url.path, resource_type="user", resource_id=str(uid),
+        user_agent=request.headers.get("user-agent", ""),
+    )
     return {"ok": True}
 
 
@@ -198,7 +228,7 @@ def sync_erp_users(req: ErpUserSyncReq, _tok: str = Depends(require_sync_token))
                     )
                     created += 1
         conn.commit()
-    log_audit("gz_erp_sync", "erp_users_sync", "gz_erp", "erp", True, f"created={created} updated={updated}")
+    log_audit("gz_erp_sync", "erp_users_sync", "gz_erp", "erp", True, f"created={created} updated={updated}", category="update", module="system")
     return {"created": created, "updated": updated}
 
 

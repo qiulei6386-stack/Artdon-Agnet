@@ -58,7 +58,7 @@ Object.assign(A,{
   async authxRegister(){if(AU.busy)return;const pw=v('au-rp');if(pw!==v('au-rp2')){AU.msg='两次输入的密码不一样';return paint();}
     AU.busy=true;AU.msg='';try{await api('/auth/register',{method:'POST',json:{username:v('au-ru').trim(),password:pw,display_name:v('au-rn').trim(),email:v('au-re').trim()}});AU.mode='done';paint();}
     catch(e){AU.msg=e.message;paint();}finally{AU.busy=false;}},
-  admLogout(){B.tok='';B.me=null;B.user='';B.mfa=null;B.workflows=[];B.users=null;localStorage.removeItem('sl_jwt');if(B.ws){try{B.ws.close();}catch(_){}}if(window.WF&&WF.resetBar)WF.resetBar();ADM.onLogout();AU.mode='login';ADM.showAuth();toast('已退出');},
+  admLogout(){if(B.tok)api('/auth/logout',{method:'POST'}).catch(()=>{});B.tok='';B.me=null;B.user='';B.mfa=null;B.workflows=[];B.users=null;if(ADM.au){ADM.au.data=null;ADM.au.my=null;}localStorage.removeItem('sl_jwt');if(B.ws){try{B.ws.close();}catch(_){}}if(window.WF&&WF.resetBar)WF.resetBar();ADM.onLogout();AU.mode='login';ADM.showAuth();toast('已退出');},
   async admPwSave(){const o=v('me-old'),n=v('me-new');if(n!==v('me-new2'))return toast('两次输入的新密码不一样');
     try{const r=await api('/auth/change-password',{method:'POST',json:{old_password:o,new_password:n}});B.tok=r.token;localStorage.setItem('sl_jwt',B.tok);
       ['me-old','me-new','me-new2'].forEach(id=>document.getElementById(id).value='');await refreshData();ADM.render();toast('密码已修改，其他设备需要重新登录');}catch(e){toast('没有成功：'+e.message);}},
@@ -79,5 +79,6 @@ ADM.views.me=()=>{const me=B.me||{},R=ADM.roles||{},perms=R.perms||[],mine=perms
     <div class="adm-card"><h4>修改密码</h4>${env?'<p class="mut">这是服务器内置的超级管理员，密码写在服务器的配置里，每次启动都会按配置重置，所以不能在这里修改。</p>'
       :`<div class="adm-form"><label>当前密码<input id="me-old" type="password" autocomplete="current-password"></label><label>新密码<input id="me-new" type="password" placeholder="至少 10 位，含字母和数字" autocomplete="new-password"></label>
         <label>再输一次<input id="me-new2" type="password" autocomplete="new-password"></label></div><div class="adm-acts">${btn('修改密码','admPwSave',null,1)}</div><small class="mut">修改后，其他设备上的登录会立即失效。</small>`}</div></div>`],
-    ['perm',`<div class="adm-card"><h4>我能做什么（按 Agent 分组）</h4>${ADM.permsUI?ADM.permsUI.renderMyPerms(me):`<div class="adm-perms">${mine.map(p=>`<span class="y">✓ ${esc(p.label)}</span>`).join('')}${not.map(p=>`<span class="n">— ${esc(p.label)}</span>`).join('')}</div>`}</div>`]];};
+    ['perm',`<div class="adm-card"><h4>我能做什么（按 Agent 分组）</h4>${ADM.permsUI?ADM.permsUI.renderMyPerms(me):`<div class="adm-perms">${mine.map(p=>`<span class="y">✓ ${esc(p.label)}</span>`).join('')}${not.map(p=>`<span class="n">— ${esc(p.label)}</span>`).join('')}</div>`}</div>`],
+    ['mylog',ADM.auditUI?ADM.auditUI.renderMyActivity():'']];};
 })();

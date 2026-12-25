@@ -81,7 +81,7 @@ ADM.render=()=>{
   AG.blocks(body,fn());
 };
 /* 管理员数据（账号、操作记录）与权限表：进入后台时读取一次，之后随操作刷新 */
-ADM.reload=async()=>{try{if(!B.me)await refreshData();ADM.roles=await api('/auth/roles');if(ADM.can('can_manage_users'))[ADM.users,ADM.audit,ADM.gz]=await Promise.all([api('/users'),api('/auth/audit-logs'),api('/erp/users/status').catch(()=>null)]);ADM.err='';}catch(e){ADM.err=e.message;}};
+ADM.reload=async()=>{try{if(!B.me)await refreshData();ADM.roles=await api('/auth/roles');const tasks=[];if(ADM.auditUI)tasks.push(ADM.auditUI.loadMy());if(ADM.can('can_manage_users')){tasks.push(Promise.all([api('/users'),api('/auth/audit-logs'),api('/erp/users/status').catch(()=>null)]).then(([u,a,g])=>{ADM.users=u;ADM.audit=a;ADM.gz=g;}));if(ADM.auditUI)tasks.push(ADM.auditUI.load());}if(tasks.length)await Promise.all(tasks);ADM.err='';}catch(e){ADM.err=e.message;}};
 ADM.openAt=async(view,id)=>{if(!B.tok){if(ADM.showAuth)ADM.showAuth();return;}
   ADM.open=true;if(view)ADM.view=view;if(id!=null)ADM.sel[ADM.view]=id;if(S.modal)closeModal();S.sel=null;ADM.render();await ADM.reload();ADM.render();};
 [AG,window.RC,window.GA,window.PPT].forEach(M=>{if(!M||!M.openAt)return;const o=M.openAt;M.openAt=(...a)=>{if(ADM.open){ADM.open=false;ADM.render();}return o(...a);};});
