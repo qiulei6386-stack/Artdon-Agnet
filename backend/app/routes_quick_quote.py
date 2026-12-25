@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .auth import require_user
+from .auth import require_any_perm, require_perm, require_user
 from .gz_bridge_client import BridgeError, resolve_bridge_actor
 from .gz_quote_store import search_components
 from .wf_quick_quote import (
@@ -64,7 +64,7 @@ async def api_qq_parse(
     qty: int | None = Form(default=None),
     pricing_mode: str = Form(default="level"),
     multiplier: float | None = Form(default=None),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_perm("agent_quote_create")),
 ):
     blobs: list[tuple[str, str, bytes]] = []
     for f in files[:8]:
@@ -125,7 +125,7 @@ def api_qq_get(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.patch("/{quote_id}")
-def api_qq_patch(quote_id: int, body: dict[str, Any], user: dict = Depends(require_user)):
+def api_qq_patch(quote_id: int, body: dict[str, Any], user: dict = Depends(require_perm("agent_quote_create"))):
     try:
         upd = update_quick_quote(quote_id, body, _actor(user))
         return {"ok": True, "quote": upd}
@@ -134,7 +134,7 @@ def api_qq_patch(quote_id: int, body: dict[str, Any], user: dict = Depends(requi
 
 
 @router.post("/{quote_id}/submit-gz")
-async def api_qq_submit_gz(quote_id: int, req: QuickSubmitReq | None = None, user: dict = Depends(require_user)):
+async def api_qq_submit_gz(quote_id: int, req: QuickSubmitReq | None = None, user: dict = Depends(require_perm("agent_quote_submit"))):
     try:
         return await submit_quick_quote_to_gz(quote_id, _actor(user), note=(req.note if req else ""))
     except ValueError as exc:
@@ -154,7 +154,7 @@ async def api_qq_gz_status(quote_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/{quote_id}/finalize")
-async def api_qq_finalize(quote_id: int, req: QuickFinalizeReq | None = None, user: dict = Depends(require_user)):
+async def api_qq_finalize(quote_id: int, req: QuickFinalizeReq | None = None, user: dict = Depends(require_any_perm("agent_quote_submit", "can_approve_quote"))):
     r = req or QuickFinalizeReq()
     try:
         return await finalize_quick_quote_after_review(
@@ -169,7 +169,7 @@ async def api_qq_finalize(quote_id: int, req: QuickFinalizeReq | None = None, us
 
 
 @router.post("/{quote_id}/regen-email")
-async def api_qq_regen_email(quote_id: int, req: QuickRegenEmailReq, user: dict = Depends(require_user)):
+async def api_qq_regen_email(quote_id: int, req: QuickRegenEmailReq, user: dict = Depends(require_perm("agent_wf_email_draft"))):
     try:
         return await regenerate_quick_quote_email(
             quote_id, _actor(user),

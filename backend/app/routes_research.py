@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .config import settings
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/v1", tags=["lead-research"])
 
 
 @router.post("/leads/{lead_id}/research")
-async def trigger_lead_research(lead_id: int, user: dict = Depends(require_user)):
+async def trigger_lead_research(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, name FROM crm_leads WHERE id = %s", (lead_id,))
@@ -32,7 +32,7 @@ async def trigger_lead_research(lead_id: int, user: dict = Depends(require_user)
 
 
 @router.post("/leads/research-pending")
-async def trigger_pending_research(user: dict = Depends(require_user)):
+async def trigger_pending_research(user: dict = Depends(require_perm("can_run_research"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -57,7 +57,7 @@ class ScoreResearchReq(BaseModel):
 
 
 @router.post("/leads/research-by-score")
-async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(require_user)):
+async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(require_perm("can_run_research"))):
     min_score = max(0, min(100, int(req.min_score)))
     lim = max(1, min(15, int(req.limit)))
     score_expr = """GREATEST(
@@ -119,7 +119,7 @@ def get_lead_research(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/leads/{lead_id}/research/streetview")
-async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_user)):
+async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
     try:
         return await refresh_lead_streetview(lead_id)
     except ValueError:
@@ -127,7 +127,7 @@ async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_use
 
 
 @router.post("/leads/{lead_id}/research/enrich-intel")
-async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_user)):
+async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
     try:
         return await refresh_lead_social_intel(lead_id)
     except ValueError:

@@ -5,7 +5,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .events import emit_event
 from .lead_discovery import get_auto_research_config
@@ -208,7 +208,7 @@ def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: 
 
 
 @router.post("/leads/timeline/auto-research")
-async def trigger_timeline_auto_research(req: AutoResRangeReq, user: dict = Depends(require_user)):
+async def trigger_timeline_auto_research(req: AutoResRangeReq, user: dict = Depends(require_perm("can_run_research"))):
     _, min_score = get_auto_research_config()
     lim = max(1, min(30, int(req.limit or 20)))
     where = [f"l.research_status IN ('pending', 'failed') AND l.status <> 'dropped' AND {EFFECTIVE_SCORE_SQL} >= %s"]

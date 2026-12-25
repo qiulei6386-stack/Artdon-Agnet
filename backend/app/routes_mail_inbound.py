@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from . import mail_inbound as mi
-from .auth import require_perm
+from .auth import require_any_perm
 from .db import pool
 
 router = APIRouter(prefix="/api/v1/mail-inbound", tags=["mail-inbound"])
-ADMIN = require_perm("can_manage_llm")
+ADMIN = require_any_perm("agent_outreach_mailbox", "can_manage_llm")
 KIND_LABEL = {"reply": "客户回复", "optout": "退订", "bounce": "退信", "auto": "自动回复", "unmatched": "未对应到客户"}
 
 

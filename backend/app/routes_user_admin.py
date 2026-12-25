@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from .auth import hash_password, require_perm, require_sync_token
 from .auth_security import ALL_PERMS, ROLE_PERMS, effective_perms, log_audit, must_use_2fa
 from .db import pool
+from .rbac_catalog import get_role_perms
 from .routes_users import USER_RE, req_ip
 
 router = APIRouter(prefix="/api/v1", tags=["user-admin"])
@@ -26,7 +27,7 @@ class UserPatchReq(BaseModel):
     role: str | None = None
     status: str | None = None
     require_2fa: bool | None = None
-    permissions: dict[str, bool] | None = None
+    permissions: dict[str, bool | None] | None = None
     force_logout: bool = False
 
 
@@ -55,6 +56,7 @@ def list_users(admin: dict = Depends(require_perm("can_manage_users"))):
             )
             rows = cur.fetchall()
     for r in rows:
+        r["role_perms"] = get_role_perms(r["role"] or "viewer")
         r["effective_perms"] = effective_perms(r)
         r["must_use_2fa"] = must_use_2fa(r)
     return rows
@@ -104,7 +106,27 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
                 raise HTTPException(status_code=400, detail="不可更改系统超级管理员的角色")
             if target["role"] == "super_admin" and req.status and req.status != "active":
                 raise HTTPException(status_code=400, detail="不可停用系统超级管理员")
-            perms = {k: bool(v) for k, v in req.permissions.items() if k in ALL_PERMS} if req.permissions is not None else target["permissions_json"]
+            if target["role"] == "super_admin" and req.permissions is not None:
+                raise HTTPException(status_code=400, detail="超级管理员固定拥有全部权限")
+            if target["id"] == admin["uid"] and req.permissions is not None and req.permissions.get("can_manage_users") is False:
+                raise HTTPException(status_code=400, detail="不能取消自己的账号与权限管理权限")
+            next_role = req.role or target["role"] or "viewer"
+            role_base = get_role_perms(next_role)
+            perm_note = ""
+            if req.permissions is not None:
+                cleaned: dict[str, bool] = {}
+                for k, v in req.permissions.items():
+                    if k in ALL_PERMS and isinstance(v, bool) and v != role_base.get(k):
+                        cleaned[k] = v
+                perms = cleaned
+                if not cleaned:
+                    perm_note = " perms=reset"
+                else:
+                    plus = sum(1 for v in cleaned.values() if v)
+                    minus = sum(1 for v in cleaned.values() if not v)
+                    perm_note = f" perms=override(+{plus}/-{minus})"
+            else:
+                perms = target["permissions_json"]
             bump = 1 if (req.force_logout or (req.status and req.status != "active") or (req.require_2fa is True and not target["totp_verified"])) else 0
             cur.execute(
                 """UPDATE users SET
@@ -115,12 +137,12 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
                        require_2fa = COALESCE(%s, require_2fa),
                        permissions_json = %s::jsonb,
                        token_version = token_version + %s
-                   WHERE id = %s RETURNING id, username, role, status, require_2fa""",
+                   WHERE id = %s RETURNING id, username, role, status, require_2fa, permissions_json""",
                 (req.display_name, req.email, req.role, req.status, req.require_2fa, json.dumps(perms or {}), bump, uid),
             )
             updated = cur.fetchone()
         conn.commit()
-    log_audit(admin["sub"], "user_patch", target["username"], req_ip(request), True, f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}")
+    log_audit(admin["sub"], "user_patch", target["username"], req_ip(request), True, f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}{perm_note}")
     return updated
 
 

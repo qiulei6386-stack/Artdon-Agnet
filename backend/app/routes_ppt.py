@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from . import ga_files as F
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .events import emit_event
 from .ppt_planner import plan_ppt
@@ -56,7 +56,7 @@ def ppt_meta(user: dict = Depends(require_user)):
 
 
 @router.post("/templates")
-async def upload_template(file: UploadFile = File(...), name: str = Form(""), description: str = Form(""), user: dict = Depends(require_user)):
+async def upload_template(file: UploadFile = File(...), name: str = Form(""), description: str = Form(""), user: dict = Depends(require_perm("agent_ppt_generate"))):
     owner = str(user["sub"])
     raw = await file.read()
     if len(raw) > 20 * 1024 * 1024:
@@ -73,14 +73,14 @@ async def upload_template(file: UploadFile = File(...), name: str = Form(""), de
 
 
 @router.delete("/templates/{tpl_id}")
-def remove_template(tpl_id: int, user: dict = Depends(require_user)):
+def remove_template(tpl_id: int, user: dict = Depends(require_perm("agent_ppt_generate"))):
     if not delete_template(str(user["sub"]), tpl_id):
         raise HTTPException(status_code=404, detail="母版不存在")
     return {"ok": True}
 
 
 @router.post("/upload")
-async def upload_source(file: UploadFile = File(...), user: dict = Depends(require_user)):
+async def upload_source(file: UploadFile = File(...), user: dict = Depends(require_perm("agent_ppt_generate"))):
     owner = str(user["sub"])
     raw = await file.read()
     try:
@@ -130,7 +130,7 @@ async def _run_generate(deck_id: int, owner: str, req: GenerateReq) -> None:
 
 
 @router.post("/generate")
-async def generate_ppt(req: GenerateReq, user: dict = Depends(require_user)):
+async def generate_ppt(req: GenerateReq, user: dict = Depends(require_perm("agent_ppt_generate"))):
     owner = str(user["sub"])
     for fid in req.file_ids:
         try:
@@ -156,7 +156,7 @@ async def generate_ppt(req: GenerateReq, user: dict = Depends(require_user)):
 
 
 @router.post("/decks/{deck_id}/regenerate")
-def regenerate_ppt(deck_id: int, req: RegenerateReq, user: dict = Depends(require_user)):
+def regenerate_ppt(deck_id: int, req: RegenerateReq, user: dict = Depends(require_perm("agent_ppt_generate"))):
     owner = str(user["sub"])
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -221,7 +221,7 @@ def download_deck(deck_id: int, user: dict = Depends(require_user)):
 
 
 @router.delete("/decks/{deck_id}")
-def delete_deck(deck_id: int, user: dict = Depends(require_user)):
+def delete_deck(deck_id: int, user: dict = Depends(require_perm("agent_ppt_generate"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM ppt_decks WHERE id=%s AND owner=%s RETURNING file_path", (deck_id, str(user["sub"])))

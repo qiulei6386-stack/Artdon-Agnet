@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .gz_bridge_client import BridgeError, gz_mail_accounts, resolve_bridge_actor
 from .wf_email_agent import LANG_MAP, draft_quote_email, render_corporate_html, run_email_safety_check
@@ -109,7 +109,7 @@ def api_wf_get_email(email_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/draft")
-async def api_wf_draft_email(req: EmailDraftReq, user: dict = Depends(require_user)):
+async def api_wf_draft_email(req: EmailDraftReq, user: dict = Depends(require_perm("agent_wf_email_draft"))):
     try:
         erow, mr = await draft_quote_email(
             req.quote_id, _actor_name(user),
@@ -124,7 +124,7 @@ async def api_wf_draft_email(req: EmailDraftReq, user: dict = Depends(require_us
 
 
 @router.patch("/{email_id}")
-def api_wf_patch_email(email_id: int, req: EmailPatchReq, user: dict = Depends(require_user)):
+def api_wf_patch_email(email_id: int, req: EmailPatchReq, user: dict = Depends(require_perm("agent_wf_email_draft"))):
     row = get_email_task(email_id)
     if not row:
         raise HTTPException(status_code=404, detail="邮件任务不存在")
@@ -157,7 +157,7 @@ def api_wf_patch_email(email_id: int, req: EmailPatchReq, user: dict = Depends(r
 
 
 @router.post("/{email_id}/approve")
-def api_wf_approve_email(email_id: int, req: EmailApproveReq | None = None, user: dict = Depends(require_user)):
+def api_wf_approve_email(email_id: int, req: EmailApproveReq | None = None, user: dict = Depends(require_perm("agent_wf_email_send"))):
     r = req or EmailApproveReq()
     try:
         upd = approve_email_task(
@@ -170,7 +170,7 @@ def api_wf_approve_email(email_id: int, req: EmailApproveReq | None = None, user
 
 
 @router.post("/{email_id}/send")
-async def api_wf_send_email(email_id: int, req: EmailSendReq | None = None, user: dict = Depends(require_user)):
+async def api_wf_send_email(email_id: int, req: EmailSendReq | None = None, user: dict = Depends(require_perm("agent_wf_email_send"))):
     r = req or EmailSendReq()
     try:
         res = await dispatch_email_task(email_id, _actor_name(user), schedule_only=r.schedule_only)
@@ -182,7 +182,7 @@ async def api_wf_send_email(email_id: int, req: EmailSendReq | None = None, user
 
 
 @router.post("/{email_id}/cancel")
-def api_wf_cancel_email(email_id: int, user: dict = Depends(require_user)):
+def api_wf_cancel_email(email_id: int, user: dict = Depends(require_perm("agent_wf_email_draft"))):
     try:
         upd = cancel_email_task(email_id, _actor_name(user))
         return {"ok": True, "email": upd}
@@ -201,7 +201,7 @@ async def api_wf_email_status(email_id: int, user: dict = Depends(require_user))
 
 
 @router.post("/{email_id}/sync-gz")
-async def api_wf_email_sync_gz(email_id: int, user: dict = Depends(require_user)):
+async def api_wf_email_sync_gz(email_id: int, user: dict = Depends(require_perm("agent_wf_email_send"))):
     try:
         return await sync_email_record_to_gz(email_id, _actor_name(user))
     except ValueError as exc:

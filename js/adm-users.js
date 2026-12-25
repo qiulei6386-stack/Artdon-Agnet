@@ -8,22 +8,18 @@ const ust=s=>{const v=ST[s]||['u',s];return tag(v[0],v[1]);};
 const roles=()=>((ADM.roles||{}).roles||[]).filter(r=>r.key!=='super_admin');
 const roleSel=(id,cur)=>`<select id="${id}">${roles().map(r=>`<option value="${r.key}"${r.key===cur?' selected':''}>${esc(r.label)}</option>`).join('')}</select>`;
 const ACT={register:'提交注册',login_ok:'登录成功',login_fail:'登录失败',login_locked:'登录被锁定',login_mfa_challenge:'等待 2FA','2fa_ok':'2FA 通过','2fa_fail':'2FA 失败','2fa_locked':'2FA 被锁定',google_ok:'Google 登录',google_unmatched:'Google 未授权',
-  user_create:'新建账号',user_patch:'修改账号',user_reset_2fa:'重置 2FA',user_reset_password:'重置密码',password_change:'修改密码',password_change_fail:'改密码失败'};
-function matrix(){const r=ADM.roles;if(!r)return '<div class="note">读取中…</div>';let g='';
-  return `<table class="adm-t adm-mx"><thead><tr><th>权限</th>${r.roles.map(x=>`<th class="c">${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
-    <tr class="grp"><td colspan="${r.roles.length+1}">日常</td></tr><tr><td>查看全部客户、报价、订单与技术资料</td>${r.roles.map(()=>'<td class="c"><b class="y">✓</b></td>').join('')}</tr>
-    ${r.perms.map(p=>{const head=p.group!==g?`<tr class="grp"><td colspan="${r.roles.length+1}">${esc(g=p.group)}</td></tr>`:'';
-      return head+`<tr><td>${esc(p.label)}</td>${r.roles.map(x=>`<td class="c">${p.roles.includes(x.key)?'<b class="y">✓</b>':'<span class="n">—</span>'}</td>`).join('')}</tr>`;}).join('')}</tbody></table>
-    <p class="mut adm-foot">这是每种角色的默认权限。所有登录的人都能查看全部数据，角色只决定能不能做审批、入库和系统配置。超级管理员、管理员、主管登录时必须使用 Google 验证器。</p>`;}
+  user_create:'新建账号',user_patch:'修改账号',user_reset_2fa:'重置 2FA',user_reset_password:'重置密码',password_change:'修改密码',password_change_fail:'改密码失败',role_perms_update:'修改角色权限表',role_perms_reset:'还原角色权限表'};
+const matrix=()=>ADM.permsUI?ADM.permsUI.renderMatrix():'<div class="note">读取中…</div>';
+function ovBadge(u){if(!ADM.permsUI||u.role==='super_admin')return '';const s=ADM.permsUI.ovStats(u.permissions_json);return s.total?`<br><span class="pm-ovb" title="相对角色默认权限的单独覆盖">+${s.plus} / -${s.minus} 自定义</span>`:'';}
 function pendingCard(u){return `<div class="adm-req"><div><b data-notr>${esc(u.display_name||u.username)}</b> <small data-notr>@${esc(u.username)}${u.email?' · '+esc(u.email):''}</small><p class="mut">申请时间 ${esc(ADM.when(u.created_at))}</p></div>
     <div class="adm-acts"><label>角色 ${roleSel('ur-'+u.id,'sales')}</label>${btn('批准','admUApprove',u.id,1)}${btn('拒绝','admUStatus',u.id+':disabled')}</div></div>`;}
-function userRow(u){const self=u.id===(B.me||{}).uid,sup=u.role==='super_admin',src=SRC[u.source]||['u',u.source];
-  return `<tr class="${u.status!=='active'?'dim':''}"><td><b data-notr>${esc(u.display_name||u.username)}</b>${self?' <small class="mut">（我）</small>':''}<br><small data-notr>@${esc(u.username)}${u.email?' · '+esc(u.email):''}${u.gz_dept?' · '+esc(u.gz_dept):''}</small></td>
-    <td>${u.status==='active'&&!self&&!sup?`<span class="adm-inline">${roleSel('ro-'+u.id,u.role)}<button class="ghost sm" data-act="admURole" data-v="${u.id}">保存</button></span>`:ADM.roleTag(u.role)}</td>
+function userRow(u){const self=u.id===(B.me||{}).uid,sup=u.role==='super_admin',src=SRC[u.source]||['u',u.source],editing=ADM.pm&&ADM.pm.uUid===u.id;
+  return `<tr class="${u.status!=='active'?'dim':''}${editing?' on':''}"><td><b data-notr>${esc(u.display_name||u.username)}</b>${self?' <small class="mut">（我）</small>':''}<br><small data-notr>@${esc(u.username)}${u.email?' · '+esc(u.email):''}${u.gz_dept?' · '+esc(u.gz_dept):''}</small></td>
+    <td>${u.status==='active'&&!self&&!sup?`<span class="adm-inline">${roleSel('ro-'+u.id,u.role)}<button class="ghost sm" data-act="admURole" data-v="${u.id}">保存</button></span>`:ADM.roleTag(u.role)}${ovBadge(u)}</td>
     <td>${ust(u.status)} ${tag(src[0],src[1])}</td>
     <td>${u.totp_verified?tag('f','已绑定'):u.must_use_2fa?tag('i','待绑定'):tag('u','未开启')}${sup||self?'':`<br><button class="ghost sm" data-act="admU2fa" data-v="${u.id}:${u.require_2fa?0:1}">${u.require_2fa?'✓ 已指定必须使用':'指定必须使用'}</button>`}</td>
     <td>${esc(ADM.when(u.last_login_at))}</td>
-    <td class="adm-acts">${self||sup?'':u.status==='active'?`${btn('重置密码','admUReset',u.id)}${u.totp_verified?btn('重置 2FA','admUReset2fa',u.id):''}${btn('停用','admUStatus',u.id+':disabled')}`:btn('重新启用','admUStatus',u.id+':active',1)}</td></tr>`;}
+    <td class="adm-acts">${sup?'':u.status==='active'?`${btn('⚙ 权限','pmUserOpen',u.id,editing)}${self?'':btn('重置密码','admUReset',u.id)}${!self&&u.totp_verified?btn('重置 2FA','admUReset2fa',u.id):''}${self?'':btn('停用','admUStatus',u.id+':disabled')}`:btn('重新启用','admUStatus',u.id+':active',1)}</td></tr>`;}
 ADM.views.users=()=>{
   const can=ADM.can('can_manage_users'),tab=ADM.tab.users||(can?'list':'matrix');
   const tabs=`<div class="adm-bar"><nav class="seg">${[['list','账号'],['matrix','权限表'],['audit','安全记录']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="admTab" data-v="users:${k}">${l}</button>`).join('')}</nav>${tab==='list'&&can?ADM.search('users','搜索姓名、账号'):''}</div>`;
@@ -32,12 +28,13 @@ ADM.views.users=()=>{
   if(tab==='audit'){const a=ADM.audit||[];return [['tabs',tabs],['audit',a.length?`<div class="adm-card flush"><table class="adm-t"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>结果</th><th>对象</th><th>说明</th><th>IP</th></tr></thead><tbody>${a.map(x=>`<tr><td>${esc(ADM.when(x.created_at))}</td><td data-notr>${esc(x.actor)}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.ok?tag('f','成功'):tag('x','拦截')}</td><td data-notr>${esc(x.target)}</td><td data-notr>${esc(x.detail)}</td><td data-notr>${esc(x.ip)}</td></tr>`).join('')}</tbody></table></div>`:ADM.empty('还没有安全记录')]];}
   const us=ADM.users;if(!us)return [['tabs',tabs],['load','<div class="note">读取中…</div>']];
   const pend=us.filter(u=>u.status==='pending_approval'),rest=us.filter(u=>u.status!=='pending_approval'&&ADM.match('users',u.username,u.display_name,u.email)),gz=ADM.gz;
+  const editU=ADM.pm&&ADM.pm.uUid?us.find(u=>u.id===ADM.pm.uUid):null;
   const temp=ADM.temp?`<div class="adm-temp"><div><b>${esc(ADM.temp.who)} 的一次性临时密码</b><p>只显示这一次。请当面或用安全的方式交给本人，并提醒对方登录后在「我的账号」里修改。</p><code data-notr>${esc(ADM.temp.pw)}</code></div><div class="adm-acts">${btn('复制','admTempCopy',null,1)}${btn('我已记下，关闭','admTempClose')}</div></div>`:'';
   return [['tabs',tabs],['temp',temp],
     ['pend',pend.length?`<div class="adm-card hot"><h4>待审批的注册申请 <em>${pend.length}</em></h4>${pend.map(pendingCard).join('')}</div>`:''],
     ['new',`<details class="adm-card adm-fold"><summary>＋ 直接新建账号（系统生成一次性临时密码）</summary><div class="adm-form three"><label>账号名<input id="nu-u" placeholder="3–32 位字母、数字"></label><label>姓名<input id="nu-n"></label><label>角色 ${roleSel('nu-r','sales')}</label></div>
       <div class="adm-acts"><label class="adm-ck"><input id="nu-2fa" type="checkbox"> 必须使用 Google 验证器</label>${btn('创建账号','admUCreate',null,1)}</div></details>`],
-    ['list',`<div class="adm-card flush"><table class="adm-t"><thead><tr><th>账号</th><th>角色</th><th>状态 / 来源</th><th>2FA</th><th>上次登录</th><th></th></tr></thead><tbody>${rest.map(userRow).join('')}</tbody></table></div>`],
+    ['list',`<div class="adm-split${editU?' has':''}"><div class="adm-card flush adm-list"><table class="adm-t"><thead><tr><th>账号</th><th>角色</th><th>状态 / 来源</th><th>2FA</th><th>上次登录</th><th></th></tr></thead><tbody>${rest.map(userRow).join('')}</tbody></table></div>${editU&&ADM.permsUI?ADM.permsUI.renderUserDrawer(editU):''}</div>`],
     ['gz',gz?`<p class="mut adm-foot">广州 ERP 账号同步：已同步 ${gz.gz_user_count} 个账号${gz.last_sync_at?' · 最近 '+esc(ADM.when(gz.last_sync_at)):''}（由广州侧定时推送，这里只读）。</p>`:'']];
 };
 const val=id=>document.getElementById(id).value,find=id=>(ADM.users||[]).find(x=>x.id===+id)||{},nm=u=>u.display_name||u.username;

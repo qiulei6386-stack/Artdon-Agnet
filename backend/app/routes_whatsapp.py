@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_any_perm, require_perm, require_user
 from .db import pool
 from .whatsapp_service import (
     draft_wa_copy, get_wa_config, save_wa_config,
@@ -86,12 +86,12 @@ def api_get_wa_config(user: dict = Depends(require_user)):
 
 
 @router.put("/whatsapp/config")
-def api_save_wa_config(req: WaConfigReq, user: dict = Depends(require_perm("can_manage_llm"))):
+def api_save_wa_config(req: WaConfigReq, user: dict = Depends(require_any_perm("agent_outreach_mailbox", "can_manage_llm"))):
     return {"ok": True, "config": save_wa_config(req.model_dump())}
 
 
 @router.post("/whatsapp/test")
-async def api_test_wa(user: dict = Depends(require_perm("can_manage_llm"))):
+async def api_test_wa(user: dict = Depends(require_any_perm("agent_outreach_mailbox", "can_manage_llm"))):
     try:
         return await test_wa_connection()
     except Exception as exc:
@@ -152,7 +152,7 @@ def api_list_wa_messages(lead_id: int | None = None, limit: int = 50, user: dict
 
 
 @router.post("/whatsapp/draft-text")
-async def api_draft_wa_text(req: WaDraftReq, user: dict = Depends(require_user)):
+async def api_draft_wa_text(req: WaDraftReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (req.lead_id,))

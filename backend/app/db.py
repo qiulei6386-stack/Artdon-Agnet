@@ -131,6 +131,14 @@ def init_db() -> None:
                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                    )"""
             )
+            cur.execute(
+                """CREATE TABLE IF NOT EXISTS rbac_role_perms (
+                       role TEXT PRIMARY KEY,
+                       perms_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                       updated_by TEXT NOT NULL DEFAULT '',
+                       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                   )"""
+            )
             cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS thoughts_tokens INT NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS grounding_queries INT NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS grounded BOOLEAN NOT NULL DEFAULT FALSE")

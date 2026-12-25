@@ -9,6 +9,7 @@ from typing import Callable
 from fastapi import Depends, Header, HTTPException, status
 from .auth_security import effective_perms, must_use_2fa
 from .config import settings
+from .rbac_catalog import perm_display_name
 
 
 def hash_password(password: str) -> str:
@@ -113,7 +114,17 @@ def require_user(authorization: str = Header(default="")) -> dict:
 def require_perm(perm: str) -> Callable[[dict], dict]:
     def _dep(user: dict = Depends(require_user)) -> dict:
         if not (user.get("perms") or {}).get(perm):
-            raise HTTPException(status_code=403, detail=f"权限不足：需要 {perm}")
+            raise HTTPException(status_code=403, detail=f"权限不足：需要【{perm_display_name(perm)}】权限")
+        return user
+    return _dep
+
+
+def require_any_perm(*perms: str) -> Callable[[dict], dict]:
+    def _dep(user: dict = Depends(require_user)) -> dict:
+        up = user.get("perms") or {}
+        if not any(up.get(p) for p in perms):
+            names = " 或 ".join(perm_display_name(p) for p in perms)
+            raise HTTPException(status_code=403, detail=f"权限不足：需要【{names}】权限")
         return user
     return _dep
 

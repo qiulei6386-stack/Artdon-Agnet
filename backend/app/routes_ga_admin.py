@@ -2,7 +2,7 @@
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from . import ga_files as F
-from .auth import require_user
+from .auth import require_perm, require_user
 from .ga_llm import CAPS, CapError, config, mode_of, probe, q, samples_on
 
 router = APIRouter(tags=["gpt-agent"])
@@ -32,7 +32,7 @@ def capabilities(user: dict = Depends(require_user)):
 
 
 @router.put("/capabilities/{cap}")
-def set_cap(cap: str, body: dict[str, Any], user: dict = Depends(require_user)):
+def set_cap(cap: str, body: dict[str, Any], user: dict = Depends(require_perm("can_manage_llm"))):
     _need_admin(user)
     if cap not in CAPS:
         raise HTTPException(status_code=404, detail="未知能力")
@@ -44,7 +44,7 @@ def set_cap(cap: str, body: dict[str, Any], user: dict = Depends(require_user)):
 
 
 @router.post("/capabilities/{cap}/probe")
-async def run_probe(cap: str, user: dict = Depends(require_user)):
+async def run_probe(cap: str, user: dict = Depends(require_perm("can_manage_llm"))):
     _need_admin(user)
     status, detail = await probe(cap, _me(user))
     q("""INSERT INTO agent_capabilities (cap, probe_status, probe_detail, probed_at) VALUES (%s,%s,%s,NOW())
@@ -71,7 +71,7 @@ def clear_prefs(user: dict = Depends(require_user)):
 
 
 @router.post("/dev/samples")
-def dev_samples(user: dict = Depends(require_user)):
+def dev_samples(user: dict = Depends(require_perm("can_manage_llm"))):
     """Local only: put the test lamp photo, spec sheet, proposal and quote workbook into the user's files."""
     if not samples_on():
         raise HTTPException(status_code=404, detail="仅本地开发环境可用")
@@ -82,7 +82,7 @@ def dev_samples(user: dict = Depends(require_user)):
 
 
 @router.post("/dev/state")
-def dev_state(body: dict[str, Any], user: dict = Depends(require_user)):
+def dev_state(body: dict[str, Any], user: dict = Depends(require_perm("can_manage_llm"))):
     if not samples_on():
         raise HTTPException(status_code=404, detail="仅本地开发环境可用")
     from .ga_samples import STATE

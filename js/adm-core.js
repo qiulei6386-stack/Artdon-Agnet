@@ -7,8 +7,8 @@ const ADM=window.ADM={open:false,view:'overview',sel:{},f:{},q:{},tab:{},views:{
 const NAV=[['overview','总览','◎'],['funnel','转化漏斗','▽'],['todo','待办','☑'],['quotes','报价与订单','¥'],['crm','客户','◈'],['docs','技术资料','▤'],['users','账号与权限','♟'],['system','系统与模型','⚙'],['me','我的账号','☺']];
 const ROLE={super_admin:['x','超级管理员'],admin:['x','管理员'],manager:['i','主管'],sales:['m','外贸业务'],engineer:['f','工程技术'],viewer:['u','只读访客']};
 ADM.roleTag=r=>{const v=ROLE[r]||['u',r];return tag(v[0],v[1]);};
-/* 权限沿用服务端 RBAC（B.me.perms）；write = 除只读访客外都可以做的日常操作 */
-ADM.can=p=>!!(B.me&&(p==='write'?B.me.role!=='viewer':(B.me.perms||{})[p]));
+/* 权限沿用服务端 RBAC（B.me.perms）；write = 除只读访客外都可以做的日常操作；支持 'permA|permB' 或逻辑 */
+ADM.can=p=>!!(B.me&&(p==='write'?B.me.role!=='viewer':String(p||'').split('|').some(k=>(B.me.perms||{})[k])));
 /* 按钮按权限显示：没有权限时给出灰色说明，而不是点了才报错 */
 ADM.btn=(perm,label,act,v,pri)=>ADM.can(perm)?btn(label,act,v,pri):`<button disabled title="需要更高权限">${label} · 无权限</button>`;
 ADM.when=iso=>{if(!iso)return '—';const d=new Date(iso);return isNaN(d)?'—':`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;};
@@ -26,7 +26,7 @@ ADM.todos=()=>{const ib=B.inbox||{},out=[];
     :q.status==='missing_cost'?{k:'quote',perm:'can_approve_quote',t:`报价 ${q.qid} 缺少物料成本`,s:q.customer,go:'quotes:'+q.id,acts:[['去补录成本','admGo','quotes:'+q.id,1]]}
     :{k:'quote',perm:'write',t:`报价 ${q.qid} 配置校验没通过`,s:q.customer,go:'quotes:'+q.id,acts:[['查看','admGo','quotes:'+q.id,1]]}));
   (ib.leads_pending||[]).forEach(l=>out.push({k:'lead',perm:'can_onboard_crm',t:`线索「${l.name}」等待确认入库`,s:l.source,go:'crm:'+l.id,acts:[['确认入库','admLead','confirm:'+l.id,1],['查看','admGo','crm:'+l.id]]}));
-  (ib.docs_pending||[]).forEach(d=>out.push({k:'doc',perm:'can_approve_quote',t:`Data Sheet ${d.model_code} v${d.version} 等待审批`,s:'技术资料',go:'docs:'+d.id,acts:[['审批通过','admDocOk',d.id,1],['查看','admGo','docs:'+d.id]]}));
+  (ib.docs_pending||[]).forEach(d=>out.push({k:'doc',perm:'agent_doc_approve|can_approve_quote',t:`Data Sheet ${d.model_code} v${d.version} 等待审批`,s:'技术资料',go:'docs:'+d.id,acts:[['审批通过','admDocOk',d.id,1],['查看','admGo','docs:'+d.id]]}));
   (ib.replies_pending||[]).forEach(m=>{const l=B.leads.find(x=>x.id===m.lead_id);out.push({k:'reply',perm:'can_send_outreach',t:`给「${l?l.name:'客户 #'+m.lead_id}」的回复等待批准`,s:m.channel,go:'crm:'+m.lead_id,acts:[['在画布中处理','admCanvas',m.lead_id+':rep',1]]});});
   if(ADM.can('can_manage_users'))(ADM.users||[]).filter(u=>u.status==='pending_approval').forEach(u=>out.push({k:'user',perm:'can_manage_users',t:`注册申请：${u.display_name||u.username}`,s:u.email||'@'+u.username,go:'users',acts:[['去审批','admGo','users',1]]}));
   return out;};
@@ -81,7 +81,7 @@ ADM.render=()=>{
   AG.blocks(body,fn());
 };
 /* 管理员数据（账号、操作记录）与权限表：进入后台时读取一次，之后随操作刷新 */
-ADM.reload=async()=>{try{if(!B.me)await refreshData();if(!ADM.roles)ADM.roles=await api('/auth/roles');if(ADM.can('can_manage_users'))[ADM.users,ADM.audit,ADM.gz]=await Promise.all([api('/users'),api('/auth/audit-logs'),api('/erp/users/status').catch(()=>null)]);ADM.err='';}catch(e){ADM.err=e.message;}};
+ADM.reload=async()=>{try{if(!B.me)await refreshData();ADM.roles=await api('/auth/roles');if(ADM.can('can_manage_users'))[ADM.users,ADM.audit,ADM.gz]=await Promise.all([api('/users'),api('/auth/audit-logs'),api('/erp/users/status').catch(()=>null)]);ADM.err='';}catch(e){ADM.err=e.message;}};
 ADM.openAt=async(view,id)=>{if(!B.tok){if(ADM.showAuth)ADM.showAuth();return;}
   ADM.open=true;if(view)ADM.view=view;if(id!=null)ADM.sel[ADM.view]=id;if(S.modal)closeModal();S.sel=null;ADM.render();await ADM.reload();ADM.render();};
 [AG,window.RC,window.GA,window.PPT].forEach(M=>{if(!M||!M.openAt)return;const o=M.openAt;M.openAt=(...a)=>{if(ADM.open){ADM.open=false;ADM.render();}return o(...a);};});

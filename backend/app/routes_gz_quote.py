@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .db import pool
 from .events import emit_event
 from .gz_bridge_client import gz_fetch_supplier_product_image, resolve_bridge_actor
@@ -153,7 +153,7 @@ def gz_quote_std_configs(_user: dict = Depends(require_user)):
 
 
 @router.post("/gz-quotes/parse")
-async def gz_quote_parse(req: ParseReq, user: dict = Depends(require_user)):
+async def gz_quote_parse(req: ParseReq, user: dict = Depends(require_perm("agent_quote_create"))):
     res = await parse_gz_command(req.command)
     return await enrich_parse_with_third_party(res, user, extra_text=req.command)
 
@@ -162,7 +162,7 @@ async def gz_quote_parse(req: ParseReq, user: dict = Depends(require_user)):
 async def gz_quote_parse_image(
     file: UploadFile = File(...),
     note: str = Form(""),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_perm("agent_quote_create")),
 ):
     data = await file.read()
     res = await parse_gz_quote_image(data, file.content_type or "image/png", extra_text=note)
@@ -170,7 +170,7 @@ async def gz_quote_parse_image(
 
 
 @router.post("/gz-quotes/calculate")
-async def gz_quote_calculate(req: CalcReq, user: dict = Depends(require_user)):
+async def gz_quote_calculate(req: CalcReq, user: dict = Depends(require_perm("agent_quote_create"))):
     bom, _ = await resolve_bom_or_third_party(req.model, user)
     if not bom:
         raise HTTPException(status_code=404, detail=f"未在广州 ERP BOM 库或第三方资料库找到型号：{req.model}")
@@ -188,7 +188,7 @@ async def gz_quote_calculate(req: CalcReq, user: dict = Depends(require_user)):
 
 
 @router.post("/gz-quotes")
-async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_user)):
+async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_perm("agent_quote_create"))):
     bom, _ = await resolve_bom_or_third_party(req.model, user)
     if not bom:
         raise HTTPException(status_code=404, detail=f"未找到型号：{req.model}")
@@ -286,22 +286,22 @@ def _queue_gz_state(quote_id: int, target_status: str) -> dict[str, Any]:
 
 
 @router.post("/gz-quotes/{quote_id}/push-gz")
-def queue_push_gz(quote_id: int, _user: dict = Depends(require_user)):
+def queue_push_gz(quote_id: int, _user: dict = Depends(require_perm("agent_quote_submit"))):
     return _queue_gz_state(quote_id, "queued_draft")
 
 
 @router.post("/gz-quotes/{quote_id}/submit-gz")
-def queue_submit_gz(quote_id: int, _user: dict = Depends(require_user)):
+def queue_submit_gz(quote_id: int, _user: dict = Depends(require_perm("can_approve_quote"))):
     return _queue_gz_state(quote_id, "queued_submit")
 
 
 @router.post("/gz-quotes/{quote_id}/approve")
-def approve_gz_quote(quote_id: int, _user: dict = Depends(require_user)):
+def approve_gz_quote(quote_id: int, _user: dict = Depends(require_perm("can_approve_quote"))):
     raise HTTPException(status_code=409, detail="报价单须经广州 ERP 审批，请点击「提交广州审批」")
 
 
 @router.post("/gz-quotes/{quote_id}/send-external")
-async def send_external_gz_quote(quote_id: int, _user: dict = Depends(require_user)):
+async def send_external_gz_quote(quote_id: int, _user: dict = Depends(require_perm("agent_quote_send_ext"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM gz_quotes WHERE id=%s", (quote_id,))

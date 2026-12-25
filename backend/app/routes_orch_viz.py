@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 import redis.asyncio as aioredis
 
-from .auth import decode_jwt, require_perm, require_user
+from .auth import decode_jwt, require_any_perm, require_perm, require_user
 from .config import settings
 from .model_router import redis_health
 from .orch_engine import resume_task
@@ -66,7 +66,7 @@ def api_orch_tasks_center(
 
 
 @router.post("/tasks/{task_id}/resume")
-async def api_orch_resume_task(task_id: int, user: dict = Depends(require_user)):
+async def api_orch_resume_task(task_id: int, user: dict = Depends(require_perm("agent_orch_run"))):
     try:
         return await resume_task(task_id, _actor(user))
     except ValueError as exc:
@@ -74,7 +74,7 @@ async def api_orch_resume_task(task_id: int, user: dict = Depends(require_user))
 
 
 @router.post("/agents/{agent_key}/prompts/{version}/rollback")
-def api_orch_rollback_prompt(agent_key: str, version: int, user: dict = Depends(require_perm("can_manage_llm"))):
+def api_orch_rollback_prompt(agent_key: str, version: int, user: dict = Depends(require_any_perm("agent_orch_config", "can_manage_llm"))):
     try:
         return {"agent": rollback_agent_prompt(agent_key, version, _actor(user))}
     except ValueError as exc:

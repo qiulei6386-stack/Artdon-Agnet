@@ -4,7 +4,7 @@ import io
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_user
+from .auth import require_perm, require_user
 from .catalog_sync import sync_artdon_catalog
 from .crawler import normalize_domain
 from .db import pool
@@ -27,7 +27,7 @@ class DiscoverySettingsReq(BaseModel):
 
 
 @router.post("/leads/import-csv")
-async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)):
+async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_perm("can_run_discovery"))):
     text = req.csv_text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="CSV 内容为空")
@@ -80,7 +80,7 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_user)
 
 
 @router.post("/catalog/sync")
-async def sync_catalog_endpoint(user: dict = Depends(require_user)):
+async def sync_catalog_endpoint(user: dict = Depends(require_perm("can_manage_llm"))):
     return await sync_artdon_catalog()
 
 
@@ -99,7 +99,7 @@ def get_discovery_settings(user: dict = Depends(require_user)):
 
 
 @router.put("/discovery/settings")
-async def update_discovery_settings(req: DiscoverySettingsReq, user: dict = Depends(require_user)):
+async def update_discovery_settings(req: DiscoverySettingsReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
     min_score = max(0, min(100, int(req.auto_research_min_score)))
     st = "enabled" if req.auto_research_enabled else "disabled"
     with pool.connection() as conn:

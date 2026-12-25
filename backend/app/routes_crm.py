@@ -88,7 +88,7 @@ def _norm_domain(site: str, email: str) -> str:
 
 
 @router.post("/leads")
-async def create_lead(req: LeadCreateReq, user: dict = Depends(require_user)):
+async def create_lead(req: LeadCreateReq, user: dict = Depends(require_perm("agent_crm_edit"))):
     dom = _norm_domain(req.domain, req.email)
     eml = req.email.strip().lower()
     ph = "".join(c for c in req.phone if c.isdigit())
@@ -162,7 +162,7 @@ def get_lead(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/leads/{lead_id}/enrich")
-async def enrich_lead(lead_id: int, user: dict = Depends(require_user)):
+async def enrich_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_edit"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
@@ -183,7 +183,7 @@ async def enrich_lead(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.put("/leads/{lead_id}/level")
-async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depends(require_user)):
+async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depends(require_perm("agent_crm_edit"))):
     lvl = _norm_gz_level(req.customer_level)
     if not lvl:
         raise HTTPException(status_code=400, detail="无效客户等级，可选：P0-P5 / Blacklist")
@@ -201,7 +201,7 @@ async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depend
 
 
 @router.put("/leads/{lead_id}/note")
-async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(require_user)):
+async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(require_perm("agent_crm_edit"))):
     note = req.review_note.strip()[:600]
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -264,7 +264,7 @@ async def confirm_crm(
 
 
 @router.post("/leads/{lead_id}/sync-gz")
-async def retry_sync_gz(lead_id: int, user: dict = Depends(require_user)):
+async def retry_sync_gz(lead_id: int, user: dict = Depends(require_perm("can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -285,7 +285,7 @@ async def retry_sync_gz(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/leads/{lead_id}/drop")
-async def drop_lead(lead_id: int, user: dict = Depends(require_user)):
+async def drop_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_edit"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE crm_leads SET status = 'dropped', updated_at = NOW() WHERE id = %s RETURNING *", (lead_id,))

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_user
+from .auth import require_perm, require_user
 from .gz_bridge_client import BridgeError
 from .wf_email_store import list_approved_quotes_brief
 from .wf_followup_agent import REPLY_TYPES, analyze_customer_reply
@@ -90,7 +90,7 @@ def api_wf_get_followup(followup_id: int, user: dict = Depends(require_user)):
 
 
 @router.post("/analyze")
-async def api_wf_analyze_reply(req: AnalyzeReplyReq, user: dict = Depends(require_user)):
+async def api_wf_analyze_reply(req: AnalyzeReplyReq, user: dict = Depends(require_perm("agent_followup_run"))):
     if not req.reply_subject.strip() and not req.reply_body.strip():
         raise HTTPException(status_code=400, detail="请提供回复主题或正文")
     actor = _actor_name(user)
@@ -125,7 +125,7 @@ async def api_wf_analyze_reply(req: AnalyzeReplyReq, user: dict = Depends(requir
 
 
 @router.post("/{followup_id}/action")
-async def api_wf_followup_action(followup_id: int, req: FollowupActionReq, user: dict = Depends(require_user)):
+async def api_wf_followup_action(followup_id: int, req: FollowupActionReq, user: dict = Depends(require_perm("agent_followup_run"))):
     try:
         return await execute_followup_action(
             followup_id, _actor_name(user), req.action,
@@ -139,7 +139,7 @@ async def api_wf_followup_action(followup_id: int, req: FollowupActionReq, user:
 
 
 @router.post("/{followup_id}/sync-gz")
-async def api_wf_followup_sync_gz(followup_id: int, user: dict = Depends(require_user)):
+async def api_wf_followup_sync_gz(followup_id: int, user: dict = Depends(require_perm("agent_followup_run"))):
     try:
         return await sync_followup_to_gz(followup_id, _actor_name(user))
     except ValueError as exc:
