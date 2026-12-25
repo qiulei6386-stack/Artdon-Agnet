@@ -6,6 +6,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from .db import init_db, pool
 from .events import register_ws, unregister_ws
 from .routes_auth_llm import router as auth_llm_router
+from .routes_audit import router as audit_router
+from .audit_middleware import audit_middleware
 from .routes_crm import router as crm_router
 from .routes_discovery import router as discovery_router
 from .routes_disc import router as disc_router
@@ -66,6 +68,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Soulighting AI Workflow Center API", version="1.0.0", lifespan=lifespan)
 app.middleware("http")(viewer_guard)  # 只读访客：统一拦截写操作
+app.middleware("http")(audit_middleware)  # 全站账号操作审计（外层包裹，连同 403 拦截一并记录）
 
 
 @app.middleware("http")
@@ -124,6 +127,7 @@ app.include_router(research_router)
 app.include_router(users_router)
 app.include_router(user_admin_router)
 app.include_router(account_router)
+app.include_router(audit_router)
 app.include_router(workflows_router)
 app.include_router(docs_router)
 

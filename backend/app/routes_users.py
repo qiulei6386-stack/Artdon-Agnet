@@ -73,33 +73,56 @@ def _issue_session(u: dict[str, Any], *, mfa: bool) -> dict[str, Any]:
     }
 
 
+def req_ua(req: Request) -> str:
+    return (req.headers.get("user-agent") or "")[:240]
+
+
+def _audit_auth(req: Request, actor: str, action: str, target: str, ok: bool, detail: str, u: dict[str, Any] | None = None, status_code: int = 200) -> None:
+    req.state.audit_logged = True
+    log_audit(
+        actor, action, target, req_ip(req), ok, detail,
+        user_id=int(u["id"]) if (u and u.get("id")) else None,
+        actor_name=(u.get("display_name") or u.get("username") or actor) if u else actor,
+        category="auth", module="system", method=req.method, path=req.url.path,
+        status_code=status_code, user_agent=req_ua(req),
+    )
+
+
 @router.post("/auth/login")
 def login(req: LoginReq, request: Request):
     uname, ip = req.username.strip(), req_ip(request)
     rl_key = f"login:{uname}:{ip}"
     if not check_rate_limit("login", rl_key):
-        log_audit(uname, "login_locked", uname, ip, False, "超过失败次数限制")
+        _audit_auth(request, uname, "login_locked", uname, False, "超过失败次数限制", status_code=429)
         raise HTTPException(status_code=429, detail="失败次数过多，请 15 分钟后再试")
     u = _get_user(uname)
     if not u or not verify_password(req.password, u["password_hash"]):
         record_failure("login", rl_key)
-        log_audit(uname, "login_fail", uname, ip, False, "账号或密码错误")
+        _audit_auth(request, uname, "login_fail", uname, False, "账号或密码错误", u, status_code=401)
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     if u["status"] == "pending_approval":
+        _audit_auth(request, uname, "login_fail", uname, False, "账号待审批", u, status_code=403)
         raise HTTPException(status_code=403, detail="账号待管理员审批启用")
     if u["status"] != "active":
+        _audit_auth(request, uname, "login_fail", uname, False, "账号已停用", u, status_code=403)
         raise HTTPException(status_code=403, detail="账号已停用")
     clear_failures("login", rl_key)
     if must_use_2fa(u) or bool(u["totp_verified"]):
         mfa_tok = create_jwt(u["username"], u["role"], uid=int(u["id"]), ver=int(u["token_version"]), mfa=False, purpose="mfa_only", ttl_seconds=300)
-        log_audit(uname, "login_mfa_challenge", uname, ip, True, "已通过密码，等待 Google 验证")
+        _audit_auth(request, uname, "login_mfa_challenge", uname, True, "已通过密码，等待 Google 验证", u)
         return {"mfa_required": True, "mfa_setup_required": not bool(u["totp_verified"]), "mfa_token": mfa_tok, "username": u["username"], "role": u["role"]}
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE users SET last_login_at = NOW() WHERE id = %s", (u["id"],))
         conn.commit()
-    log_audit(uname, "login_ok", uname, ip, True, "密码登录成功")
+    _audit_auth(request, uname, "login_ok", uname, True, "密码登录成功", u)
     return _issue_session(u, mfa=False)
+
+
+@router.post("/auth/logout")
+def logout(request: Request, user: dict = Depends(require_user)):
+    _audit_auth(request, user["sub"], "logout", user["sub"], True, "用户主动退出登录", {"id": user["uid"], "username": user["sub"], "display_name": user.get("display_name")})
+    return {"ok": True}
 
 
 @router.post("/auth/register")
@@ -122,12 +145,12 @@ def register(req: RegisterReq, request: Request):
             )
             uid = int(cur.fetchone()["id"])
         conn.commit()
-    log_audit(uname, "register", uname, ip, True, f"新注册待审批 uid={uid}")
+    _audit_auth(request, uname, "register", uname, True, f"新注册待审批 uid={uid}", {"id": uid, "username": uname, "display_name": req.display_name.strip() or uname})
     return {"ok": True, "uid": uid, "status": "pending_approval", "message": "注册已提交，等待管理员审批后可登录"}
 
 
 @router.post("/auth/2fa/setup")
-def setup_2fa(authorization: str = Header(default=""), x_mfa_token: str = Header(default=""), body: dict[str, Any] | None = None):
+def setup_2fa(request: Request, authorization: str = Header(default=""), x_mfa_token: str = Header(default=""), body: dict[str, Any] | None = None):
     u = _resolve_mfa(authorization, x_mfa_token, (body or {}).get("mfa_token", ""))
     if u["totp_verified"] and u["totp_secret_enc"]:
         raise HTTPException(status_code=400, detail="该账号已绑定 Google 身份验证器；如需更换请联系管理员重置 2FA")
@@ -137,6 +160,7 @@ def setup_2fa(authorization: str = Header(default=""), x_mfa_token: str = Header
             with conn.cursor() as cur:
                 cur.execute("UPDATE users SET totp_secret_enc = %s WHERE id = %s", (encrypt_secret(sec), u["id"]))
             conn.commit()
+        _audit_auth(request, u["username"], "2fa_setup", u["username"], True, "生成 2FA 绑定二维码", u)
     uri = build_otpauth_uri(u["username"], sec)
     return {"username": u["username"], "otpauth_uri": uri, "secret_manual": sec, "qr_svg": render_qr_svg(uri), "issuer": "Artdon AI Workflow"}
 
@@ -147,7 +171,7 @@ def verify_2fa(req: MfaVerifyReq, request: Request, authorization: str = Header(
     u = _resolve_mfa(authorization, x_mfa_token, req.mfa_token)
     rl_key = f"2fa:{u['username']}:{ip}"
     if not check_rate_limit("2fa", rl_key):
-        log_audit(u["username"], "2fa_locked", u["username"], ip, False, "2FA 失败次数过多")
+        _audit_auth(request, u["username"], "2fa_locked", u["username"], False, "2FA 失败次数过多", u, status_code=429)
         raise HTTPException(status_code=429, detail="验证码失败次数过多，请 15 分钟后再试")
     sec = decrypt_secret(u["totp_secret_enc"])
     if not sec:
@@ -159,7 +183,7 @@ def verify_2fa(req: MfaVerifyReq, request: Request, authorization: str = Header(
         rem = consume_recovery(req.code, u["totp_recovery_hashes"] or [])
         if rem is None:
             record_failure("2fa", rl_key)
-            log_audit(u["username"], "2fa_fail", u["username"], ip, False, "验证码无效或已重放")
+            _audit_auth(request, u["username"], "2fa_fail", u["username"], False, "验证码无效或已重放", u, status_code=401)
             raise HTTPException(status_code=401, detail="Google 验证码无效或已过期")
         new_hashes, used_recovery = rem, True
     clear_failures("2fa", rl_key)
@@ -179,7 +203,7 @@ def verify_2fa(req: MfaVerifyReq, request: Request, authorization: str = Header(
             )
         conn.commit()
     u["totp_verified"] = True
-    log_audit(u["username"], "2fa_ok", u["username"], ip, True, "备用恢复码" if used_recovery else ("首次绑定完成" if first_bind else "TOTP 验证通过"))
+    _audit_auth(request, u["username"], "2fa_ok", u["username"], True, "备用恢复码" if used_recovery else ("首次绑定完成" if first_bind else "TOTP 验证通过"), u)
     res = _issue_session(u, mfa=True)
     if issued_codes:
         res["recovery_codes"] = issued_codes
@@ -204,13 +228,13 @@ async def google_login(req: GoogleLoginReq, request: Request):
             cur.execute("SELECT * FROM users WHERE (google_sub <> '' AND google_sub = %s) OR (email <> '' AND lower(email) = %s) LIMIT 1", (sub, eml))
             u = cur.fetchone()
             if not u:
-                log_audit(eml, "google_unmatched", eml, ip, False, "未在授权白名单中找到该 Google 邮箱")
+                _audit_auth(request, eml, "google_unmatched", eml, False, "未在授权白名单中找到该 Google 邮箱", status_code=403)
                 raise HTTPException(status_code=403, detail="该 Google 邮箱未绑定本系统账号，请管理员先创建并授权")
             if u["status"] != "active":
                 raise HTTPException(status_code=403, detail="账号待审批或已停用")
             cur.execute("UPDATE users SET google_sub = %s, google_email = %s, last_login_at = NOW() WHERE id = %s", (sub, eml, u["id"]))
         conn.commit()
-    log_audit(u["username"], "google_ok", eml, ip, True, "Google SSO 验证通过")
+    _audit_auth(request, u["username"], "google_ok", eml, True, "Google SSO 验证通过", u)
     return _issue_session(u, mfa=True)
 
 

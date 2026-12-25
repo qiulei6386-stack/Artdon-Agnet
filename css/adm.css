@@ -228,4 +228,41 @@ button.pm-cnt:hover{border-color:var(--acc);transform:scale(1.05)}
 .pm-mycard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2)}
 .pm-myh{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;font-size:13px}
 @media (max-width:980px){.pm-drawer{width:100%;max-width:none}.pm-ulist{max-height:none}.pm-toprow .adm-search,.pm-eacts{margin-left:0}}
+/* 操作日志审计视图 (.au-*) */
+.au-actors{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.au-acard{display:flex;flex-direction:column;gap:3px;min-width:158px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--fg);text-align:left;cursor:pointer;transition:.15s}
+.au-acard:hover{border-color:var(--acc,#7d8bff)}
+.au-acard.on{border-color:var(--acc,#7d8bff);background:rgba(125,139,255,.16);box-shadow:0 0 0 1px rgba(125,139,255,.35) inset}
+.au-aname{display:flex;align-items:baseline;gap:6px}
+.au-aname small,.au-acard>small{color:var(--mut);font-size:11px}
+.au-astats{display:flex;flex-direction:column;gap:1px;font-size:11px;color:var(--mut)}
+.au-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.au-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.au-filters select,.au-filters input[type=date]{height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--fg);font-size:12px}
+.au-rng{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--panel2)}
+.au-rng button{border:0;border-right:1px solid var(--line);background:none;color:var(--mut);padding:5px 9px;font-size:12px;cursor:pointer}
+.au-rng button:last-child{border-right:0}
+.au-rng button.on{background:rgba(125,139,255,.22);color:var(--fg);font-weight:600}
+.adm-chips button.badchip{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.16);color:var(--fail)}
+.au-scroll{overflow-x:auto}
+.au-table tr.au-row{cursor:pointer}
+.au-table tr.au-row:hover td{background:rgba(125,139,255,.06)}
+.au-table tr.au-row.open td{background:rgba(125,139,255,.1)}
+.au-det{max-width:300px;font-size:12px;overflow-wrap:anywhere}
+.au-cat{display:inline-block;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
+.au-c-auth{background:rgba(95,168,255,.18);color:#60a5fa}
+.au-c-create{background:rgba(79,196,139,.18);color:#34d399}
+.au-c-update{background:rgba(245,158,11,.18);color:#f59e0b}
+.au-c-delete{background:rgba(248,113,113,.2);color:#f87171}
+.au-c-action{background:rgba(125,139,255,.18);color:#a5b4fc}
+.au-more{font-style:normal;font-size:10px;padding:1px 5px;border-radius:5px;border:1px solid var(--line);color:var(--mut);margin-left:3px}
+.au-exp td{background:var(--panel);padding:12px 14px;border-bottom:2px solid var(--line)}
+.au-exp-h{font-size:12px;font-weight:600;margin-bottom:6px;color:var(--fg)}
+.au-diff{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}
+.au-diff th,.au-diff td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.au-diff th{background:var(--panel2);color:var(--mut);font-weight:500}
+.au-diff td.old{color:#f87171;background:rgba(248,113,113,.07)}
+.au-diff td.new{color:#34d399;background:rgba(79,196,139,.07)}
+.au-tech{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--mut);padding-top:4px}
+.au-pager{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--mut)}
 
