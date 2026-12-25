@@ -3,7 +3,7 @@
 (function(){
 if(!/^https?:$/.test(location.protocol))return;
 const API='/api/v1';
-const B={tok:localStorage.getItem('sl_jwt')||'',user:'',me:null,mfa:null,workflows:[],wfCatalog:null,users:null,audits:null,gzUserSync:null,tab:'status',busy:{},t0:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},runDet:{},runDetLoad:{},health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
+const B={tok:localStorage.getItem('sl_jwt')||'',user:'',me:null,mfa:null,workflows:[],wfCatalog:null,users:null,audits:null,gzUserSync:null,tab:'status',busy:{},t0:{},enrLive:{},draft:{},ui:{},img:{},imgVer:0,dhist:{},dhistLoading:{},rs:{},rsLoading:{},runDet:{},runDetLoad:{},health:null,sync:null,settings:null,quotes:[],orders:[],leads:[],docs:[],inbox:null,provs:[],tasks:[],usage:[],campaigns:[],runs:[],catalog:[],ws:null,events:[]};
 async function api(path,opt={}){
   const h=Object.assign({},opt.headers||{});
   if(B.tok)h.Authorization='Bearer '+B.tok;
@@ -22,6 +22,14 @@ function connectWS(){
     const ws=new WebSocket(proto+'//'+location.host+'/ws/events');B.ws=ws;
     ws.onmessage=ev=>{try{const d=JSON.parse(ev.data);B.events.unshift(d);B.events=B.events.slice(0,20);
       if(typeof S!=='undefined'&&S.log){S.log.push({t:S.anim||S.clock||0,sc:d.scene||'lead',f:'',fl:'实时系统',id:d.entity_type==='discovery'?'src':d.entity_type==='research'?'enr':'crm',type:d.event_type==='fail'?'fail':d.event_type==='done'?'done':d.event_type==='rev'?'rev':'run',text:d.message});if(S.log.length>200)S.log.shift();}
+      if(d.entity_type==='research'&&/^\d+$/.test(String(d.entity_id||''))){
+        const lid=String(d.entity_id);B.enrLive=B.enrLive||{};
+        if(d.event_type==='run'){
+          const p=d.payload||{},prev=B.enrLive[lid]||{};
+          B.enrLive[lid]=Object.assign({},prev,{lead_id:+lid,name:p.name||prev.name||'',step:p.step||prev.step||1,total_steps:p.total_steps||6,stage_short:p.stage_short||prev.stage_short||'背调中',stage:p.stage||d.message||prev.stage||'',pct:typeof p.pct==='number'?p.pct:(prev.pct||10),started_at:p.started_at||prev.started_at||d.created_at,updated_at:p.updated_at||d.created_at});
+        }else if(d.event_type==='done'||d.event_type==='fail'){delete B.enrLive[lid];}
+        if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
+      }
       if(window.__slApi&&window.__slApi.onEvent)window.__slApi.onEvent(d);
       rr();clearTimeout(wsTimer);wsTimer=setTimeout(()=>refreshData().then(rr),400);
     }catch(_){}};
@@ -36,15 +44,15 @@ async function refreshData(){
     const wfP=api('/workflows').catch(()=>null);
     wfP.then(l=>{if(l){B.workflows=l;if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();}}); /* 布局先到先用，不等其他数据 */
     const meP=api('/auth/me').then(me=>{B.me=me;B.user=me.sub||me.username||'admin';connectWS();return me;});
-    const [h,me,sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,wfs,wfCat,rsStates]=await Promise.all([
+    const [h,me,sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,wfs,wfCat,rsStates,enrAct]=await Promise.all([
       hP,meP.catch(()=>null),api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),
       api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),
       api('/catalog/products'),api('/discovery/settings').catch(()=>null),wfP,api('/workflows/catalog').catch(()=>null),
-      api('/research/lead-states').catch(()=>({}))
+      api('/research/lead-states').catch(()=>({})),api('/leads/research-active').catch(()=>({active:{}}))
     ]);
     B.health=h;
     if(!me||!B.tok)return injectBtn();
-    Object.assign(B,{sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,workflows:wfs||B.workflows||[],wfCatalog:wfCat,rsStates});
+    Object.assign(B,{sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,workflows:wfs||B.workflows||[],wfCatalog:wfCat,rsStates,enrLive:(enrAct&&enrAct.active)||{}});
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
     if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();
   }catch(_){}

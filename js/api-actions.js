@@ -38,7 +38,7 @@ Object.assign(A,{
     job('src','正在导入名单',()=>api('/leads/import-csv',{method:'POST',json:{csv_text:txt}}),r=>{el.value='';return `新增 ${r.created} 家，重复跳过 ${r.skipped_duplicates} 家`;});},
   async discResearchAll(){const r=await job('src','正在加入背调队列',()=>api('/leads/research-pending',{method:'POST'}),r=>r.queued?`${r.queued} 家客户已开始背调`:'没有需要背调的客户');
     if(r&&r.lead_ids&&r.lead_ids.length)go(r.lead_ids[0],'enr');},
-  agentWorkOpen(id){S.sel=id;const sc=$('#pScroll');if(sc)sc.scrollTop=0;},
+  agentWorkOpen(id){if(typeof window.__focusRunningOnNode==='function')window.__focusRunningOnNode(id);S.sel=id;const sc=$('#pScroll');if(sc)sc.scrollTop=0;},
   async recResearchScore(v){const [min,inc,st]=String(v||'75:0:0').split(':').map(Number);
     const r=await job('enr:batch','手动启动背调',()=>api('/leads/research-by-score',{method:'POST',json:{min_score:min||75,include_unscored:!!inc,rerun_stale:!!st,limit:8}}),
       r=>r.queued?`已按推荐启动 ${r.queued} 家（≥${r.min_score}分）深度背调`:`当前没有符合 ≥${r.min_score} 分条件的可执行客户`);
@@ -61,7 +61,7 @@ Object.assign(A,{
   discBulkOk(){job('src','正在批量入库',()=>api('/leads/bulk-confirm',{method:'POST',json:{}}),r=>`已入库 ${r.confirmed} 家客户`);},
   realSyncGz(id){job('crm:'+id,'正在同步广州 CRM',()=>api(`/leads/${id}/sync-gz`,{method:'POST'}),'已加入广州 CRM（SUKIE）同步队列，数秒后完成');},
   /* —— ② 深度背调 —— */
-  discResearch(id){go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
+  discResearch(id){const l=lead(id);B.enrLive=B.enrLive||{};B.enrLive[String(id)]={lead_id:+id,name:(l&&l.name)||'',step:1,total_steps:6,stage_short:'启动中',stage:'正在提交深度背调任务…',pct:6,started_at:new Date().toISOString()};if(SAPI.syncCanvasFromReal)SAPI.syncCanvasFromReal();go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
   discStreetview(id){job('enr:'+id,'正在抓取 Google 街景与展厅图',()=>api(`/leads/${id}/research/streetview`,{method:'POST'}),r=>{B.imgVer++;const n=(r.streetview&&r.streetview.photos||[]).length;return n?`已获取 ${n} 张街景/展厅实拍并更新 PDF`:`街景核验完成：${(r.streetview&&r.streetview.error)||'暂无可用街景'}`;});},
   discSocialIntel(id){job('enr:'+id,'正在补查工商 / 目录 / 社媒 / 决策人',()=>api(`/leads/${id}/research/enrich-intel`,{method:'POST'}),r=>{const si=r.social_intel||{},fi=r.free_intel||{},c=((si.hunter&&si.hunter.contacts)||[]).length,p=Object.keys(si.profiles||{}).length,rep=(fi.registry&&fi.registry.legal_rep)?` · 法人 ${fi.registry.legal_rep}`:'';return `已更新档案与 PDF（社媒 ${p} · 决策人 ${c}${rep}）`;});},
   discViewResearch(id){go(id,'enr');},

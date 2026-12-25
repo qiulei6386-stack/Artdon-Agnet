@@ -11,6 +11,7 @@ from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
 from .lead_research import run_batch_research, run_deep_research
+from .research_live import list_live
 from .social_intel_service import refresh_lead_social_intel
 from .streetview_service import refresh_lead_streetview
 
@@ -98,6 +99,11 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
         label = f"重跑 ≥{min_score} 分旧报告" if req.rerun_stale else f"手动触发 ≥{min_score} 分背调"
         await emit_event("lead", "research", "manual", "run", f"{label}：已启动 {len(ids)} 家客户深度背调")
     return {"queued": len(ids), "lead_ids": ids, "min_score": min_score}
+
+
+@router.get("/leads/research-active")
+def get_active_research(user: dict = Depends(require_user)):
+    return {"active": list_live()}
 
 
 @router.get("/leads/{lead_id}/research")

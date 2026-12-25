@@ -8,9 +8,10 @@ const BLANK={name:'暂无客户',country:'—',status:'none',in_crm:false,touch_
 /* 正在执行的请求：key 形如 'out:12'（节点:客户）或 'src'。值是给用户看的状态文字 */
 SAPI.setBusy=(key,label)=>{if(label)B.busy[key]=label;else delete B.busy[key];SAPI.syncCanvasFromReal();if(SAPI.injectBtn)SAPI.injectBtn();const c=$('#conn');if(c)c.classList.toggle('busy',Object.keys(B.busy).length>0);};
 /* 处理中的节点没有真实进度可读：用「越走越慢、永远到不了头」的曲线表示仍在进行；tau 是预计耗时（秒） */
-function running(n,key,label,tau){
-  if(!B.t0[key])B.t0[key]=Date.now();
-  Object.assign(n,{status:'running',label,t0:B.t0[key],tau,progress:0});
+function running(n,key,label,tau,live){
+  if(!B.t0[key])B.t0[key]=live&&live.started_at?(Date.parse(live.started_at)||Date.now()):Date.now();
+  const realPct=live&&typeof live.pct==='number'?Math.max(0.05,Math.min(0.97,live.pct/100)):null;
+  Object.assign(n,{status:'running',label,t0:B.t0[key],tau,realPct,liveStage:(live&&live.stage)||'',progress:realPct!=null?Math.max(n.progress||0,realPct):(n.progress||0)});
 }
 function mapLeadToFlow(sc,l){
   const rj=l.research_json||{},grade=rj.fit_grade||((l.profile_json||{}).fit_grade||{}).v||'';
@@ -25,10 +26,11 @@ function mapLeadToFlow(sc,l){
   const ns=(B.rsStates||{})[String(l.id)]||{};  /* 新版企业深度背调优先；旧版背调字段作为历史兼容 */
   const rst=ns.task_status==='running'||ns.task_status==='queued'?'running':ns.report_id?'done':(l.research_status||'pending'),kE='enr:'+l.id,kC='crm:'+l.id,kO='out:'+l.id;
   /* 第 2 步 深度背调 */
-  if(rst==='running'||B.busy[kE])running(N.enr,kE,'深度背调中',14);
-  else if(rst==='done')set('enr','done','背调完成');
-  else if(rst==='failed'){set('enr','failed','');N.enr.err='深度背调失败，可重试';}
-  else set('enr','review','待开始');
+  const liveE=(B.enrLive||{})[String(l.id)]||null;
+  if(rst==='running'||B.busy[kE]||liveE)running(N.enr,kE,(liveE&&liveE.stage_short)||'深度背调中',35,liveE);
+  else if(rst==='done'){N.enr.realPct=null;N.enr.liveStage='';set('enr','done','背调完成');}
+  else if(rst==='failed'){N.enr.realPct=null;N.enr.liveStage='';set('enr','failed','');N.enr.err='深度背调失败，可重试';}
+  else{N.enr.realPct=null;N.enr.liveStage='';set('enr','review','待开始');}
   /* 第 3 步 审阅入库 */
   if(l.status==='dropped')set('crm','stop','不跟进');
   else if(B.busy[kC])running(N.crm,kC,B.busy[kC],2);
@@ -63,14 +65,24 @@ SAPI.syncCanvasFromReal=function(){
   if(S.scene==='lead'&&!els.n.src)build();
   /* 后端有任务在跑时每 3 秒刷新一次，跑完自动停 */
   const rsActive=Object.values(B.rsStates||{}).some(s=>s&&(s.task_status==='running'||s.task_status==='queued'));
-  const active=!!run||rsActive||B.leads.some(l=>l.research_status==='running'||(l.in_crm&&l.gz_sync_status==='pending'));
+  const active=!!run||rsActive||Object.keys(B.enrLive||{}).length>0||B.leads.some(l=>l.research_status==='running'||(l.in_crm&&l.gz_sync_status==='pending'));
   if(active&&!bgPoll)bgPoll=setInterval(()=>{if(!B.tok){clearInterval(bgPoll);bgPoll=null;return;}refreshData();},3000);
   else if(!active&&bgPoll){clearInterval(bgPoll);bgPoll=null;}
 };
-/* 每一帧：推进「处理中」节点的进度条 */
+/* 点击画布节点时，若当前客户不在运行中而其他客户正在该节点执行，则自动切换到首个运行中的客户 */
+window.__focusRunningOnNode=function(id){
+  const sc=S.scenes.lead;if(!sc||S.scene!=='lead'||!sc.defs[id]||sc.defs[id].agg||sc.defs[id].kind==='res')return;
+  const curF=sc.flows[sc.fi];
+  if(curF&&curF.nodes[id]&&curF.nodes[id].status==='running')return;
+  const idx=sc.flows.findIndex(fl=>fl.nodes[id]&&fl.nodes[id].status==='running');
+  if(idx>=0)sc.fi=idx;
+};
+/* 每一帧：推进「处理中」节点的进度条（有后端阶段进度时以其为准并小幅平滑推进） */
 SAPI.tickLive=function(){
   if(!B.tok)return;const sc=S.scenes.lead,now=Date.now();
-  const step=n=>{if(n&&n.status==='running'&&n.t0)n.progress=Math.min(.95,1-Math.exp(-(now-n.t0)/1000/n.tau));};
+  const step=n=>{if(!n||n.status!=='running'||!n.t0)return;
+    const est=1-Math.exp(-(now-n.t0)/1000/(n.tau||14));
+    n.progress=n.realPct!=null?Math.max(n.realPct,Math.min(0.97,n.realPct+Math.min(0.08,est*0.12))):Math.min(.95,est);};
   step(sc.agg.src);for(const fl of sc.flows)for(const k in fl.nodes)step(fl.nodes[k]);
 };
 if(B.tok)refreshData().then(()=>{if(!B.tok)A.realOpen();});

@@ -158,20 +158,53 @@ function report(l){
 function scoreBox(l){const rj=l.research_json||{},gl=l.customer_level||'',g=gl||rj.fit_grade||'·',full=typeof PFOLD!=='undefined'&&PFOLD.isOpen('sumfull',false);
   return `<div class="score${full?' full':''}" data-act="pfToggle" data-v="sumfull" title="${full?'收起':'展开全文'}"><span class="gr ${gl?'pl-'+gl:'g-'+g}" data-notr>${esc(gl?gzLevelShort(gl):g)}</span><div><b>匹配度 ${rj.fit_score||'—'} 分</b><small>${esc(rj.executive_summary||l.ai_note||'')}</small></div></div>`;}
 const rsDone=l=>!!((B.rsStates||{})[String(l.id)]||{}).report_id;
+function activeResearchLeads(){
+  return (B.leads||[]).filter(x=>{
+    const rs=((B.rsStates||{})[String(x.id)]||{}).task_status;
+    return x.research_status==='running'||!!B.busy['enr:'+x.id]||!!(B.enrLive&&B.enrLive[String(x.id)])||rs==='running'||rs==='queued';
+  });
+}
+function fmtElapsed(live){
+  if(live&&typeof live.elapsed_sec==='number'&&live.elapsed_sec>=0)return `${live.elapsed_sec}s`;
+  const t=live&&live.started_at?Date.parse(live.started_at):0;
+  return t?`${Math.max(0,Math.floor((Date.now()-t)/1000))}s`:'';
+}
+function enrLiveStrip(curLead){
+  const list=activeResearchLeads();if(!list.length)return '';
+  const onCur=list.some(x=>curLead&&x.id===curLead.id);
+  return `<div class="enr-q"><div class="enr-q-hd"><span class="enr-dot"></span><b>正在背调中（${list.length} 家）</b><small class="mut">${onCur?'点击切换追踪其他客户':'点击立即追踪对应客户'}</small></div>
+    <div class="enr-q-list">${list.map(x=>{
+      const lv=(B.enrLive&&B.enrLive[String(x.id)])||null,pct=lv&&typeof lv.pct==='number'?lv.pct:null,el=fmtElapsed(lv);
+      const stTxt=lv?`${lv.step||1}/${lv.total_steps||6} · ${lv.stage_short||'背调中'}`:'背调运行中';
+      return `<button class="enr-q-it${curLead&&x.id===curLead.id?' on':''}" data-act="discViewResearch" data-v="${x.id}">
+        <span class="enr-q-nm" data-notr>${esc(x.name)}</span>
+        <span class="enr-q-st">${esc(stTxt)}${pct!=null?` <b>${pct}%</b>`:''}${el?` <small>${el}</small>`:''}</span>
+      </button>`;
+    }).join('')}</div></div>`;
+}
 function pEnr(l){
   const st=l.research_status||'pending',k='enr:'+l.id,rj=l.research_json||{},opp=rj.artdon_opportunity||{},ns=(B.rsStates||{})[String(l.id)]||{};
+  const live=(B.enrLive&&B.enrLive[String(l.id)])||null,strip=['enr-live-q',enrLiveStrip(l)];
   const m=meta([l.researched_at?'最近背调 '+esc(fmtTime(l.researched_at)):'',allPhotos(l).length?`实景与产品图 ${allPhotos(l).length} 张 + PDF`:'']);
-  if(rsDone(l)){const d=rsData(l),r=d&&d.report,R=window.RC;
+  if(rsDone(l)&&!live&&st!=='running'&&!B.busy[k]){const d=rsData(l),r=d&&d.report,R=window.RC;
     const top=hero('done',`背调报告${r?' v'+r.version:''}已生成${r&&!r.read?' · 未读':''}`,(rj.fit_score?scoreBox(l):'')+(r?`<div>${R?R.t2(R.REC,r.recommendation):esc(r.recommendation)} ${esc((r.conclusion||{}).reason||'')}</div>`:'')+m,
       btn('打开背调报告','rcReport',ns.report_id,1)+(l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm'))+btn('重新背调','rcStart',`${l.id}:rerun`));
-    return [['enr-back',backBar()],['enr-hero-'+l.id,top],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];}
+    return [['enr-back',backBar()],strip,['enr-hero-'+l.id,top],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];}
   let top;
-  if(st==='running'||B.busy[k])top=hero('run',`正在背调 ${esc(l.name)}`,'抓取官网产品页/案例页与实拍图 → Gemini 全网检索 → 生成 A4 PDF，完成后自动更新。','',1);
+  if(st==='running'||B.busy[k]||live){
+    const pct=live&&typeof live.pct==='number'?Math.max(4,Math.min(99,live.pct)):null,el=fmtElapsed(live);
+    const stepMeta=live?`步骤 ${live.step||1}/${live.total_steps||6} · ${esc(live.stage_short||'背调中')}${pct!=null?` · ${pct}%`:''}${el?` · 已耗时 ${el}`:''}`:'实时同步中…';
+    const desc=`<div class="enr-meta">${stepMeta}</div><div>${esc((live&&live.stage)||'抓取官网产品页/案例页与实拍图 → Gemini 全网检索 → 生成 A4 PDF，完成后自动更新。')}</div>`
+      +(pct!=null?`<div class="enr-pb"><i style="width:${pct}%"></i></div>`:'');
+    const evs=(B.events||[]).filter(e=>e.entity_type==='research'&&(String(e.entity_id)===String(l.id)||(l.name&&(e.message||'').includes(l.name)))).slice(0,3);
+    const evHtml=evs.length?`<ul class="enr-evs">${evs.map(e=>`<li>${esc(e.message)}</li>`).join('')}</ul>`:'';
+    top=hero('run',`正在背调 ${esc(l.name)}`,desc+evHtml,'',pct==null);
+  }
   else if(st==='done')top=hero('done','背调已完成',`${scoreBox(l)}${opp.pitch_angle?'<div><b>切入建议：</b>'+esc(opp.pitch_angle)+'</div>':''}${m}`,
     (l.in_crm||l.status==='dropped'?'':btn('下一步：审阅入库 →','sel','crm',1))+btn('打开 A4 PDF','discOpenPdf',l.id)+btn('重新背调','discResearch',l.id));
-  else if(st==='failed')top=hero('fail','背调失败','可能是官网无法访问或联网检索超时。',btn('重试背调','discResearch',l.id,1));
+  else if(st==='failed')top=hero('fail','背调失败',esc((rj&&rj.error)||'可能是官网无法访问或联网检索超时。'),btn('重试背调','discResearch',l.id,1));
   else top=hero('rev','等待深度背调',`官网：${ext(l.domain)} · 背调后可审核入库。`,btn('开始深度背调','discResearch',l.id,1));
-  return [['enr-back',backBar()],['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'?memo('rep',[l,B.imgVer,pfv()],()=>report(l)):''],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];
+  return [['enr-back',backBar()],strip,['enr-hero-'+l.id,top],['enr-rep-'+l.id,st==='done'&&!live?memo('rep',[l,B.imgVer,pfv()],()=>report(l)):''],['enr-fold-'+l.id,rsBox(l)+discHistory(l)]];
 }
 
 /* 审阅入库的细节：实拍图（默认展开，小图）、联系方式与待核实（默认收起）、报告与 PDF 链接 */
