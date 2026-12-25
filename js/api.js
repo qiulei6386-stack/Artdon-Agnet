@@ -48,7 +48,7 @@ async function refreshData(){
       hP,meP.catch(()=>null),api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),
       api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),
       api('/catalog/products'),api('/discovery/settings').catch(()=>null),wfP,api('/workflows/catalog').catch(()=>null),
-      api('/research/lead-states').catch(()=>({})),api('/leads/research-active').catch(()=>({active:{}}))
+      api('/research/lead-states').catch(()=>({})),api('/research/active').catch(()=>({active:{}}))
     ]);
     B.health=h;
     if(!me||!B.tok)return injectBtn();
