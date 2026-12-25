@@ -101,7 +101,7 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
     return {"queued": len(ids), "lead_ids": ids, "min_score": min_score}
 
 
-@router.get("/leads/research-active")
+@router.get("/research/active")
 def get_active_research(user: dict = Depends(require_user)):
     return {"active": list_live()}
 
