@@ -63,13 +63,13 @@ function renderSide(sc,f){
 
 function renderResR1(){
   const B=window.__slApi&&window.__slApi.B;
-  if(!B||!B.tok)return '<div class="note">登录后显示已同步到广州 CRM（SUKIE）的正式客户。</div>';
+  if(!B||!B.tok)return '<div class="note">登录后显示已同步到广州 CRM 的正式客户。</div>';
   const list=B.leads.filter(l=>l.in_crm);
-  if(!list.length)return '<div class="note">暂无已入库客户。请在「审阅入库」节点确认后自动同步至广州 CRM（SUKIE）。</div>';
-  return `<div class="ps"><h4>已入库正式 CRM 客户 · 共 ${list.length} 家（归属 SUKIE）</h4><div class="cl">`
+  if(!list.length)return '<div class="note">暂无已入库客户。请在「审阅入库」节点确认后自动同步至广州 CRM。</div>';
+  return `<div class="ps"><h4>已入库正式 CRM 客户 · 共 ${list.length} 家（归属审核入库账号）</h4><div class="cl">`
     +list.map(l=>{
       const st=l.gz_sync_status==='synced'?tag('f',`广州 ${l.gz_customer_code}`):l.gz_sync_status==='linked_existing'?tag('m',`已关联 ${l.gz_customer_code}`):l.gz_sync_status==='failed'?tag('x','同步失败'):tag('i','待同步广州');
-      return `<div class="ci"><b>${esc(l.name)}</b><small>${esc(l.country||'')} · ${esc(l.domain||l.email||'')} · ${esc(l.gz_owner_name||'SUKIE')}</small><span class="ops">${st}<button class="sm" data-act="discReview" data-v="${l.id}">查看</button></span></div>`;
+      return `<div class="ci"><b>${esc(l.name)}</b><small>${esc(l.country||'')} · ${esc(l.domain||l.email||'')}${l.gz_owner_name?' · '+esc(l.gz_owner_name):''}</small><span class="ops">${st}<button class="sm" data-act="discReview" data-v="${l.id}">查看</button></span></div>`;
     }).join('')+'</div></div>';
 }
 

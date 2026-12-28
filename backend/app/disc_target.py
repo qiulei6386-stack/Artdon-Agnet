@@ -130,7 +130,7 @@ def _pack_gz(gz: dict[str, Any] | None, local: dict[str, Any] | None = None) -> 
     if gz:
         return gz
     if local and local.get("gz_sync_status") in ("synced", "linked_existing") and local.get("gz_customer_code"):
-        return {"code": local["gz_customer_code"], "owner_name": local.get("gz_owner_name") or "SUKIE",
+        return {"code": local["gz_customer_code"], "owner_name": local.get("gz_owner_name") or "",
                 "name": local.get("name") or "", "domain": local.get("domain") or "", "match_by": "已关联广州 CRM"}
     return None
 
@@ -150,10 +150,10 @@ async def lookup_target_company(name: str, country: str = "", city: str = "", we
                 cur.execute(
                     """UPDATE crm_leads SET gz_sync_status='linked_existing', gz_customer_code=%s,
                               gz_customer_uuid=%s, gz_owner_name=%s, updated_at=NOW() WHERE id=%s""",
-                    (gz["code"][:40], gz["public_id"][:60], (gz["owner_name"] or "SUKIE")[:60], local["id"]),
+                    (gz["code"][:40], gz["public_id"][:60], (gz["owner_name"] or "")[:60], local["id"]),
                 )
                 conn.commit()
-                local["gz_sync_status"], local["gz_customer_code"], local["gz_owner_name"] = "linked_existing", gz["code"], gz["owner_name"] or "SUKIE"
+                local["gz_sync_status"], local["gz_customer_code"], local["gz_owner_name"] = "linked_existing", gz["code"], gz["owner_name"] or ""
         conn.commit()
 
     if local:
@@ -192,7 +192,7 @@ async def lookup_target_company(name: str, country: str = "", city: str = "", we
                     cur.execute(
                         """UPDATE crm_leads SET gz_sync_status='linked_existing', gz_customer_code=%s,
                                   gz_customer_uuid=%s, gz_owner_name=%s, updated_at=NOW() WHERE id=%s""",
-                        (gz2["code"][:40], gz2["public_id"][:60], (gz2["owner_name"] or "SUKIE")[:60], local2["id"]),
+                        (gz2["code"][:40], gz2["public_id"][:60], (gz2["owner_name"] or "")[:60], local2["id"]),
                     )
                     conn.commit()
                 gz_pack = _pack_gz(gz2, local2)
@@ -217,7 +217,7 @@ async def lookup_target_company(name: str, country: str = "", city: str = "", we
                    VALUES (%s,%s,%s,%s,'英语',%s,%s,%s,'指定公司搜索','pending_confirm',FALSE,%s,%s::jsonb,%s,%s,%s,%s,%s) RETURNING id""",
                 (name, country, final_city, tz_off, final_dom, email0, phone0, "running" if will_res else "pending",
                  json.dumps(prof, ensure_ascii=False), ai_note, "linked_existing" if gz2 else "none",
-                 gz2["code"][:40] if gz2 else "", gz2["public_id"][:60] if gz2 else "", (gz2.get("owner_name") or "SUKIE")[:60] if gz2 else "SUKIE"),
+                 gz2["code"][:40] if gz2 else "", gz2["public_id"][:60] if gz2 else "", (gz2.get("owner_name") or "")[:60] if gz2 else ""),
             )
             lead_id = int(cur.fetchone()["id"])
         conn.commit()

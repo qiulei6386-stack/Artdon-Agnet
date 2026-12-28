@@ -184,7 +184,7 @@ def run_detail(run_id: int) -> dict[str, Any] | None:
         if rj_gz:
             g["gz_crm"] = rj_gz
         elif not g["gz_crm"] and h.get("lead_gz_status") in ("synced", "linked_existing") and h.get("lead_gz_code"):
-            g["gz_crm"] = {"code": h["lead_gz_code"], "owner_name": h.get("lead_gz_owner") or "SUKIE", "name": g["name"], "domain": g["domain"]}
+            g["gz_crm"] = {"code": h["lead_gz_code"], "owner_name": h.get("lead_gz_owner") or "", "name": g["name"], "domain": g["domain"]}
         g["sources"].append({k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in h.items()
                              if k not in ("lead_name", "lead_status", "lead_in_crm", "lead_created_at", "lead_gz_status", "lead_gz_code", "lead_gz_owner")})
     lead_ids = [g["lead_id"] for g in groups.values() if g["lead_id"]]

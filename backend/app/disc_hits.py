@@ -109,7 +109,7 @@ async def _process_hits(run: dict[str, Any], verifier: Verifier) -> None:
                         if same_run_new:
                             reason = "同一家新客户的另一条来源证据（官网一致）"
                         elif existing.get("gz_sync_status") in ("synced", "linked_existing") and existing.get("gz_customer_code"):
-                            gz_info = {"code": existing["gz_customer_code"], "owner_name": existing.get("gz_owner_name") or "SUKIE",
+                            gz_info = {"code": existing["gz_customer_code"], "owner_name": existing.get("gz_owner_name") or "",
                                        "name": existing["name"], "domain": dom, "match_by": "官网域名一致"}
                             review = {"gz_crm": gz_info}
                             reason = f"广州 CRM 已有（{gz_info['code']} · 归属 {gz_info['owner_name']}），直接标注已有"

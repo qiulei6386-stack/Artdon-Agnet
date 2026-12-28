@@ -2,7 +2,7 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import actor_owner, require_perm, require_user
 from .country_scope import allowed_country_variants, assert_lead_allowed
 from .db import pool
 from .events import emit_event
@@ -53,15 +53,18 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
 @router.post("/leads/{lead_id}/onboard-and-draft")
 async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_perm("can_onboard_crm"))):
     assert_lead_allowed(user, lead_id)
+    act_sub, act_name, act_gz_uid = actor_owner(user)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """UPDATE crm_leads
                    SET in_crm = TRUE, status = 'confirmed',
+                       confirmed_by = %s, confirmed_by_name = %s, confirmed_by_gz_uid = %s, confirmed_at = NOW(),
                        gz_sync_status = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                       gz_owner_name = 'SUKIE', gz_sync_error = '', updated_at = NOW()
+                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_customer_uuid <> '' AND gz_owner_name <> '' THEN gz_owner_name ELSE %s END,
+                       gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
-                (lead_id,),
+                (act_sub, act_name, act_gz_uid, act_name, lead_id),
             )
             lead = cur.fetchone()
             if not lead:

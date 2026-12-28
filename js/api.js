@@ -116,12 +116,12 @@ function viewQuote(){
 function viewCRM(){
   if(!B.tok)return '<div class="warnbox">请先在「状态与登录」登录。</div>';
   const crmList=B.leads.filter(l=>l.in_crm),pendList=B.leads.filter(l=>!l.in_crm&&l.status!=='dropped');
-  const gzTag=l=>l.gz_sync_status==='synced'?tag('f',`广州 ${l.gz_customer_code} (${l.gz_owner_name||'SUKIE'})`):l.gz_sync_status==='linked_existing'?tag('m',`广州已有 ${l.gz_customer_code}`):l.gz_sync_status==='failed'?`${tag('x','同步失败')} ${btn('重试','realSyncGz',l.id)}`:tag('i','同步广州中');
+  const gzTag=l=>l.gz_sync_status==='synced'?tag('f',`广州 ${l.gz_customer_code}${l.gz_owner_name?' ('+l.gz_owner_name+')':''}`):l.gz_sync_status==='linked_existing'?tag('m',`广州已有 ${l.gz_customer_code}`):l.gz_sync_status==='failed'?`${tag('x','同步失败')} ${btn('重试','realSyncGz',l.id)}`:tag('i','同步广州中');
   const crmRows=crmList.map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${gzTag(l)}</td><td>${btn('查看背调','discViewResearch',l.id)} ${btn('开发信','discPreview',l.id,1)}</td></tr>`).join('');
   const pendRows=pendList.map(l=>`<tr><td><b>${esc(l.name)}</b></td><td>${esc(l.domain||l.email||l.phone)}</td><td>${esc(l.research_status||'pending')}</td><td>${btn('审阅并入库','discReview',l.id,1)}</td></tr>`).join('');
   return `<h5>新增线索（域名/邮箱/电话自动去重）</h5><div class="grid3"><input id="rl-name" placeholder="公司名称"><input id="rl-dom" placeholder="域名如 acme.example"><input id="rl-mail" placeholder="邮箱"></div>
     <div style="margin:6px 0">${btn('录入并去重校验','realAddLead',null,1)}</div>
-    <h5>已入库正式 CRM 客户（${crmList.length} 家 · 自动同步广州 CRM 归属 SUKIE）</h5>
+    <h5>已入库正式 CRM 客户（${crmList.length} 家 · 自动同步广州 CRM · 归属审核入库账号）</h5>
     <table class="t"><tr><th>公司</th><th>标识</th><th>广州 CRM 状态</th><th>操作</th></tr>${crmRows||'<tr><td colspan="4" class="mut">暂无已入库客户</td></tr>'}</table>
     <h5>待审阅入库线索（${pendList.length} 家）</h5>
     <table class="t"><tr><th>公司</th><th>标识</th><th>背调状态</th><th>操作</th></tr>${pendRows||'<tr><td colspan="4" class="mut">暂无待审阅线索</td></tr>'}</table>`;

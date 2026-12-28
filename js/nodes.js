@@ -128,7 +128,7 @@ lead:{title:'从客户搜寻到订单',flowLabel:'当前客户',nodes:[
  N('ppt','演','PPT 方案 Agent',1600,195,{agg:true,type:'ai',dur:6,
   task:()=>'文字 / 图片 / Word / 客户背调一键生成可编辑 PPT',inp:'文字要求 + Word/PDF/Excel + 多图素材 + 预设风格或自传 .pptx 母版',proc:'Gemini / GPT 策划每页大纲与配图 → 16:9 专业排版引擎输出真 .pptx 文件',
   out:()=>'可直接下载编辑的 16:9 .pptx 文件 + 每页大纲预览与一键换肤重出',acts:()=>[]}),
- R('r1','广州真实 CRM（SUKIE）',685,-56,['crm'],'审阅确认入库后，会自动去重并同步写入广州正式 CRM（novlight.com · 归属 SUKIE），生成正式客户编号。',190),
+ R('r1','广州真实 CRM',685,-56,['crm'],'审阅确认入库后，会自动去重并同步写入广州正式 CRM（novlight.com · 归属当前审核入库账号），生成正式客户编号。',190),
  R('r2','邮件 / WhatsApp / 官网',1020,-56,['out','rep'],'对外通道。批准前不发送；WhatsApp 接入说明见左侧工具条。',190),
  R('r3','产品库',44,530,['match'],'artdonlighting.com 真实产品库（78 款，含图片、规格与 Catalogue PDF）。'),
  R('r4','易飞 ERP · 成本',364,618,['cost'],'成本、库存、交期来自广州易飞 ERP 同步缓存。'),

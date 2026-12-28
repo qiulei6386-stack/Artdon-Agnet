@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_perm, require_user, require_any_perm
+from .auth import actor_owner, require_perm, require_user, require_any_perm
 from .country_scope import allowed_country_variants, assert_country_allowed, assert_lead_allowed, assert_leads_allowed, assert_rel_lead_allowed
 from .disc_samples import samples_enabled
 from .routes_crm import _norm_gz_level, _suggest_gz_level
@@ -232,14 +232,16 @@ async def review(req: ReviewReq, user: dict = Depends(require_perm("can_run_rese
             res, why = "already_onboarded", "此前已入库，未重复操作"
         else:
             lvl = _norm_gz_level(it.customer_level) or _suggest_gz_level(lead)
+            act_sub, act_name, act_gz_uid = actor_owner(user)
             q("""UPDATE crm_leads
                  SET in_crm=TRUE, status='confirmed', customer_level=%s,
+                     confirmed_by=%s, confirmed_by_name=%s, confirmed_by_gz_uid=%s, confirmed_at=NOW(),
                      gz_sync_status = CASE WHEN gz_sync_status IN ('synced','linked_existing') THEN gz_sync_status ELSE 'pending' END,
-                     gz_owner_name = CASE WHEN gz_owner_name = '' THEN 'SUKIE' ELSE gz_owner_name END,
+                     gz_owner_name = CASE WHEN gz_sync_status IN ('synced','linked_existing') AND gz_customer_uuid <> '' AND gz_owner_name <> '' THEN gz_owner_name ELSE %s END,
                      gz_sync_error = '',
                      updated_at=NOW()
-                 WHERE id=%s AND NOT in_crm""", (lvl, lid))
-            res, why = "onboarded", f"已确认入库 CRM（{lvl}）并排队同步广州（SUKIE）；保留原 lead_id、来源证据与报告历史"
+                 WHERE id=%s AND NOT in_crm""", (lvl, act_sub, act_name, act_gz_uid, act_name, lid))
+            res, why = "onboarded", f"已由 {act_name} 确认入库 CRM（{lvl}）并排队同步广州（归属 {act_name}）；保留原 lead_id、来源证据与报告历史"
         q("INSERT INTO research_reviews (lead_id, report_id, decision, result, reason, batch_key, actor) VALUES (%s,%s,%s,%s,%s,%s,%s)",
           (lid, it.report_id if rep else None, req.decision, res, why, req.batch_key[:80], me(user)))
         if lead:
