@@ -27,7 +27,8 @@ ADM.views.users=()=>{
   const can=ADM.can('can_manage_users'),tab=ADM.tab.users||(can?'list':'matrix');
   const tabs=`<div class="adm-bar"><nav class="seg">${[['list','账号'],['matrix','权限表'],['audit','操作日志']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="admTab" data-v="users:${k}">${l}</button>`).join('')}</nav>${tab==='list'&&can?ADM.search('users','搜索姓名、账号'):''}</div>`;
   const us=ADM.users,editU=ADM.pm&&ADM.pm.uUid&&us?us.find(u=>u.id===ADM.pm.uUid):null;
-  if(tab==='matrix')return [['tabs',tabs],['mx',`<div class="adm-split${editU?' has':''}"><div class="adm-card flush adm-list">${matrix()}</div>${editU&&ADM.permsUI?ADM.permsUI.renderUserDrawer(editU):''}</div>`]];
+  if(editU&&ADM.permsUI&&(tab==='list'||tab==='matrix'))return [['tabs',tabs],['edit',ADM.permsUI.renderUserDrawer(editU)]];
+  if(tab==='matrix')return [['tabs',tabs],['mx',`<div class="adm-card flush">${matrix()}</div>`]];
   if(!can)return [['tabs',tabs],['no',ADM.empty('只有管理员可以管理账号','你可以在「权限表」里查看自己被单独授予的权限')]];
   if(tab==='audit'){if(ADM.auditUI)return [['tabs',tabs],...ADM.auditUI.renderTab()];const a=ADM.audit||[];return [['tabs',tabs],['audit',a.length?`<div class="adm-card flush"><table class="adm-t"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>结果</th><th>对象</th><th>说明</th><th>IP</th></tr></thead><tbody>${a.map(x=>`<tr><td>${esc(ADM.when(x.created_at))}</td><td data-notr>${esc(x.actor)}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.ok?tag('f','成功'):tag('x','拦截')}</td><td data-notr>${esc(x.target)}</td><td data-notr>${esc(x.detail)}</td><td data-notr>${esc(x.ip)}</td></tr>`).join('')}</tbody></table></div>`:ADM.empty('还没有操作日志')]];}
   if(!us)return [['tabs',tabs],['load','<div class="note">读取中…</div>']];
@@ -37,7 +38,7 @@ ADM.views.users=()=>{
     ['pend',pend.length?`<div class="adm-card hot"><h4>待审批的注册申请 <em>${pend.length}</em></h4>${pend.map(pendingCard).join('')}</div>`:''],
     ['new',`<details class="adm-card adm-fold"><summary>＋ 直接新建账号（默认 0 权限，创建后逐项勾选授权）</summary><div class="adm-form two"><label>账号名<input id="nu-u" placeholder="3–32 位字母、数字"></label><label>姓名<input id="nu-n"></label></div>
       <div class="adm-acts"><label class="adm-ck"><input id="nu-2fa" type="checkbox"> 必须使用 Google 验证器</label>${btn('创建账号','admUCreate',null,1)}</div></details>`],
-    ['list',`<div class="adm-split${editU?' has':''}"><div class="adm-card flush adm-list"><table class="adm-t"><thead><tr><th>账号</th><th>身份 / 已授权限</th><th>状态 / 来源</th><th>2FA</th><th>上次登录</th><th></th></tr></thead><tbody>${rest.map(userRow).join('')}</tbody></table></div>${editU&&ADM.permsUI?ADM.permsUI.renderUserDrawer(editU):''}</div>`],
+    ['list',`<div class="adm-card flush adm-list"><table class="adm-t"><thead><tr><th>账号</th><th>身份 / 已授权限</th><th>状态 / 来源</th><th>2FA</th><th>上次登录</th><th></th></tr></thead><tbody>${rest.map(userRow).join('')}</tbody></table></div>`],
     ['gz',gz?`<p class="mut adm-foot">广州 ERP 账号同步：已同步 ${gz.gz_user_count} 个账号${gz.last_sync_at?' · 最近 '+esc(ADM.when(gz.last_sync_at)):''}（新增账号默认 0 权限，需在「权限表」逐项授权）。</p>`:'']];
 };
 const val=id=>document.getElementById(id).value,find=id=>(ADM.users||[]).find(x=>x.id===+id)||{},nm=u=>u.display_name||u.username;
