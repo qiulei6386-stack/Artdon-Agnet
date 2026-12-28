@@ -73,8 +73,8 @@ ADM.views.me=()=>{const me=B.me||{},R=ADM.roles||{},perms=R.perms||[],mine=perms
     :ADM.setup?`${ADM.qrBox(ADM.setup)}<div class="adm-form two"><label>6 位动态码<input id="me-code" maxlength="6" autocomplete="one-time-code"></label></div><div class="adm-acts">${btn('确认绑定','adm2faVerify',null,1)}${btn('取消','adm2faCancel')}</div>`
     :me.totp_verified?`<p>${tag('f','已绑定')} 登录时需要输入手机上的 6 位动态码。换手机或丢失时，请管理员在「账号与权限」里重置。</p>`
     :`<p>${me.require_2fa?tag('x','必须绑定'):tag('u','未开启')} 绑定后，登录除了密码还要输入手机上的动态码，账号更安全。</p><div class="adm-acts">${btn('绑定 Google 验证器','adm2faStart',null,1)}</div>`;
-  return [['card',`<div class="adm-two"><div class="adm-card"><h4>账号资料</h4>${ADM.kv([['账号',`<span data-notr>${esc(me.sub||'')}</span>`],['姓名',`<span data-notr>${esc(me.display_name||'')}</span>`],['邮箱',me.email?`<span data-notr>${esc(me.email)}</span>`:'<span class="mut">未填写</span>'],['角色',ADM.roleTag(me.role)],
-        ['来源',{gz_erp:'广州 ERP 同步',register:'自行注册',local:'管理员创建'}[me.source]||esc(me.source||'')],me.gz_dept?['部门',esc(me.gz_dept)]:null])}<small class="mut">姓名、邮箱和角色由管理员在「账号与权限」里修改。</small>
+  return [['card',`<div class="adm-two"><div class="adm-card"><h4>账号资料</h4>${ADM.kv([['账号',`<span data-notr>${esc(me.sub||'')}</span>`],['姓名',`<span data-notr>${esc(me.display_name||'')}</span>`],['邮箱',me.email?`<span data-notr>${esc(me.email)}</span>`:'<span class="mut">未填写</span>'],['身份',`${ADM.roleTag(me.role)}${me.role==='super_admin'?'':' · 已授 '+mine.length+' 项'}`],
+        ['来源',{gz_erp:'广州 ERP 同步',register:'自行注册',local:'管理员创建'}[me.source]||esc(me.source||'')],me.gz_dept?['部门',esc(me.gz_dept)]:null])}<small class="mut">权限按账号单独勾选授权，如需开通或调整请联系管理员。</small>
       <h4 style="margin-top:16px">Google 验证器（2FA）</h4>${fa}</div>
     <div class="adm-card"><h4>修改密码</h4>${env?'<p class="mut">这是服务器内置的超级管理员，密码写在服务器的配置里，每次启动都会按配置重置，所以不能在这里修改。</p>'
       :`<div class="adm-form"><label>当前密码<input id="me-old" type="password" autocomplete="current-password"></label><label>新密码<input id="me-new" type="password" placeholder="至少 10 位，含字母和数字" autocomplete="new-password"></label>

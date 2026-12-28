@@ -25,16 +25,16 @@ def viewer_blocked(method: str, path: str, authorization: str) -> bool:
         with conn.cursor() as cur:
             cur.execute("SELECT role, permissions_json FROM users WHERE username = %s", (sub,))
             row = cur.fetchone()
-    if not row or row["role"] != "viewer":
+    if not row or row["role"] == "super_admin":
         return False
     perms = effective_perms(row)
-    # 若管理员给只读访客单独授予或调整了非 GPT 写权限，交给路由级 require_perm 精细拦截
-    if any(v for k, v in perms.items() if k != "agent_gpt_chat"):
+    # 逐账号直接授权：若该账号没有任何非查看（view_*）写权限，则统一拦截业务写请求
+    if any(v for k, v in perms.items() if not k.startswith("view_")):
         return False
     return True
 
 
 async def guard(request, call_next):
     if request.method in WRITE and await run_in_threadpool(viewer_blocked, request.method, request.url.path, request.headers.get("authorization", "")):
-        return JSONResponse({"detail": "只读访客账号只能查看，不能修改数据（如需操作请联系管理员调整角色）"}, status_code=403)
+        return JSONResponse({"detail": "该账号目前仅有查看权限，未授权修改或执行操作（请联系管理员在权限表中单独授权）"}, status_code=403)
     return await call_next(request)

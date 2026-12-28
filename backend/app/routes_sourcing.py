@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .orch_engine import approve_node, retry_from_node
 from .orch_store import get_task_detail
 from .sourcing_matcher import score_candidate_deterministic
@@ -51,7 +51,7 @@ class ManualCandidateReq(BaseModel):
 
 
 @router.get("/tasks/{task_id}/candidates")
-def get_task_candidates(task_id: int, _user: dict = Depends(require_user)):
+def get_task_candidates(task_id: int, _user: dict = Depends(require_any_perm("view_sourcing", "agent_sourcing_search", "agent_sourcing_select", "view_quotation"))):
     det = get_task_detail(task_id)
     if not det:
         raise HTTPException(status_code=404, detail="任务不存在")

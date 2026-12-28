@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .events import emit_event
 from .gz_bridge_client import gz_fetch_supplier_product_image, resolve_bridge_actor
@@ -86,7 +86,7 @@ def _terms_defaults(terms_id: int, profiles: dict[str, Any]) -> tuple[str, str, 
 
 
 @router.get("/gz-quotes/status")
-async def gz_quote_status(user: dict = Depends(require_user)):
+async def gz_quote_status(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS boms FROM gz_bom_models")
@@ -128,7 +128,7 @@ async def gz_third_party_image(image_id: str):
 
 
 @router.get("/gz-quotes/search")
-async def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, user: dict = Depends(require_user)):
+async def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     if kind == "customer":
         return {"items": search_gz_customers(q, limit=min(25, limit))}
     if kind == "bom":
@@ -142,7 +142,7 @@ async def gz_quote_search(kind: str = "bom", q: str = "", limit: int = 12, user:
 
 
 @router.get("/gz-quotes/std-configs")
-def gz_quote_std_configs(_user: dict = Depends(require_user)):
+def gz_quote_std_configs(_user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT id, name, power_range, installation, dimming_tag, series, components_json, specs_json
@@ -244,7 +244,7 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_perm("ag
 
 
 @router.get("/gz-quotes")
-def list_gz_quotes(_user: dict = Depends(require_user)):
+def list_gz_quotes(_user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -323,7 +323,7 @@ async def send_external_gz_quote(quote_id: int, _user: dict = Depends(require_pe
 
 
 @router.get("/gz-quotes/{quote_id}/pdf")
-def download_gz_quote_pdf(quote_id: int, _user: dict = Depends(require_user)):
+def download_gz_quote_pdf(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT qid, gz_quote_number, pdf_path FROM gz_quotes WHERE id=%s", (quote_id,))

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .gz_bridge_client import BridgeError
 from .wf_email_store import list_approved_quotes_brief
 from .wf_followup_agent import REPLY_TYPES, analyze_customer_reply
@@ -51,7 +51,7 @@ async def api_wf_followup_inbox(
     account_id: str = Query(default="legacy-1"),
     q: str = Query(default=""),
     limit: int = Query(default=20, ge=1, le=50),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run")),
 ):
     try:
         return await pull_gz_inbox_replies(_actor_name(user), account_id=account_id, q=q, limit=limit)
@@ -64,7 +64,7 @@ def api_wf_list_followups(
     quote_id: int | None = Query(default=None),
     reply_type: str = Query(default=""),
     status: str = Query(default=""),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run")),
 ):
     return {
         "followups": list_followups(quote_id=quote_id, reply_type=reply_type, status=status, limit=50),
@@ -74,7 +74,7 @@ def api_wf_list_followups(
 
 
 @router.get("/quote/{gz_quote_id}/gz-verify")
-async def api_wf_verify_gz_followup(gz_quote_id: str, user: dict = Depends(require_user)):
+async def api_wf_verify_gz_followup(gz_quote_id: str, user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run"))):
     try:
         return await verify_gz_followup_records(gz_quote_id, _actor_name(user))
     except BridgeError as exc:
@@ -82,7 +82,7 @@ async def api_wf_verify_gz_followup(gz_quote_id: str, user: dict = Depends(requi
 
 
 @router.get("/{followup_id}")
-def api_wf_get_followup(followup_id: int, user: dict = Depends(require_user)):
+def api_wf_get_followup(followup_id: int, user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run"))):
     row = get_followup(followup_id)
     if not row:
         raise HTTPException(status_code=404, detail="跟进记录不存在")

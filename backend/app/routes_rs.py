@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .disc_samples import samples_enabled
 from .routes_crm import _norm_gz_level, _suggest_gz_level
 from .rs_engine import create_task, retry, task_event
@@ -43,7 +43,7 @@ def me(user: dict) -> str:
 
 
 @router.get("/settings")
-def get_settings(user: dict = Depends(require_user)):
+def get_settings(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     return {**settings(), "samples": samples_enabled()}
 
 
@@ -102,7 +102,7 @@ async def retry_task(task_id: int, user: dict = Depends(require_perm("can_run_re
 
 
 @router.get("/tasks/{task_id}")
-def task_detail(task_id: int, user: dict = Depends(require_user)):
+def task_detail(task_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     t = q("SELECT t.*, l.name AS lead_name, l.country FROM research_tasks t JOIN crm_leads l ON l.id=t.lead_id WHERE t.id=%s", (task_id,), one=True)
     if not t:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -122,7 +122,7 @@ def _latest_sql(where: str) -> str:
 
 @router.get("/reports")
 def list_reports(view: str = "unread", country: str = "", min_score: int = -1, strength: str = "", state: str = "", date_from: str = "", date_to: str = "",
-                 user: dict = Depends(require_user)):
+                 user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     where, args = [], {"u": me(user)}
     if country:
         where.append("AND l.country = %(country)s"); args["country"] = country
@@ -148,12 +148,12 @@ def list_reports(view: str = "unread", country: str = "", min_score: int = -1, s
 
 
 @router.get("/unread-count")
-def unread_count(user: dict = Depends(require_user)):
+def unread_count(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     return {"unread": sum(1 for r in q(_latest_sql(""), {"u": me(user)}, many=True) if not r["read"])}
 
 
 @router.get("/reports/{report_id}")
-def get_report(report_id: int, mark_read: bool = True, user: dict = Depends(require_user)):
+def get_report(report_id: int, mark_read: bool = True, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     r = q("SELECT * FROM research_reports WHERE id=%s", (report_id,), one=True)
     if not r:
         raise HTTPException(status_code=404, detail="报告不存在")
@@ -167,7 +167,7 @@ def get_report(report_id: int, mark_read: bool = True, user: dict = Depends(requ
 
 
 @router.get("/reports/{report_id}/pdf")
-def get_pdf(report_id: int, user: dict = Depends(require_user)):
+def get_pdf(report_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     r = q("SELECT lead_id, version, pdf_status, pdf_path FROM research_reports WHERE id=%s", (report_id,), one=True)
     if not r or r["pdf_status"] != "ready" or not Path(r["pdf_path"]).exists():
         raise HTTPException(status_code=404, detail="PDF 尚未就绪，可在报告页「仅重试 PDF」")
@@ -236,7 +236,7 @@ async def review(req: ReviewReq, user: dict = Depends(require_perm("can_run_rese
 
 
 @router.get("/timeline/tasks")
-def task_timeline(date_from: str = "", date_to: str = "", market: str = "", status: str = "", source: str = "", user: dict = Depends(require_user)):
+def task_timeline(date_from: str = "", date_to: str = "", market: str = "", status: str = "", source: str = "", user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     where, args = ["TRUE"], []
     if date_from:
         where.append("t.created_at >= %s"); args.append(datetime.fromisoformat(date_from))
@@ -254,7 +254,7 @@ def task_timeline(date_from: str = "", date_to: str = "", market: str = "", stat
 
 
 @router.get("/timeline/lead/{lead_id}")
-def lead_timeline(lead_id: int, user: dict = Depends(require_user)):
+def lead_timeline(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """One customer: first search, later cross-channel hits, every screening and research, reports and CRM decisions (with who)."""
     items: list[dict[str, Any]] = []
     for h in q("""SELECT h.id, h.run_id, h.channel, h.source_kind, h.url, h.title, h.outcome, h.created_at FROM discovery_hits h WHERE h.lead_id=%s ORDER BY h.id""", (lead_id,), many=True):
@@ -270,7 +270,7 @@ def lead_timeline(lead_id: int, user: dict = Depends(require_user)):
 
 
 @router.get("/lead-states")
-def lead_states(user: dict = Depends(require_user)):
+def lead_states(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """Per lead: latest screening, task and report (for the canvas nodes). Read state is the current user's."""
     rows = q("""SELECT l.id,
                        (SELECT score FROM lead_screenings s WHERE s.lead_id=l.id ORDER BY s.id DESC LIMIT 1) AS score,
@@ -282,7 +282,7 @@ def lead_states(user: dict = Depends(require_user)):
 
 
 @router.get("/leads/{lead_id}")
-def lead_summary(lead_id: int, user: dict = Depends(require_user)):
+def lead_summary(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     sc = q("SELECT id, score, breakdown_json, rule_version, scored_at, crossed_threshold FROM lead_screenings WHERE lead_id=%s ORDER BY id DESC LIMIT 1", (lead_id,), one=True)
     tasks = q("SELECT id, status, trigger, reason, created_at, finished_at, missing_json FROM research_tasks WHERE lead_id=%s ORDER BY id DESC LIMIT 5", (lead_id,), many=True)
     rep = q("""SELECT id, version, recommendation, evidence_strength, pdf_status, report_json->'conclusion' AS conclusion,

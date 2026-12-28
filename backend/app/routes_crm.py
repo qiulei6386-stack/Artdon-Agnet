@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .events import emit_event
 from .gz_crm_index import match_gz_customer
@@ -134,20 +134,18 @@ async def create_lead(req: LeadCreateReq, user: dict = Depends(require_perm("age
 
 
 @router.get("/leads")
-def list_leads(user: dict = Depends(require_user)):
+def list_leads(user: dict = Depends(require_any_perm("view_crm", "view_discovery", "agent_crm_edit", "can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT *,
-                   (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count,
-                   (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status
-                   FROM crm_leads ORDER BY id DESC LIMIT 300"""
-            )
+            up = user.get("perms") or {}
+            crm_ok = any(up.get(k) for k in ("view_crm", "agent_crm_edit", "can_onboard_crm"))
+            flt = "" if crm_ok else "WHERE source NOT IN ('广州CRM自建', 'manual')"
+            cur.execute(f"""SELECT *, (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count, (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status FROM crm_leads {flt} ORDER BY id DESC LIMIT 300""")
             return cur.fetchall()
 
 
 @router.get("/leads/{lead_id}")
-def get_lead(lead_id: int, user: dict = Depends(require_user)):
+def get_lead(lead_id: int, user: dict = Depends(require_any_perm("view_crm", "view_discovery", "agent_crm_edit", "can_onboard_crm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))

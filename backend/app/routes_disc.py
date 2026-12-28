@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .disc_channels import METHODS, availability
 from .disc_channels_extra import hunter_quota
 from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge, normalize, summary_lines
@@ -59,7 +59,7 @@ def _plan_row(plan_id: int) -> dict[str, Any]:
 
 
 @router.get("/discovery/meta")
-def meta(user: dict = Depends(require_user)):
+def meta(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     return {"customer_types": {k: v[0] for k, v in CUSTOMER_TYPES.items()}, "web_sources": WEB_SOURCES, "langs": LANGS,
             "methods": METHODS, "weekdays": WEEKDAYS_ZH, "samples": SAMPLES if samples_enabled() else {},
             "gz_crm_index": gz_crm_index_stats(),
@@ -67,7 +67,7 @@ def meta(user: dict = Depends(require_user)):
 
 
 @router.get("/discovery/channels")
-def channels(user: dict = Depends(require_user)):
+def channels(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     avail = availability()
     out = []
     for key, m in METHODS.items():
@@ -93,7 +93,7 @@ def set_channel_key(channel: str, body: dict[str, str], user: dict = Depends(req
 
 
 @router.get("/discovery/presets")
-def list_presets(user: dict = Depends(require_user)):
+def list_presets(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     return [{"id": r["id"], "name": r["name"], "config": r["config_json"]} for r in q("SELECT * FROM discovery_presets ORDER BY id")]
 
 
@@ -140,7 +140,7 @@ def preview(body: dict[str, Any], user: dict = Depends(require_perm("can_run_dis
 
 
 @router.get("/discovery/campaigns")
-def list_plans(user: dict = Depends(require_user)):
+def list_plans(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     return [plan_view(r) for r in q("SELECT * FROM lead_search_campaigns WHERE NOT archived ORDER BY id")]
 
 

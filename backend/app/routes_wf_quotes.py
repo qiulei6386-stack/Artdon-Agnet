@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .gz_bridge_client import resolve_bridge_actor
 from .orch_engine import approve_node
 from .orch_store import get_task_detail
@@ -73,7 +73,7 @@ def _pack(q: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/tasks/{task_id}")
-def get_task_quotes(task_id: int, _user: dict = Depends(require_user)):
+def get_task_quotes(task_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     det = get_task_detail(task_id)
     if not det:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -90,7 +90,7 @@ def get_task_quotes(task_id: int, _user: dict = Depends(require_user)):
 
 
 @router.get("/{quote_id}")
-def get_quote_detail(quote_id: int, _user: dict = Depends(require_user)):
+def get_quote_detail(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     q = get_quotation(quote_id)
     if not q:
         raise HTTPException(status_code=404, detail="报价单不存在")
@@ -181,7 +181,7 @@ async def generate_quote_files(quote_id: int, user: dict = Depends(require_perm(
 
 
 @router.get("/{quote_id}/pdf")
-def download_quote_pdf(quote_id: int, _user: dict = Depends(require_user)):
+def download_quote_pdf(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     q = get_quotation(quote_id)
     if not q or not q.get("pdf_path") or not Path(q["pdf_path"]).is_file():
         raise HTTPException(status_code=404, detail="PDF 尚未生成")
@@ -190,7 +190,7 @@ def download_quote_pdf(quote_id: int, _user: dict = Depends(require_user)):
 
 
 @router.get("/{quote_id}/excel")
-def download_quote_excel(quote_id: int, _user: dict = Depends(require_user)):
+def download_quote_excel(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     q = get_quotation(quote_id)
     if not q or not q.get("excel_path") or not Path(q["excel_path"]).is_file():
         raise HTTPException(status_code=404, detail="Excel 尚未生成")
@@ -206,7 +206,7 @@ class ReviewActionReq(BaseModel):
 
 
 @router.get("/outbox/list")
-def get_outbox_list(task_id: int | None = None, limit: int = 40, _user: dict = Depends(require_user)):
+def get_outbox_list(task_id: int | None = None, limit: int = 40, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     return {"items": list_outbox_items(task_id=task_id, limit=limit)}
 
 
@@ -216,7 +216,7 @@ async def retry_outbox_api(outbox_id: int, user: dict = Depends(require_perm("ag
 
 
 @router.get("/{quote_id}/audit")
-def get_quote_audit_api(quote_id: int, _user: dict = Depends(require_user)):
+def get_quote_audit_api(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     return {"logs": list_quote_audit(quote_id)}
 
 
@@ -273,5 +273,5 @@ async def sync_quote_gz_api(quote_id: int, body: ReviewActionReq, user: dict = D
 
 
 @router.get("/{quote_id}/gz-status")
-async def check_quote_gz_status_api(quote_id: int, user: dict = Depends(require_user)):
+async def check_quote_gz_status_api(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     return await verify_gz_quote_record(quote_id, resolve_bridge_actor(user))

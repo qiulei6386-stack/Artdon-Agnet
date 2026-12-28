@@ -39,19 +39,31 @@ function connectWS(){
 async function refreshData(){
   const hP=fetch(API+'/health').then(r=>r.json()).catch(()=>({ok:false}));
   if(!B.tok){B.health=await hP;return injectBtn();}
-  B.dhistLoading={};B.rsLoading={};B.runDetLoad={}; /* 客户的发现历史随数据刷新重新读取（旧内容先保留，避免闪烁） */
+  B.dhistLoading={};B.rsLoading={};B.runDetLoad={};
   try{
     const wfP=api('/workflows').catch(()=>null);
-    wfP.then(l=>{if(l){B.workflows=l;if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();}}); /* 布局先到先用，不等其他数据 */
-    const meP=api('/auth/me').then(me=>{B.me=me;B.user=me.sub||me.username||'admin';connectWS();return me;});
-    const [h,me,sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,wfs,wfCat,rsStates,enrAct]=await Promise.all([
-      hP,meP.catch(()=>null),api('/erp/sync-status'),api('/quotes'),api('/orders'),api('/leads'),api('/docs'),api('/inbox'),
-      api('/llm/providers'),api('/llm/tasks'),api('/llm/usage'),api('/discovery/campaigns'),api('/discovery/runs'),
-      api('/catalog/products'),api('/discovery/settings').catch(()=>null),wfP,api('/workflows/catalog').catch(()=>null),
-      api('/research/lead-states').catch(()=>({})),api('/research/active').catch(()=>({active:{}}))
+    wfP.then(l=>{if(l){B.workflows=l;if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();}});
+    const [h,me]=await Promise.all([hP,api('/auth/me').catch(()=>null)]);
+    B.health=h;if(!me||!B.tok)return injectBtn();
+    B.me=me;B.user=me.sub||me.username||'';connectWS();
+    const p=me.perms||{},has=(...ks)=>me.role==='super_admin'||ks.some(k=>!!p[k]);
+    const opt=(ok,path,fb)=>ok?api(path).catch(()=>fb):Promise.resolve(fb);
+    const canDisc=has('view_discovery','can_run_discovery','agent_discovery_plan');
+    const canLead=has('view_crm','view_discovery','agent_crm_edit','can_onboard_crm');
+    const canRes=has('view_research','can_run_research');
+    const canQt=has('view_quotation','agent_quote_create','agent_quote_submit','can_approve_quote');
+    const canOrd=has('view_order','agent_order_prepare','agent_order_handoff','view_quotation');
+    const canDoc=has('view_docs_wf','agent_doc_upload','agent_doc_approve');
+    const canSys=has('view_system','can_manage_llm');
+    const canCat=has('view_sourcing','view_quotation','view_discovery','view_system','can_manage_llm');
+    const [sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,wfs,wfCat,rsStates,enrAct]=await Promise.all([
+      opt(canSys||canQt,'/erp/sync-status',null),opt(canQt,'/quotes',[]),opt(canOrd,'/orders',[]),opt(canLead,'/leads',[]),opt(canDoc,'/docs',[]),
+      api('/inbox').catch(()=>({leads_pending:[],quotes_pending:[],docs_pending:[],replies_pending:[]})),
+      opt(canSys,'/llm/providers',[]),opt(canSys,'/llm/tasks',[]),opt(canSys,'/llm/usage',[]),
+      opt(canDisc,'/discovery/campaigns',[]),opt(canDisc,'/discovery/runs',[]),opt(canCat,'/catalog/products',[]),
+      opt(canDisc,'/discovery/settings',null),wfP,api('/workflows/catalog').catch(()=>null),
+      opt(canRes,'/research/lead-states',{}),opt(canRes,'/research/active',{active:{}})
     ]);
-    B.health=h;
-    if(!me||!B.tok)return injectBtn();
     Object.assign(B,{sync,quotes,orders,leads,docs,inbox,provs,tasks,usage,campaigns,runs,catalog,settings,workflows:wfs||B.workflows||[],wfCatalog:wfCat,rsStates,enrLive:(enrAct&&enrAct.active)||{}});
     if(window.__slApi&&window.__slApi.syncCanvasFromReal)window.__slApi.syncCanvasFromReal();
     if(window.WF&&window.WF.applyServerWorkflows)window.WF.applyServerWorkflows();
@@ -61,6 +73,14 @@ async function refreshData(){
 function injectBtn(){
   const c=$('#conn');if(!c)return;const h=B.health;
   c.textContent=B.tok?('已连接 · '+(B.user||'admin')):(h&&h.ok?'未登录':'后端未连接');c.className='conn'+(B.tok?' on':'');
+  const me=B.me,p=(me&&me.perms)||{},has=(...ks)=>!me||me.role==='super_admin'||ks.some(k=>!!p[k]);
+  const show=(id,ok)=>{const el=document.getElementById(id);if(el)el.hidden=!ok;};
+  show('bSearch',has('view_discovery','can_run_discovery','agent_discovery_plan'));
+  show('bQuote',has('view_quotation','agent_quote_create','agent_quote_submit','can_approve_quote'));
+  show('bTimeline',has('view_discovery','view_crm','agent_crm_edit','can_onboard_crm'));
+  show('bReview',has('view_crm','view_discovery','can_onboard_crm','view_research'));
+  show('bOrch',has('view_orchestrator','agent_orch_run','agent_orch_approve','agent_orch_config'));
+  show('dock',has('view_quotation','agent_quote_create'));
 }
 function tabBtns(){
   if(window.__slApi&&window.__slApi.customTabs)return window.__slApi.customTabs();

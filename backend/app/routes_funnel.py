@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
-from .auth import require_user
+from .auth import require_user, require_any_perm
 from .db import pool
 
 router = APIRouter(prefix="/api/v1", tags=["funnel"])
@@ -78,7 +78,7 @@ def _weekly(cur, country: str) -> dict[str, Any]:
 
 
 @router.get("/funnel")
-def get_funnel(days: int = Query(90, ge=0, le=3650), country: str = "", user: dict = Depends(require_user)):
+def get_funnel(days: int = Query(90, ge=0, le=3650), country: str = "", user: dict = Depends(require_any_perm("view_crm", "view_discovery"))):
     args = {"days": days, "country": country.strip()}
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(COHORT + f"""SELECT {AGG}, COUNT(*) FILTER (WHERE email_status = 'bounced') AS bounced,

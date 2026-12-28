@@ -72,7 +72,7 @@ async def receive_wa_webhook(request: Request):
 
 
 @router.get("/whatsapp/config")
-def api_get_wa_config(user: dict = Depends(require_user)):
+def api_get_wa_config(user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     cfg = get_wa_config(False)
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -99,7 +99,7 @@ async def api_test_wa(user: dict = Depends(require_any_perm("agent_outreach_mail
 
 
 @router.get("/whatsapp/templates")
-def api_list_wa_templates(user: dict = Depends(require_user)):
+def api_list_wa_templates(user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, meta_id, name, language, category, status, components_json, synced_at FROM whatsapp_templates ORDER BY name, language")
@@ -117,7 +117,7 @@ async def api_sync_wa_templates(user: dict = Depends(require_perm("can_send_outr
 
 
 @router.get("/whatsapp/messages")
-def api_list_wa_messages(lead_id: int | None = None, limit: int = 50, user: dict = Depends(require_user)):
+def api_list_wa_messages(lead_id: int | None = None, limit: int = 50, user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     lim = max(1, min(200, int(limit)))
     with pool.connection() as conn:
         with conn.cursor() as cur:

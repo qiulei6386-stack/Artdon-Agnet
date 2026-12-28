@@ -104,19 +104,19 @@ def api_qq_img(filename: str):
 def api_qq_components(
     slot: str = Query(default="led"),
     q: str = Query(default=""),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote")),
 ):
     s = slot if slot in ("led", "driver", "optic", "connector") else "led"
     return {"items": search_components(s, q, limit=15)}
 
 
 @router.get("/list")
-def api_qq_list(limit: int = Query(default=30, ge=1, le=100), user: dict = Depends(require_user)):
+def api_qq_list(limit: int = Query(default=30, ge=1, le=100), user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     return {"quotes": list_quick_quotes(limit)}
 
 
 @router.get("/{quote_id}")
-def api_qq_get(quote_id: int, user: dict = Depends(require_user)):
+def api_qq_get(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     q = get_quotation(quote_id)
     if not q:
         raise HTTPException(status_code=404, detail="报价单不存在")
@@ -144,7 +144,7 @@ async def api_qq_submit_gz(quote_id: int, req: QuickSubmitReq | None = None, use
 
 
 @router.get("/{quote_id}/gz-review-status")
-async def api_qq_gz_status(quote_id: int, user: dict = Depends(require_user)):
+async def api_qq_gz_status(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     try:
         return await verify_gz_quote_record(quote_id, resolve_bridge_actor(user))
     except ValueError as exc:

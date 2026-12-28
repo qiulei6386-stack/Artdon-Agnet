@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .config import settings
 from .gz_bridge_client import (
     BridgeError,
@@ -48,7 +48,7 @@ def _raise_bridge(exc: BridgeError) -> None:
 
 
 @router.get("/health")
-async def bridge_health(user: dict = Depends(require_user)):
+async def bridge_health(user: dict = Depends(require_any_perm("view_sourcing", "agent_sourcing_search", "agent_sourcing_select", "view_quotation"))):
     configured = is_bridge_configured()
     parsed = urllib.parse.urlsplit(settings.gz_bridge_url) if settings.gz_bridge_url else None
     url_host = f"{parsed.scheme}://{parsed.netloc}{parsed.path}" if parsed and parsed.netloc else ""
@@ -80,7 +80,7 @@ async def bridge_health(user: dict = Depends(require_user)):
 @router.get("/crm/customers")
 async def bridge_crm_customers(
     q: str = "", country: str = "", level: str = "", limit: int = Query(default=20, ge=1, le=50),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_crm", "view_quotation", "view_sourcing", "agent_sourcing_search")),
 ):
     actor = _actor_or_403(user)
     try:
@@ -91,7 +91,7 @@ async def bridge_crm_customers(
 
 
 @router.get("/crm/customers/{id_or_code}")
-async def bridge_crm_customer_detail(id_or_code: str, user: dict = Depends(require_user)):
+async def bridge_crm_customer_detail(id_or_code: str, user: dict = Depends(require_any_perm("view_crm", "view_quotation", "view_sourcing", "agent_sourcing_search"))):
     actor = _actor_or_403(user)
     try:
         res = await gz_get_customer(actor, id_or_code)
@@ -135,7 +135,7 @@ async def bridge_supplier_doc_api(version_id: str, user: dict = Depends(require_
 
 
 @router.get("/suppliers/assets/{version_id}/{kind}/{slot}")
-async def bridge_supplier_asset_api(version_id: str, kind: str, slot: str, user: dict = Depends(require_user)):
+async def bridge_supplier_asset_api(version_id: str, kind: str, slot: str, user: dict = Depends(require_any_perm("view_sourcing", "agent_sourcing_search", "agent_sourcing_select", "view_quotation"))):
     actor = _actor_or_403(user)
     try:
         res = await gz_fetch_supplier_asset(actor, version_id, kind, slot)
@@ -149,7 +149,7 @@ async def bridge_supplier_asset_api(version_id: str, kind: str, slot: str, user:
 
 
 @router.get("/quote/rules")
-async def bridge_quote_rules_api(customer_id: str = "", user: dict = Depends(require_user)):
+async def bridge_quote_rules_api(customer_id: str = "", user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     actor = _actor_or_403(user)
     try:
         res = await gz_get_quote_rules(actor, customer_id=customer_id)
@@ -159,5 +159,5 @@ async def bridge_quote_rules_api(customer_id: str = "", user: dict = Depends(req
 
 
 @router.get("/audit")
-def bridge_audit_api(limit: int = Query(default=30, ge=1, le=100), _user: dict = Depends(require_user)):
+def bridge_audit_api(limit: int = Query(default=30, ge=1, le=100), _user: dict = Depends(require_any_perm("view_system", "can_manage_llm"))):
     return bridge_audit_summary(limit)

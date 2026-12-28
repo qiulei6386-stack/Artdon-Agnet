@@ -68,7 +68,7 @@ async def upload_cad(
 
 
 @router.get("/docs")
-def list_docs(user: dict = Depends(require_user)):
+def list_docs(user: dict = Depends(require_any_perm("view_docs_wf", "agent_doc_upload", "agent_doc_approve"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs ORDER BY id DESC LIMIT 100")
@@ -76,7 +76,7 @@ def list_docs(user: dict = Depends(require_user)):
 
 
 @router.get("/docs/{doc_id}")
-def get_doc(doc_id: int, user: dict = Depends(require_user)):
+def get_doc(doc_id: int, user: dict = Depends(require_any_perm("view_docs_wf", "agent_doc_upload", "agent_doc_approve"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))
@@ -143,7 +143,7 @@ async def reject_doc(doc_id: int, req: DocRejectReq, user: dict = Depends(requir
 
 
 @router.get("/docs/{doc_id}/pdf")
-def download_doc_pdf(doc_id: int, user: dict = Depends(require_user)):
+def download_doc_pdf(doc_id: int, user: dict = Depends(require_any_perm("view_docs_wf", "agent_doc_upload", "agent_doc_approve"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM doc_jobs WHERE id = %s", (doc_id,))

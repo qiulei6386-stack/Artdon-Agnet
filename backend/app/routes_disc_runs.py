@@ -5,7 +5,7 @@ import json
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .disc_config import CUSTOMER_TYPES, merge, normalize
 from .disc_engine import compute_stats, create_run, event, execute, retry_failed
@@ -107,13 +107,13 @@ async def start_run(req: RunReq, user: dict = Depends(require_perm("can_run_disc
 
 
 @router.get("/discovery/runs")
-def list_runs(user: dict = Depends(require_user)):
+def list_runs(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     rows = q("SELECT r.*, c.name AS plan_name FROM lead_discovery_runs r LEFT JOIN lead_search_campaigns c ON c.id=r.campaign_id ORDER BY r.id DESC LIMIT 50")
     return [{**{k: v for k, v in r.items() if k not in ("config_json", "details_json")}, **_run_brief(r), "id": r["id"]} for r in rows]
 
 
 @router.get("/discovery/runs/{run_id}")
-def get_run(run_id: int, user: dict = Depends(require_user)):
+def get_run(run_id: int, user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     d = run_detail(run_id)
     if not d:
         raise HTTPException(status_code=404, detail="运行不存在")
@@ -187,7 +187,7 @@ async def retry(run_id: int, user: dict = Depends(require_perm("can_run_discover
 
 @router.get("/discovery/timeline")
 def get_timeline(date_from: str = "", date_to: str = "", country: str = "", channel: str = "", plan_id: str = "", trigger: str = "", status: str = "",
-                 user: dict = Depends(require_user)):
+                 user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     def dt(s: str) -> datetime | None:
         return datetime.fromisoformat(s) if s else None
     return timeline({"from": dt(date_from), "to": dt(date_to), "country": country, "channel": channel, "plan_id": plan_id, "trigger": trigger, "status": status})
@@ -255,7 +255,7 @@ async def import_links(req: ImportReq, user: dict = Depends(require_perm("can_ru
 
 
 @router.get("/leads/{lead_id}/discovery-history")
-def discovery_history(lead_id: int, user: dict = Depends(require_user)):
+def discovery_history(lead_id: int, user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     return lead_history(lead_id)
 
 
