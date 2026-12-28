@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import allowed_country_variants, assert_country_allowed, assert_lead_allowed, assert_leads_allowed, assert_rel_lead_allowed
 from .disc_samples import samples_enabled
 from .routes_crm import _norm_gz_level, _suggest_gz_level
 from .rs_engine import create_task, retry, task_event
@@ -73,6 +74,7 @@ async def rescore(req: ScreenReq, user: dict = Depends(require_perm("can_run_res
     ids = sorted(set(req.lead_ids))
     if not ids or len(ids) > 50:
         raise HTTPException(status_code=400, detail="请选择 1–50 家客户")
+    assert_leads_allowed(user, ids)
     out = []
     for lid in ids:
         if not q("SELECT id FROM crm_leads WHERE id=%s", (lid,), one=True):
@@ -85,6 +87,7 @@ async def rescore(req: ScreenReq, user: dict = Depends(require_perm("can_run_res
 
 @router.post("/tasks")
 async def start(req: TaskReq, user: dict = Depends(require_perm("can_run_research"))):
+    assert_lead_allowed(user, req.lead_id)
     if not q("SELECT id FROM crm_leads WHERE id=%s", (req.lead_id,), one=True):
         raise HTTPException(status_code=404, detail="客户不存在")
     sc = q("SELECT * FROM lead_screenings WHERE lead_id=%s ORDER BY id DESC LIMIT 1", (req.lead_id,), one=True)
@@ -95,6 +98,7 @@ async def start(req: TaskReq, user: dict = Depends(require_perm("can_run_researc
 
 @router.post("/tasks/{task_id}/retry")
 async def retry_task(task_id: int, user: dict = Depends(require_perm("can_run_research"))):
+    assert_rel_lead_allowed(user, "research_tasks", task_id)
     try:
         return {"task_id": await retry(task_id, me(user))}
     except ValueError as exc:
@@ -103,6 +107,7 @@ async def retry_task(task_id: int, user: dict = Depends(require_perm("can_run_re
 
 @router.get("/tasks/{task_id}")
 def task_detail(task_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_rel_lead_allowed(user, "research_tasks", task_id)
     t = q("SELECT t.*, l.name AS lead_name, l.country FROM research_tasks t JOIN crm_leads l ON l.id=t.lead_id WHERE t.id=%s", (task_id,), one=True)
     if not t:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -124,8 +129,12 @@ def _latest_sql(where: str) -> str:
 def list_reports(view: str = "unread", country: str = "", min_score: int = -1, strength: str = "", state: str = "", date_from: str = "", date_to: str = "",
                  user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     where, args = [], {"u": me(user)}
+    cv = allowed_country_variants(user)
     if country:
+        assert_country_allowed(user, country)
         where.append("AND l.country = %(country)s"); args["country"] = country
+    if cv:
+        where.append("AND LOWER(TRIM(l.country)) = ANY(%(cv)s)"); args["cv"] = cv
     if min_score >= 0:
         where.append("AND r.screening_score >= %(ms)s"); args["ms"] = min_score
     if strength:
@@ -144,16 +153,20 @@ def list_reports(view: str = "unread", country: str = "", min_score: int = -1, s
         rows = [r for r in rows if not r["read"]]
     elif view == "read":
         rows = [r for r in rows if r["read"]]
-    return {"items": rows, "unread": unread, "countries": sorted({r["country"] for r in q(_latest_sql(""), {"u": me(user)}, many=True) if r["country"]})}
+    c_all = q(_latest_sql("AND LOWER(TRIM(l.country)) = ANY(%(cv)s)" if cv else ""), {"u": me(user), **({"cv": cv} if cv else {})}, many=True)
+    return {"items": rows, "unread": unread, "countries": sorted({r["country"] for r in c_all if r["country"]})}
 
 
 @router.get("/unread-count")
 def unread_count(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
-    return {"unread": sum(1 for r in q(_latest_sql(""), {"u": me(user)}, many=True) if not r["read"])}
+    cv = allowed_country_variants(user)
+    rows = q(_latest_sql("AND LOWER(TRIM(l.country)) = ANY(%(cv)s)" if cv else ""), {"u": me(user), **({"cv": cv} if cv else {})}, many=True)
+    return {"unread": sum(1 for r in rows if not r["read"])}
 
 
 @router.get("/reports/{report_id}")
 def get_report(report_id: int, mark_read: bool = True, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_rel_lead_allowed(user, "research_reports", report_id)
     r = q("SELECT * FROM research_reports WHERE id=%s", (report_id,), one=True)
     if not r:
         raise HTTPException(status_code=404, detail="报告不存在")
@@ -168,6 +181,7 @@ def get_report(report_id: int, mark_read: bool = True, user: dict = Depends(requ
 
 @router.get("/reports/{report_id}/pdf")
 def get_pdf(report_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_rel_lead_allowed(user, "research_reports", report_id)
     r = q("SELECT lead_id, version, pdf_status, pdf_path FROM research_reports WHERE id=%s", (report_id,), one=True)
     if not r or r["pdf_status"] != "ready" or not Path(r["pdf_path"]).exists():
         raise HTTPException(status_code=404, detail="PDF 尚未就绪，可在报告页「仅重试 PDF」")
@@ -177,6 +191,7 @@ def get_pdf(report_id: int, user: dict = Depends(require_any_perm("view_research
 
 @router.post("/reports/{report_id}/retry-pdf")
 async def retry_pdf(report_id: int, user: dict = Depends(require_perm("can_run_research"))):
+    assert_rel_lead_allowed(user, "research_reports", report_id)
     if not q("SELECT id FROM research_reports WHERE id=%s", (report_id,), one=True):
         raise HTTPException(status_code=404, detail="报告不存在")
     return {"pdf_status": await render_report_pdf(report_id)}
@@ -197,6 +212,7 @@ async def review(req: ReviewReq, user: dict = Depends(require_perm("can_run_rese
         raise HTTPException(status_code=400, detail="没有选择任何客户，未执行任何操作")
     if len(seen) > 200:
         raise HTTPException(status_code=400, detail="单次最多 200 家")
+    assert_leads_allowed(user, list(seen.keys()))
     results = []
     for lid, it in seen.items():
         lead = q("SELECT id, name, in_crm, status, customer_level, research_json, profile_json FROM crm_leads WHERE id=%s", (lid,), one=True)
@@ -237,13 +253,16 @@ async def review(req: ReviewReq, user: dict = Depends(require_perm("can_run_rese
 
 @router.get("/timeline/tasks")
 def task_timeline(date_from: str = "", date_to: str = "", market: str = "", status: str = "", source: str = "", user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
-    where, args = ["TRUE"], []
+    where, args, cv = ["TRUE"], [], allowed_country_variants(user)
     if date_from:
         where.append("t.created_at >= %s"); args.append(datetime.fromisoformat(date_from))
     if date_to:
         where.append("t.created_at < %s"); args.append(datetime.fromisoformat(date_to))
     if market:
+        assert_country_allowed(user, market)
         where.append("l.country = %s"); args.append(market)
+    if cv:
+        where.append("LOWER(TRIM(l.country)) = ANY(%s)"); args.append(cv)
     if status:
         where.append("t.status = %s"); args.append(status)
     rows = q(f"""SELECT t.*, l.name AS lead_name, l.country FROM research_tasks t JOIN crm_leads l ON l.id=t.lead_id WHERE {' AND '.join(where)} ORDER BY t.id DESC LIMIT 100""", tuple(args), many=True)
@@ -256,6 +275,7 @@ def task_timeline(date_from: str = "", date_to: str = "", market: str = "", stat
 @router.get("/timeline/lead/{lead_id}")
 def lead_timeline(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """One customer: first search, later cross-channel hits, every screening and research, reports and CRM decisions (with who)."""
+    assert_lead_allowed(user, lead_id)
     items: list[dict[str, Any]] = []
     for h in q("""SELECT h.id, h.run_id, h.channel, h.source_kind, h.url, h.title, h.outcome, h.created_at FROM discovery_hits h WHERE h.lead_id=%s ORDER BY h.id""", (lead_id,), many=True):
         items.append({"at": h["created_at"], "kind": "discovery", "actor": "system", "source": h["channel"], "message": f"搜客运行 #{h['run_id']} 命中（{h['source_kind']}）：{h['title'] or h['url']}", "run_id": h["run_id"], "hit_id": h["id"]})
@@ -272,17 +292,20 @@ def lead_timeline(lead_id: int, user: dict = Depends(require_any_perm("view_rese
 @router.get("/lead-states")
 def lead_states(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """Per lead: latest screening, task and report (for the canvas nodes). Read state is the current user's."""
-    rows = q("""SELECT l.id,
+    cv = allowed_country_variants(user)
+    wh, args = ("WHERE LOWER(TRIM(l.country)) = ANY(%s)", (cv,)) if cv else ("", ())
+    rows = q(f"""SELECT l.id,
                        (SELECT score FROM lead_screenings s WHERE s.lead_id=l.id ORDER BY s.id DESC LIMIT 1) AS score,
                        (SELECT status FROM research_tasks t WHERE t.lead_id=l.id ORDER BY t.id DESC LIMIT 1) AS task_status,
                        (SELECT id FROM research_reports r WHERE r.lead_id=l.id ORDER BY r.version DESC LIMIT 1) AS report_id,
                        (SELECT recommendation FROM research_reports r WHERE r.lead_id=l.id ORDER BY r.version DESC LIMIT 1) AS recommendation
-                FROM crm_leads l""", many=True)
+                FROM crm_leads l {wh}""", args, many=True)
     return {str(r["id"]): r for r in rows if r["score"] is not None or r["task_status"] or r["report_id"]}
 
 
 @router.get("/leads/{lead_id}")
 def lead_summary(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     sc = q("SELECT id, score, breakdown_json, rule_version, scored_at, crossed_threshold FROM lead_screenings WHERE lead_id=%s ORDER BY id DESC LIMIT 1", (lead_id,), one=True)
     tasks = q("SELECT id, status, trigger, reason, created_at, finished_at, missing_json FROM research_tasks WHERE lead_id=%s ORDER BY id DESC LIMIT 5", (lead_id,), many=True)
     rep = q("""SELECT id, version, recommendation, evidence_strength, pdf_status, report_json->'conclusion' AS conclusion,

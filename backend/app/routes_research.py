@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
 from .config import settings
+from .country_scope import allowed_country_variants, assert_lead_allowed
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
 from .events import emit_event
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/v1", tags=["lead-research"])
 
 @router.post("/leads/{lead_id}/research")
 async def trigger_lead_research(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id, name FROM crm_leads WHERE id = %s", (lead_id,))
@@ -34,13 +36,23 @@ async def trigger_lead_research(lead_id: int, user: dict = Depends(require_perm(
 
 @router.post("/leads/research-pending")
 async def trigger_pending_research(user: dict = Depends(require_perm("can_run_research"))):
+    cv = allowed_country_variants(user)
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT id FROM crm_leads
-                   WHERE research_status IN ('pending', 'failed') AND status <> 'dropped'
-                   ORDER BY id ASC LIMIT 15"""
-            )
+            if cv:
+                cur.execute(
+                    """SELECT id FROM crm_leads
+                       WHERE research_status IN ('pending', 'failed') AND status <> 'dropped'
+                         AND LOWER(TRIM(country)) = ANY(%s)
+                       ORDER BY id ASC LIMIT 15""",
+                    (cv,),
+                )
+            else:
+                cur.execute(
+                    """SELECT id FROM crm_leads
+                       WHERE research_status IN ('pending', 'failed') AND status <> 'dropped'
+                       ORDER BY id ASC LIMIT 15"""
+                )
             ids = [int(r["id"]) for r in cur.fetchall()]
             if ids:
                 cur.execute("UPDATE crm_leads SET research_status = 'running', updated_at = NOW() WHERE id = ANY(%s)", (ids,))
@@ -69,6 +81,8 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
             CASE WHEN l.profile_json->'fit_grade'->>'v' = 'A' THEN 88 ELSE 0 END
         )
     )"""
+    cv = allowed_country_variants(user)
+    c_sql = " AND LOWER(TRIM(l.country)) = ANY(%s)" if cv else ""
     with pool.connection() as conn:
         with conn.cursor() as cur:
             if req.rerun_stale:
@@ -76,19 +90,19 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
                     f"""SELECT l.id FROM crm_leads l
                         LEFT JOIN LATERAL (SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1) sc ON TRUE
                         WHERE l.research_status = 'done' AND l.status <> 'dropped'
-                          AND {score_expr} >= %s
+                          AND {score_expr} >= %s{c_sql}
                           AND (NOT (l.research_json ? 'gallery') OR l.researched_at IS NULL OR l.researched_at < NOW() - INTERVAL '7 days')
                         ORDER BY {score_expr} DESC, l.id ASC LIMIT %s""",
-                    (min_score, lim),
+                    (min_score, cv, lim) if cv else (min_score, lim),
                 )
             else:
                 cur.execute(
                     f"""SELECT l.id FROM crm_leads l
                         LEFT JOIN LATERAL (SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1) sc ON TRUE
                         WHERE l.research_status IN ('pending', 'failed') AND l.status <> 'dropped'
-                          AND ({score_expr} >= %s OR (%s AND {score_expr} = 0))
+                          AND ({score_expr} >= %s OR (%s AND {score_expr} = 0)){c_sql}
                         ORDER BY {score_expr} DESC, l.id ASC LIMIT %s""",
-                    (min_score, req.include_unscored, lim),
+                    (min_score, req.include_unscored, cv, lim) if cv else (min_score, req.include_unscored, lim),
                 )
             ids = [int(r["id"]) for r in cur.fetchall()]
             if ids:
@@ -103,11 +117,20 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
 
 @router.get("/research/active")
 def get_active_research(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
-    return {"active": list_live()}
+    act = list_live()
+    cv = allowed_country_variants(user)
+    if cv and act:
+        ids = [int(k) for k in act if str(k).isdigit()]
+        with pool.connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT id FROM crm_leads WHERE id = ANY(%s) AND LOWER(TRIM(country)) = ANY(%s)", (ids, cv))
+            ok = {str(r["id"]) for r in cur.fetchall()}
+        act = {k: v for k, v in act.items() if k in ok}
+    return {"active": act}
 
 
 @router.get("/leads/{lead_id}/research")
 def get_lead_research(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -126,6 +149,7 @@ def get_lead_research(lead_id: int, user: dict = Depends(require_any_perm("view_
 
 @router.post("/leads/{lead_id}/research/streetview")
 async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     try:
         return await refresh_lead_streetview(lead_id)
     except ValueError:
@@ -134,6 +158,7 @@ async def trigger_lead_streetview(lead_id: int, user: dict = Depends(require_per
 
 @router.post("/leads/{lead_id}/research/enrich-intel")
 async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_perm("can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     try:
         return await refresh_lead_social_intel(lead_id)
     except ValueError:
@@ -143,6 +168,7 @@ async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_p
 @router.get("/leads/{lead_id}/research/image/{name}")
 def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """One product / project / Google Street View photo collected during research (JPEG thumbnail)."""
+    assert_lead_allowed(user, lead_id)
     if not re.fullmatch(r"(?:[cpg]|sv|gp|gm)\d{1,3}\.jpg", name):
         raise HTTPException(status_code=404, detail="Image not found")
     path = Path(settings.pdf_dir) / "dossier_img" / f"lead_{lead_id}" / name
@@ -153,6 +179,7 @@ def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(requir
 
 @router.get("/leads/{lead_id}/dossier.pdf")
 def download_lead_dossier_pdf(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))

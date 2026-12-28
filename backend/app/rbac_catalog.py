@@ -205,11 +205,17 @@ def build_roles_payload(env_admin: str, can_edit: bool = False) -> dict[str, Any
         by_agent[p["agent"]].append(item)
     for a in AGENT_GROUPS:
         agents_out.append({**a, "perms": by_agent[a["key"]]})
+    try:
+        from .country_scope import get_country_catalog
+        countries_out = get_country_catalog()
+    except Exception:
+        countries_out = []
     return {
         "mode": "per_user",
         "roles": [{"key": "super_admin", "label": "超级管理员", "locked": True}, {"key": "member", "label": "普通账号", "locked": False}],
         "agents": agents_out,
         "perms": flat_perms,
+        "countries": countries_out,
         "env_admin": env_admin,
         "can_edit_users": can_edit,
         "can_edit_roles": can_edit,

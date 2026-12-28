@@ -6,6 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from .auth import require_perm, require_sync_token, require_user, require_any_perm
+from .country_scope import assert_lead_allowed
 from .db import pool
 from .events import emit_event
 from .outreach_sender import (
@@ -161,6 +162,7 @@ async def api_regen_template(req: TemplateRegenReq, user: dict = Depends(require
 
 @router.get("/leads/{lead_id}/outreach/card.png")
 def api_get_outreach_card(lead_id: int, user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -177,6 +179,7 @@ def api_get_outreach_card(lead_id: int, user: dict = Depends(require_any_perm("v
 
 @router.post("/leads/{lead_id}/outreach/send-now")
 async def api_send_outreach_now(lead_id: int, req: SendNowReq | None = Body(default=None), user: dict = Depends(require_perm("can_send_outreach"))):
+    assert_lead_allowed(user, lead_id)
     r = req or SendNowReq()
     with pool.connection() as conn:
         with conn.cursor() as cur:

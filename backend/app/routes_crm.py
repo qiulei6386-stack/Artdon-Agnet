@@ -6,6 +6,7 @@ import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import allowed_country_variants, assert_country_allowed, assert_lead_allowed, assert_leads_allowed
 from .db import pool
 from .events import emit_event
 from .gz_crm_index import match_gz_customer
@@ -89,21 +90,19 @@ def _norm_domain(site: str, email: str) -> str:
 
 @router.post("/leads")
 async def create_lead(req: LeadCreateReq, user: dict = Depends(require_perm("agent_crm_edit"))):
-    dom = _norm_domain(req.domain, req.email)
-    eml = req.email.strip().lower()
+    assert_country_allowed(user, req.country)
+    dom, eml = _norm_domain(req.domain, req.email), req.email.strip().lower()
     ph = "".join(c for c in req.phone if c.isdigit())
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT * FROM crm_leads
-                   WHERE (domain <> '' AND lower(domain) = %s)
-                      OR (email <> '' AND lower(email) = %s)
-                      OR (phone <> '' AND regexp_replace(phone, '\\D', '', 'g') = %s AND %s <> '')
-                   LIMIT 1""",
+                """SELECT * FROM crm_leads WHERE (domain <> '' AND lower(domain) = %s)
+                      OR (email <> '' AND lower(email) = %s) OR (phone <> '' AND regexp_replace(phone, '\\D', '', 'g') = %s AND %s <> '') LIMIT 1""",
                 (dom, eml, ph, ph),
             )
             existing = cur.fetchone()
             if existing:
+                assert_country_allowed(user, existing.get("country"))
                 return {"deduped": True, "lead": existing}
             prof = {
                 "name": {"v": req.name, "c": "f"},
@@ -135,38 +134,35 @@ async def create_lead(req: LeadCreateReq, user: dict = Depends(require_perm("age
 
 @router.get("/leads")
 def list_leads(user: dict = Depends(require_any_perm("view_crm", "view_discovery", "agent_crm_edit", "can_onboard_crm"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            up = user.get("perms") or {}
-            crm_ok = any(up.get(k) for k in ("view_crm", "agent_crm_edit", "can_onboard_crm"))
-            flt = "" if crm_ok else "WHERE source NOT IN ('广州CRM自建', 'manual')"
-            cur.execute(f"""SELECT *, (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count, (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status FROM crm_leads {flt} ORDER BY id DESC LIMIT 300""")
-            return cur.fetchall()
+    up, cv = user.get("perms") or {}, allowed_country_variants(user)
+    wh = [] if any(up.get(k) for k in ("view_crm", "agent_crm_edit", "can_onboard_crm")) else ["source NOT IN ('广州CRM自建', 'manual')"]
+    if cv: wh.append("LOWER(TRIM(country)) = ANY(%s)")
+    flt = ("WHERE " + " AND ".join(wh)) if wh else ""
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(f"""SELECT *, (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = crm_leads.id) AS touch_count, (SELECT t.status FROM outreach_touches t WHERE t.lead_id = crm_leads.id ORDER BY t.seq LIMIT 1) AS draft_status FROM crm_leads {flt} ORDER BY id DESC LIMIT 300""", (cv,) if cv else ())
+        return cur.fetchall()
 
 
 @router.get("/leads/{lead_id}")
 def get_lead(lead_id: int, user: dict = Depends(require_any_perm("view_crm", "view_discovery", "agent_crm_edit", "can_onboard_crm"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
-            lead = cur.fetchone()
-            if not lead:
-                raise HTTPException(status_code=404, detail="Lead not found")
-            cur.execute("SELECT * FROM outreach_touches WHERE lead_id = %s ORDER BY seq", (lead_id,))
-            touches = cur.fetchall()
-            cur.execute("SELECT * FROM lead_messages WHERE lead_id = %s ORDER BY id", (lead_id,))
-            messages = cur.fetchall()
-    return {"lead": lead, "touches": touches, "messages": messages}
+    assert_lead_allowed(user, lead_id)
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
+        lead = cur.fetchone()
+        if not lead: raise HTTPException(status_code=404, detail="Lead not found")
+        cur.execute("SELECT * FROM outreach_touches WHERE lead_id = %s ORDER BY seq", (lead_id,))
+        touches = cur.fetchall()
+        cur.execute("SELECT * FROM lead_messages WHERE lead_id = %s ORDER BY id", (lead_id,))
+        return {"lead": lead, "touches": touches, "messages": cur.fetchall()}
 
 
 @router.post("/leads/{lead_id}/enrich")
 async def enrich_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_edit"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
-            lead = cur.fetchone()
-            if not lead:
-                raise HTTPException(status_code=404, detail="Lead not found")
+    assert_lead_allowed(user, lead_id)
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
+        lead = cur.fetchone()
+        if not lead: raise HTTPException(status_code=404, detail="Lead not found")
     sys_p = "你是 Soulighting 外贸销售助理。只根据已知资料总结，严禁编造事实，每项标注「已查到」或「推测」。"
     usr_p = f"客户：{lead['name']}，国家：{lead['country']}，域名：{lead['domain']}，邮箱：{lead['email']}，来源：{lead['source']}。"
     llm_res = await run_task("enr", sys_p, usr_p)
@@ -182,6 +178,7 @@ async def enrich_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm
 
 @router.put("/leads/{lead_id}/level")
 async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depends(require_perm("agent_crm_edit"))):
+    assert_lead_allowed(user, lead_id)
     lvl = _norm_gz_level(req.customer_level)
     if not lvl:
         raise HTTPException(status_code=400, detail="无效客户等级，可选：P0-P5 / Blacklist")
@@ -200,6 +197,7 @@ async def update_lead_level(lead_id: int, req: LeadLevelReq, user: dict = Depend
 
 @router.put("/leads/{lead_id}/note")
 async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(require_perm("agent_crm_edit"))):
+    assert_lead_allowed(user, lead_id)
     note = req.review_note.strip()[:600]
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -224,11 +222,8 @@ async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(
 
 
 @router.post("/leads/{lead_id}/confirm-crm")
-async def confirm_crm(
-    lead_id: int,
-    req: ConfirmCrmReq | None = Body(default=None),
-    user: dict = Depends(require_perm("can_onboard_crm")),
-):
+async def confirm_crm(lead_id: int, req: ConfirmCrmReq | None = Body(default=None), user: dict = Depends(require_perm("can_onboard_crm"))):
+    assert_lead_allowed(user, lead_id)
     req_lvl = _norm_gz_level(req.customer_level if req else "")
     has_req_note = req is not None and req.review_note is not None
     req_note = (req.review_note or "").strip()[:600] if has_req_note else ""
@@ -260,6 +255,7 @@ async def confirm_crm(
 
 @router.post("/leads/{lead_id}/sync-gz")
 async def retry_sync_gz(lead_id: int, user: dict = Depends(require_perm("can_onboard_crm"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -281,6 +277,7 @@ async def retry_sync_gz(lead_id: int, user: dict = Depends(require_perm("can_onb
 
 @router.post("/leads/{lead_id}/drop")
 async def drop_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_edit"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE crm_leads SET status = 'dropped', updated_at = NOW() WHERE id = %s RETURNING *", (lead_id,))
@@ -293,46 +290,21 @@ async def drop_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_e
 
 @router.post("/leads/bulk-confirm")
 async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_perm("can_onboard_crm"))):
-    lvl_map = req.lead_levels or {}
-    note_map = req.lead_notes or {}
-    bulk_note = req.bulk_note.strip()[:240]
-    def_lvl = _norm_gz_level(req.default_level)
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            if req.lead_ids:
-                cur.execute(
-                    "SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE id = ANY(%s)",
-                    (req.lead_ids,),
-                )
-            else:
-                cur.execute(
-                    "SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE status = 'pending_confirm'"
-                )
-            rows = cur.fetchall()
-            for r in rows:
-                lid = int(r["id"])
-                final_lvl = (
-                    _norm_gz_level(lvl_map.get(str(lid), ""))
-                    or _norm_gz_level(r.get("customer_level") or "")
-                    or def_lvl
-                    or _suggest_gz_level(r)
-                )
-                base_note = (note_map[str(lid)] if str(lid) in note_map else (r.get("review_note") or "")).strip()
-                if bulk_note and bulk_note not in base_note:
-                    final_note = f"{base_note}；{bulk_note}" if base_note else bulk_note
-                else:
-                    final_note = base_note
-                final_note = final_note[:600]
-                cur.execute(
-                    """UPDATE crm_leads
-                       SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
-                           gz_sync_status = 'pending',
-                           gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
-                           gz_sync_error = '', updated_at = NOW()
-                       WHERE id = %s""",
-                    (final_lvl, final_note, lid),
-                )
-            cnt = len(rows)
+    lvl_map, note_map, bulk_note, def_lvl = req.lead_levels or {}, req.lead_notes or {}, req.bulk_note.strip()[:240], _norm_gz_level(req.default_level)
+    cv = allowed_country_variants(user)
+    if req.lead_ids: assert_leads_allowed(user, req.lead_ids)
+    with pool.connection() as conn, conn.cursor() as cur:
+        if req.lead_ids: cur.execute("SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE id = ANY(%s)", (req.lead_ids,))
+        elif cv: cur.execute("SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE status = 'pending_confirm' AND LOWER(TRIM(country)) = ANY(%s)", (cv,))
+        else: cur.execute("SELECT id, customer_level, review_note, research_json, profile_json FROM crm_leads WHERE status = 'pending_confirm'")
+        rows = cur.fetchall()
+        for r in rows:
+            lid = int(r["id"])
+            final_lvl = _norm_gz_level(lvl_map.get(str(lid), "")) or _norm_gz_level(r.get("customer_level") or "") or def_lvl or _suggest_gz_level(r)
+            base_note = (note_map[str(lid)] if str(lid) in note_map else (r.get("review_note") or "")).strip()
+            final_note = (f"{base_note}；{bulk_note}" if base_note else bulk_note)[:600] if (bulk_note and bulk_note not in base_note) else base_note[:600]
+            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s, gz_sync_status = 'pending', gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END, gz_sync_error = '', updated_at = NOW() WHERE id = %s", (final_lvl, final_note, lid))
+        cnt = len(rows)
         conn.commit()
     await emit_event("lead", "lead", "bulk", "done", f"已批量确认入库 {cnt} 家客户并推入广州CRM队列（归属 SUKIE）")
     return {"confirmed": cnt}

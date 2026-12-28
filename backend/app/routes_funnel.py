@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from .auth import require_user, require_any_perm
+from .country_scope import allowed_country_variants, assert_country_allowed
 from .db import pool
 
 router = APIRouter(prefix="/api/v1", tags=["funnel"])
@@ -30,7 +31,7 @@ WITH c AS (
          EXISTS (SELECT 1 FROM orders o WHERE o.lead_id = l.id) AS won,
          (SELECT COUNT(*) FROM outreach_touches t WHERE t.lead_id = l.id AND t.status = 'pending_approval') AS pend_mail
   FROM crm_leads l
-  WHERE (%(days)s = 0 OR l.created_at > NOW() - make_interval(days => %(days)s)) AND (%(country)s = '' OR l.country = %(country)s)
+  WHERE (%(days)s = 0 OR l.created_at > NOW() - make_interval(days => %(days)s)) AND (%(country)s = '' OR l.country = %(country)s) AND (%(cv_all)s OR LOWER(TRIM(l.country)) = ANY(%(cv)s::text[]))
 )
 """
 AGG = """COUNT(*) AS found, COUNT(*) FILTER (WHERE researched) AS researched, COUNT(*) FILTER (WHERE onboarded) AS onboarded,
@@ -55,8 +56,8 @@ def _breakdown(cur, col: str, args: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def _weekly(cur, country: str) -> dict[str, Any]:
-    cf = "AND l.country = %(country)s" if country else ""
+def _weekly(cur, country: str, cv: list[str]) -> dict[str, Any]:
+    cf = ("AND l.country = %(country)s" if country else "") + (" AND LOWER(TRIM(l.country)) = ANY(%(cv)s)" if cv else "")
     q = f"""
     WITH w AS (SELECT generate_series(date_trunc('week', NOW() AT TIME ZONE 'Asia/Shanghai') - INTERVAL '11 weeks',
                                       date_trunc('week', NOW() AT TIME ZONE 'Asia/Shanghai'), INTERVAL '1 week') AS wk),
@@ -72,14 +73,17 @@ def _weekly(cur, country: str) -> dict[str, Any]:
            COUNT(*) FILTER (WHERE ev.k = 'sent') AS sent, COUNT(*) FILTER (WHERE ev.k = 'replies') AS replies
     FROM w LEFT JOIN ev ON date_trunc('week', ev.ts AT TIME ZONE 'Asia/Shanghai') = w.wk
     GROUP BY w.wk ORDER BY w.wk"""
-    cur.execute(q, {"country": country})
+    cur.execute(q, {"country": country, "cv": cv})
     rows = cur.fetchall()
     return {"weeks": [r["wk"] for r in rows], **{k: [int(r[k]) for r in rows] for k in ("leads", "researched", "sent", "replies")}}
 
 
 @router.get("/funnel")
 def get_funnel(days: int = Query(90, ge=0, le=3650), country: str = "", user: dict = Depends(require_any_perm("view_crm", "view_discovery"))):
-    args = {"days": days, "country": country.strip()}
+    if country.strip():
+        assert_country_allowed(user, country)
+    cv = allowed_country_variants(user)
+    args = {"days": days, "country": country.strip(), "cv_all": not cv, "cv": cv or [""]}
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(COHORT + f"""SELECT {AGG}, COUNT(*) FILTER (WHERE email_status = 'bounced') AS bounced,
                      COUNT(*) FILTER (WHERE status = 'opt_out') AS optout, COUNT(*) FILTER (WHERE status = 'dropped') AS dropped,
@@ -94,8 +98,11 @@ def get_funnel(days: int = Query(90, ge=0, le=3650), country: str = "", user: di
                            "skipped": max(0, n - both) if prev is not None else 0, "from_top": _rate(n, int(tot["found"]))})
             prev = n
         by = {"country": _breakdown(cur, "country", args), "channel": _breakdown(cur, "channel", args), "plan": _breakdown(cur, "plan", args)}
-        weekly = _weekly(cur, args["country"])
-        cur.execute("SELECT COALESCE(NULLIF(country, ''), '未知') AS c, COUNT(*) AS n FROM crm_leads GROUP BY 1 ORDER BY 2 DESC")
+        weekly = _weekly(cur, args["country"], cv)
+        if cv:
+            cur.execute("SELECT COALESCE(NULLIF(country, ''), '未知') AS c, COUNT(*) AS n FROM crm_leads WHERE LOWER(TRIM(country)) = ANY(%s) GROUP BY 1 ORDER BY 2 DESC", (cv,))
+        else:
+            cur.execute("SELECT COALESCE(NULLIF(country, ''), '未知') AS c, COUNT(*) AS n FROM crm_leads GROUP BY 1 ORDER BY 2 DESC")
         countries = [r["c"] for r in cur.fetchall()]
     return {"days": days, "country": args["country"], "stages": stages, "by": by, "weekly": weekly, "countries": countries,
             "side": {"bounced": int(tot["bounced"]), "optout": int(tot["optout"]), "dropped": int(tot["dropped"]),

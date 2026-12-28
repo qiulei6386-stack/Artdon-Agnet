@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import allowed_country_variants, assert_lead_allowed, assert_rel_lead_allowed
 from .db import pool
 from .events import emit_event
 from .gz_bridge_client import gz_fetch_supplier_product_image, resolve_bridge_actor
@@ -189,6 +190,7 @@ async def gz_quote_calculate(req: CalcReq, user: dict = Depends(require_perm("ag
 
 @router.post("/gz-quotes")
 async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_perm("agent_quote_create"))):
+    if req.lead_id is not None: assert_lead_allowed(user, req.lead_id)
     bom, _ = await resolve_bom_or_third_party(req.model, user)
     if not bom:
         raise HTTPException(status_code=404, detail=f"未找到型号：{req.model}")
@@ -244,17 +246,13 @@ async def save_gz_quote(req: SaveQuoteReq, user: dict = Depends(require_perm("ag
 
 
 @router.get("/gz-quotes")
-def list_gz_quotes(_user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """SELECT id, qid, owner, customer, gz_customer_uuid, gz_customer_code, header_id, terms_id, bank_id, finish_color,
-                          model, led_code, driver_code, qty, currency, customer_level, unit_cost_cny, net_unit_price, net_total, gross_margin_pct,
-                          status, gz_sync_status, gz_quote_id, gz_quote_number, gz_status, gz_version, gz_revision, gz_owner_name,
-                          gz_sync_error, external_sent_at, created_at
-                   FROM gz_quotes ORDER BY id DESC LIMIT 30"""
-            )
-            rows = cur.fetchall()
+def list_gz_quotes(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
+    cv = allowed_country_variants(user)
+    cols = "g.id, g.qid, g.owner, g.customer, g.gz_customer_uuid, g.gz_customer_code, g.header_id, g.terms_id, g.bank_id, g.finish_color, g.model, g.led_code, g.driver_code, g.qty, g.currency, g.customer_level, g.unit_cost_cny, g.net_unit_price, g.net_total, g.gross_margin_pct, g.status, g.gz_sync_status, g.gz_quote_id, g.gz_quote_number, g.gz_status, g.gz_version, g.gz_revision, g.gz_owner_name, g.gz_sync_error, g.external_sent_at, g.created_at"
+    with pool.connection() as conn, conn.cursor() as cur:
+        if cv: cur.execute(f"SELECT {cols} FROM gz_quotes g LEFT JOIN crm_leads l ON l.id = g.lead_id WHERE (g.lead_id IS NOT NULL AND LOWER(TRIM(l.country)) = ANY(%s)) OR (g.lead_id IS NULL AND lower(g.owner) = lower(%s)) ORDER BY g.id DESC LIMIT 30", (cv, str(user.get("sub") or "")))
+        else: cur.execute(f"SELECT {cols} FROM gz_quotes g ORDER BY g.id DESC LIMIT 30")
+        rows = cur.fetchall()
     return [{**r, "external_sent_at": r["external_sent_at"].isoformat() if r.get("external_sent_at") else None,
              "created_at": r["created_at"].isoformat() if r.get("created_at") else None} for r in rows]
 
@@ -286,12 +284,14 @@ def _queue_gz_state(quote_id: int, target_status: str) -> dict[str, Any]:
 
 
 @router.post("/gz-quotes/{quote_id}/push-gz")
-def queue_push_gz(quote_id: int, _user: dict = Depends(require_perm("agent_quote_submit"))):
+def queue_push_gz(quote_id: int, user: dict = Depends(require_perm("agent_quote_submit"))):
+    assert_rel_lead_allowed(user, "gz_quotes", quote_id, owner_fallback=True)
     return _queue_gz_state(quote_id, "queued_draft")
 
 
 @router.post("/gz-quotes/{quote_id}/submit-gz")
-def queue_submit_gz(quote_id: int, _user: dict = Depends(require_perm("can_approve_quote"))):
+def queue_submit_gz(quote_id: int, user: dict = Depends(require_perm("can_approve_quote"))):
+    assert_rel_lead_allowed(user, "gz_quotes", quote_id, owner_fallback=True)
     return _queue_gz_state(quote_id, "queued_submit")
 
 
@@ -301,7 +301,8 @@ def approve_gz_quote(quote_id: int, _user: dict = Depends(require_perm("can_appr
 
 
 @router.post("/gz-quotes/{quote_id}/send-external")
-async def send_external_gz_quote(quote_id: int, _user: dict = Depends(require_perm("agent_quote_send_ext"))):
+async def send_external_gz_quote(quote_id: int, user: dict = Depends(require_perm("agent_quote_send_ext"))):
+    assert_rel_lead_allowed(user, "gz_quotes", quote_id, owner_fallback=True)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM gz_quotes WHERE id=%s", (quote_id,))
@@ -323,7 +324,8 @@ async def send_external_gz_quote(quote_id: int, _user: dict = Depends(require_pe
 
 
 @router.get("/gz-quotes/{quote_id}/pdf")
-def download_gz_quote_pdf(quote_id: int, _user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
+def download_gz_quote_pdf(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
+    assert_rel_lead_allowed(user, "gz_quotes", quote_id, owner_fallback=True)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT qid, gz_quote_number, pdf_path FROM gz_quotes WHERE id=%s", (quote_id,))

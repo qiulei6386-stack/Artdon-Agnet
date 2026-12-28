@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
 from .catalog_sync import sync_artdon_catalog
+from .country_scope import assert_country_allowed, user_countries
 from .crawler import normalize_domain
 from .db import pool
 from .events import emit_event
@@ -32,11 +33,19 @@ async def import_csv_leads(req: CsvImportReq, user: dict = Depends(require_perm(
     if not text:
         raise HTTPException(status_code=400, detail="CSV 内容为空")
     delim = "\t" if "\t" in text.splitlines()[0] else ","
-    reader = csv.reader(io.StringIO(text), delimiter=delim)
+    parsed_rows = list(csv.reader(io.StringIO(text), delimiter=delim))
+    if user_countries(user):
+        for idx, cols in enumerate(parsed_rows):
+            if not cols or not any(c.strip() for c in cols):
+                continue
+            c0 = cols[0].strip().lower()
+            if idx == 0 and c0 in ("name", "company", "公司名称", "客户名称"):
+                continue
+            assert_country_allowed(user, cols[1].strip() if len(cols) > 1 else "")
     created = skipped = gz_skipped = 0
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            for idx, cols in enumerate(reader):
+            for idx, cols in enumerate(parsed_rows):
                 if not cols or not any(c.strip() for c in cols):
                     continue
                 cols = [c.strip() for c in cols]

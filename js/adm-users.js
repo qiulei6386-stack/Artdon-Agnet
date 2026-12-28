@@ -9,9 +9,10 @@ const ACT={register:'提交注册',login_ok:'登录成功',login_fail:'登录失
   user_create:'新建账号',user_patch:'修改账号/授权',user_reset_2fa:'重置 2FA',user_reset_password:'重置密码',password_change:'修改密码',password_change_fail:'改密码失败'};
 const matrix=()=>ADM.permsUI?ADM.permsUI.renderMatrix():'<div class="note">读取中…</div>';
 function permBadge(u){
-  if(u.role==='super_admin')return `${tag('x','超级管理员')}<br><small class="mut">固定全部权限</small>`;
+  if(u.role==='super_admin')return `${tag('x','超级管理员')}<br><small class="mut">固定全部权限 · 全部国家</small>`;
   const s=ADM.permsUI?ADM.permsUI.ovStats(u):{total:u.perm_count||0,all:u.perm_total||44};
-  return `${tag('m','普通账号')}<br><small class="mut">已授权 <b>${s.total}</b> / ${s.all} 项</small>`;
+  const ct=ADM.permsUI&&ADM.permsUI.ctryTags?`<div class="pm-ctry-mini">🌍 ${ADM.permsUI.ctryTags(u)}</div>`:'';
+  return `${tag('m','普通账号')}<br><small class="mut">已授权 <b>${s.total}</b> / ${s.all} 项</small>${ct}`;
 }
 function pendingCard(u){return `<div class="adm-req"><div><b data-notr>${esc(u.display_name||u.username)}</b> <small data-notr>@${esc(u.username)}${u.email?' · '+esc(u.email):''}</small><p class="mut">申请时间 ${esc(ADM.when(u.created_at))} · 批准后默认 0 权限，请在权限表逐项勾选</p></div>
     <div class="adm-acts">${btn('批准','admUApprove',u.id,1)}${btn('拒绝','admUStatus',u.id+':disabled')}</div></div>`;}
@@ -25,12 +26,12 @@ function userRow(u){const self=u.id===(B.me||{}).uid,sup=u.role==='super_admin',
 ADM.views.users=()=>{
   const can=ADM.can('can_manage_users'),tab=ADM.tab.users||(can?'list':'matrix');
   const tabs=`<div class="adm-bar"><nav class="seg">${[['list','账号'],['matrix','权限表'],['audit','操作日志']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="admTab" data-v="users:${k}">${l}</button>`).join('')}</nav>${tab==='list'&&can?ADM.search('users','搜索姓名、账号'):''}</div>`;
-  if(tab==='matrix')return [['tabs',tabs],['mx',`<div class="adm-card flush">${matrix()}</div>`]];
+  const us=ADM.users,editU=ADM.pm&&ADM.pm.uUid&&us?us.find(u=>u.id===ADM.pm.uUid):null;
+  if(tab==='matrix')return [['tabs',tabs],['mx',`<div class="adm-split${editU?' has':''}"><div class="adm-card flush adm-list">${matrix()}</div>${editU&&ADM.permsUI?ADM.permsUI.renderUserDrawer(editU):''}</div>`]];
   if(!can)return [['tabs',tabs],['no',ADM.empty('只有管理员可以管理账号','你可以在「权限表」里查看自己被单独授予的权限')]];
   if(tab==='audit'){if(ADM.auditUI)return [['tabs',tabs],...ADM.auditUI.renderTab()];const a=ADM.audit||[];return [['tabs',tabs],['audit',a.length?`<div class="adm-card flush"><table class="adm-t"><thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>结果</th><th>对象</th><th>说明</th><th>IP</th></tr></thead><tbody>${a.map(x=>`<tr><td>${esc(ADM.when(x.created_at))}</td><td data-notr>${esc(x.actor)}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.ok?tag('f','成功'):tag('x','拦截')}</td><td data-notr>${esc(x.target)}</td><td data-notr>${esc(x.detail)}</td><td data-notr>${esc(x.ip)}</td></tr>`).join('')}</tbody></table></div>`:ADM.empty('还没有操作日志')]];}
-  const us=ADM.users;if(!us)return [['tabs',tabs],['load','<div class="note">读取中…</div>']];
+  if(!us)return [['tabs',tabs],['load','<div class="note">读取中…</div>']];
   const pend=us.filter(u=>u.status==='pending_approval'),rest=us.filter(u=>u.status!=='pending_approval'&&ADM.match('users',u.username,u.display_name,u.email)),gz=ADM.gz;
-  const editU=ADM.pm&&ADM.pm.uUid?us.find(u=>u.id===ADM.pm.uUid):null;
   const temp=ADM.temp?`<div class="adm-temp"><div><b>${esc(ADM.temp.who)} 的一次性临时密码</b><p>只显示这一次。请当面或用安全的方式交给本人，并提醒对方登录后在「我的账号」里修改。</p><code data-notr>${esc(ADM.temp.pw)}</code></div><div class="adm-acts">${btn('复制','admTempCopy',null,1)}${btn('我已记下，关闭','admTempClose')}</div></div>`:'';
   return [['tabs',tabs],['temp',temp],
     ['pend',pend.length?`<div class="adm-card hot"><h4>待审批的注册申请 <em>${pend.length}</em></h4>${pend.map(pendingCard).join('')}</div>`:''],

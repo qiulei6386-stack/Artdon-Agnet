@@ -3,6 +3,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_perm, require_user
+from .country_scope import allowed_country_variants, assert_lead_allowed
 from .db import pool
 from .events import emit_event
 from .outreach_email import create_outreach_draft
@@ -36,6 +37,7 @@ class InboundMsgReq(BaseModel):
 
 @router.post("/leads/{lead_id}/outreach/draft")
 async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))
@@ -50,6 +52,7 @@ async def draft_outreach(lead_id: int, req: OutreachDraftReq, user: dict = Depen
 
 @router.post("/leads/{lead_id}/onboard-and-draft")
 async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, user: dict = Depends(require_perm("can_onboard_crm"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -74,6 +77,7 @@ async def onboard_and_draft(lead_id: int, req: OutreachDraftReq | None = None, u
 
 @router.post("/leads/{lead_id}/outreach/approve")
 async def approve_outreach(lead_id: int, req: ApproveOutreachReq | None = None, user: dict = Depends(require_perm("can_send_outreach"))):
+    assert_lead_allowed(user, lead_id)
     from .outreach_sender import pick_mailbox
     mb = pick_mailbox(req.mailbox_id) if req and req.mailbox_id else None
     with pool.connection() as conn:
@@ -105,11 +109,13 @@ async def mark_opt_out(lead_id: int) -> int:
 
 @router.post("/leads/{lead_id}/outreach/opt-out")
 async def opt_out(lead_id: int, user: dict = Depends(require_perm("agent_outreach_draft"))):
+    assert_lead_allowed(user, lead_id)
     return {"cancelled": await mark_opt_out(lead_id)}
 
 
 @router.post("/leads/{lead_id}/messages/inbound")
 async def inbound_message(lead_id: int, req: InboundMsgReq, user: dict = Depends(require_perm("agent_outreach_draft"))):
+    assert_lead_allowed(user, lead_id)
     return await handle_inbound(lead_id, req.channel, req.body, req.attachment)
 
 
@@ -141,6 +147,7 @@ async def handle_inbound(lead_id: int, channel: str, body: str, attachment: str 
 
 @router.post("/leads/{lead_id}/messages/approve-reply")
 async def approve_reply(lead_id: int, user: dict = Depends(require_perm("can_send_outreach"))):
+    assert_lead_allowed(user, lead_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -156,16 +163,25 @@ async def approve_reply(lead_id: int, user: dict = Depends(require_perm("can_sen
 
 @router.get("/inbox")
 def get_inbox(user: dict = Depends(require_user)):
+    cv = allowed_country_variants(user)
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name, source, status FROM crm_leads WHERE status = 'pending_confirm' ORDER BY id DESC")
-            leads_pending = cur.fetchall()
-            cur.execute("SELECT id, qid, customer, version, status FROM quotes WHERE status IN ('missing_cost', 'pending_approval', 'config_invalid') ORDER BY id DESC")
-            quotes_pending = cur.fetchall()
+            if cv:
+                cur.execute("SELECT id, name, source, status FROM crm_leads WHERE status = 'pending_confirm' AND LOWER(TRIM(country)) = ANY(%s) ORDER BY id DESC", (cv,))
+                leads_pending = cur.fetchall()
+                cur.execute("SELECT q.id, q.qid, q.customer, q.version, q.status FROM quotes q JOIN crm_leads l ON l.id = q.lead_id WHERE q.status IN ('missing_cost', 'pending_approval', 'config_invalid') AND LOWER(TRIM(l.country)) = ANY(%s) ORDER BY q.id DESC", (cv,))
+                quotes_pending = cur.fetchall()
+                cur.execute("SELECT m.id, m.lead_id, m.channel, m.reply_status FROM lead_messages m JOIN crm_leads l ON l.id = m.lead_id WHERE m.reply_status = 'pending_approval' AND LOWER(TRIM(l.country)) = ANY(%s) ORDER BY m.id DESC", (cv,))
+                replies_pending = cur.fetchall()
+            else:
+                cur.execute("SELECT id, name, source, status FROM crm_leads WHERE status = 'pending_confirm' ORDER BY id DESC")
+                leads_pending = cur.fetchall()
+                cur.execute("SELECT id, qid, customer, version, status FROM quotes WHERE status IN ('missing_cost', 'pending_approval', 'config_invalid') ORDER BY id DESC")
+                quotes_pending = cur.fetchall()
+                cur.execute("SELECT id, lead_id, channel, reply_status FROM lead_messages WHERE reply_status = 'pending_approval' ORDER BY id DESC")
+                replies_pending = cur.fetchall()
             cur.execute("SELECT id, model_code, version, approval_status FROM doc_jobs WHERE ds_status = 'ready' AND approval_status = 'pending' ORDER BY id DESC")
             docs_pending = cur.fetchall()
-            cur.execute("SELECT id, lead_id, channel, reply_status FROM lead_messages WHERE reply_status = 'pending_approval' ORDER BY id DESC")
-            replies_pending = cur.fetchall()
     up = user.get("perms") or {}
     return {
         "leads_pending": leads_pending if any(up.get(k) for k in ("view_crm", "view_discovery", "can_onboard_crm")) else [],
