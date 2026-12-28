@@ -93,7 +93,7 @@ Object.assign(A,{
   admNavToggle(){shell().classList.toggle('navopen');},
   async admRefresh(){await refreshData();await ADM.reload();ADM.render();toast('已刷新');},
   admFilter(v){const [view,k]=v.split(':');ADM.f[view]=k||'';ADM.render();},
-  admTab(v){const [view,k]=v.split(':');ADM.tab[view]=k;ADM.sel[view]=null;ADM.render();},
+  admTab(v){const [view,k]=v.split(':');ADM.tab[view]=k;ADM.sel[view]=null;if(view==='users'&&ADM.pm){ADM.pm.uUid=null;ADM.pm.uDraft=null;ADM.pm.uCountries=null;}ADM.render();},
   admSel(v){const [view,id]=v.split(':');ADM.sel[view]=ADM.sel[view]==id?null:(isNaN(+id)?id:+id);ADM.render();
     if(ADM.sel[view]&&innerWidth<=980){const d=shell().querySelector('.adm-drawer');if(d)d.scrollIntoView({block:'start',behavior:'smooth'});}}, /* 窄屏：详情在列表上方，选中后滚到详情 */
   admCanvas(v){const [id,node]=String(v).split(':');ADM.open=false;ADM.render();if(S.scene!=='lead'){S.scene='lead';build();}const sc=S.scenes.lead,i=sc.flows.findIndex(f=>f.realLead&&f.realLead.id===+id);if(i<0)return toast('这位客户不在画布当前列表里');sc.fi=i;S.sel=node||'crm';}

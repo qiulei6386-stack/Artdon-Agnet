@@ -111,9 +111,9 @@ function renderUserDrawer(u){
           <div class="pm-tri"><button class="g ${on?'on':''}" data-act="pmUserSet" data-v="${p.key}:1">✓ 允许</button><button class="d ${!on?'on':''}" data-act="pmUserSet" data-v="${p.key}:0">— 禁止</button></div></div>`;
       }).join('')}</div>`;
   }).join('');
-  return `<aside class="adm-drawer pm-drawer"><div class="adm-dh"><div><h3 data-notr>${esc(u.display_name||u.username)} <small>@${esc(u.username)}</small></h3><span>已直接授权 <b class="y">${onTotal}</b> / ${allKeys.length} 项 · ${esc(ctrySummary(selC))}</span></div><button class="ghost" data-act="pmUserClose" aria-label="关闭">✕</button></div>
-    ${warn}${ctryBox}<div class="pm-ubar">${ADM.search('pmu','筛选 Agent 或权限…')}<div class="pm-copyrow">${copySel}</div>${agChips}</div><div class="pm-ulist">${sections||ADM.empty('无匹配权限')}</div>
-    <div class="adm-acts pm-ufoot">${btn('清空全部','pmUserClear',u.id)}${btn('保存权限','pmUserSave',u.id,1)}${btn('关闭','pmUserClose')}</div></aside>`;
+  return `<section class="pm-full"><div class="adm-dh"><button class="ghost" data-act="pmUserClose">← 返回</button><div><h3 data-notr>${esc(u.display_name||u.username)} <small>@${esc(u.username)}</small></h3><span>已直接授权 <b class="y">${onTotal}</b> / ${allKeys.length} 项 · ${esc(ctrySummary(selC))}</span></div><span class="adm-acts" style="margin-top:0">${btn('清空全部','pmUserClear',u.id)}${btn('保存权限','pmUserSave',u.id,1)}</span></div>
+    ${warn}${ctryBox}<div class="pm-ubar"><div class="pm-ubar-row">${ADM.search('pmu','筛选 Agent 或权限…')}<div class="pm-copyrow">${copySel}</div></div>${agChips}</div><div class="pm-ulist">${sections||ADM.empty('无匹配权限')}</div>
+    <div class="adm-acts pm-ufoot">${btn('清空全部','pmUserClear',u.id)}${btn('保存权限','pmUserSave',u.id,1)}${btn('← 返回','pmUserClose')}</div></section>`;
 }
 
 function renderMyPerms(me){
@@ -167,7 +167,7 @@ Object.assign(A,{
     if(!r)ADM.render();
   },
   pmUserOpen(id){const u=findU(id);if(!u)return;PM.uUid=u.id;PM.uDraft=grantedMap(u);PM.uCountries=[...(u.allowed_countries||[])];PM.uAg='';ADM.q.pmu='';ADM.render();
-    if(innerWidth<=980)setTimeout(()=>{const d=document.querySelector('.pm-drawer');if(d)d.scrollIntoView({block:'start',behavior:'smooth'});},40);},
+    const b=document.querySelector('#adm .adm-body');if(b)b.scrollTop=0;},
   pmUserClose(){PM.uUid=null;PM.uDraft=null;PM.uCountries=null;ADM.render();},
   pmUserCtryAll(){PM.uCountries=[];ADM.render();},
   pmUserCtryToggle(code){if(!Array.isArray(PM.uCountries))PM.uCountries=[];const i=PM.uCountries.indexOf(code);if(i>=0)PM.uCountries.splice(i,1);else PM.uCountries.push(code);ADM.render();},
