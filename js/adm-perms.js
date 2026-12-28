@@ -3,10 +3,14 @@
 (function(){
 const SAPI=window.__slApi,ADM=window.ADM;if(!SAPI||!ADM)return;
 const {B,api}=SAPI;
-const PM=ADM.pm={ag:'',risk:'',fold:{},edit:false,draft:null,dirtyUsers:{},uUid:null,uDraft:null,uAg:''};
+const PM=ADM.pm={ag:'',risk:'',fold:{},edit:false,draft:null,dirtyUsers:{},uUid:null,uDraft:null,uCountries:null,uAg:''};
 const RISK_LBL={critical:['crit','高危·2FA'],sensitive:['sens','敏感'],normal:['','']};
 const pTag=p=>{const v=RISK_LBL[p.risk]||['',''];const vt=p.action==='view'?'<em class="pm-view">👁 查看</em>':'';const rt=v[1]?`<em class="pm-risk ${v[0]}">${v[1]}</em>`:'';return vt+rt;};
 const roleData=()=>ADM.roles||null;
+const ctryCatalog=()=>(roleData()||{}).countries||[];
+const ctryLabel=code=>{const c=ctryCatalog().find(x=>x.code===code);return c?c.zh:code;};
+const ctrySummary=list=>list&&list.length?list.map(ctryLabel).join('、'):'全部国家（不限）';
+const ctryTags=u=>{if(!u||u.role==='super_admin')return '<span class="pm-ctag all">全部国家</span>';const l=u.allowed_countries||[];return l.length?l.map(c=>`<span class="pm-ctag">${esc(ctryLabel(c))}</span>`).join(''):'<span class="pm-ctag all">全部国家</span>';};
 const grantedMap=u=>{const eff=(u&&u.effective_perms)||{},o={};Object.keys(eff).forEach(k=>{if(eff[k])o[k]=true;});return o;};
 const grantedCnt=(map,allKeys)=>allKeys.filter(k=>!!map[k]).length;
 const ovStats=u=>{const n=u&&typeof u.perm_count==='number'?u.perm_count:Object.values((u&&u.effective_perms)||{}).filter(Boolean).length;const tot=(u&&u.perm_total)||((roleData()||{}).perms||[]).length||44;return {total:n,all:tot};};
@@ -67,7 +71,11 @@ function renderMatrix(){
     }).join('')}</tr>`).join('');
     return agHead+pRows;
   }).join('');
-  const table=shownPerms?`<div class="pm-scroll"><table class="adm-t adm-mx pm-mx">${head}<tbody>${bodyRows}</tbody></table></div>`:ADM.empty('没有匹配的 Agent 或权限','请清空筛选条件重试');
+  const ctryRow=`<tr class="pm-ctry-row"><td><div class="pm-pname"><b>🌍 负责国家 / 数据范围</b></div><small class="pm-pdesc">留空 = 全部国家；勾选国家后仅可见并操作所分配国家的客户、搜客、背调、邮件与关联报价</small></td>${us.map(u=>{
+    if(u.role==='super_admin')return '<td class="c"><span class="pm-ctag all">全部国家</span></td>';
+    return `<td class="c"><div class="pm-ctry-cell">${ctryTags(u)}<button class="link-btn" data-act="pmUserOpen" data-v="${u.id}">分配</button></div></td>`;
+  }).join('')}</tr>`;
+  const table=shownPerms?`<div class="pm-scroll"><table class="adm-t adm-mx pm-mx">${head}<tbody>${ctryRow}${bodyRows}</tbody></table></div>`:ADM.empty('没有匹配的 Agent 或权限','请清空筛选条件重试');
   return `${bar}${table}<p class="mut adm-foot">当前为<b>逐账号独立授权模式</b>（不再按部门或职位继承）：共 ${shownAgents} 个 Agent / ${shownPerms} 项细粒度权限（含 12 项 <em class="pm-view">👁 查看</em> 权限）。未勾选的项目对方既看不到入口，接口也会返回 403。授予 <em class="pm-risk crit">高危·2FA</em> 权限时将强制要求绑定 Google 验证器。</p>`;
 }
 
@@ -80,6 +88,12 @@ function userDraftState(u){
 function renderUserDrawer(u){
   const R=roleData();if(!R||!u)return '';
   const agents=R.agents||[],allKeys=(R.perms||[]).map(p=>p.key),cur=userDraftState(u)||{};
+  if(!Array.isArray(PM.uCountries))PM.uCountries=[...(u.allowed_countries||[])];
+  const selC=PM.uCountries,cat=ctryCatalog(),activeCat=cat.filter(x=>x.lead_count>0||x.campaign_count>0);
+  const activeSet=new Set(activeCat.map(x=>x.code)),extraSel=selC.filter(c=>!activeSet.has(c)),restCat=cat.filter(x=>!activeSet.has(x.code)&&!selC.includes(x.code));
+  const ctryBox=`<div class="pm-ctry-box"><div class="pm-ctry-h"><b>🌍 负责国家 / 数据范围</b><small class="mut">${esc(selC.length?`已限 ${selC.length} 国`:'不限国家')}</small></div>
+    <div class="pm-ctry-chips"><button class="pm-ctry-chip${!selC.length?' on':''}" data-act="pmUserCtryAll">全部国家（不限）</button>${activeCat.map(c=>`<button class="pm-ctry-chip${selC.includes(c.code)?' on':''}" data-act="pmUserCtryToggle" data-v="${esc(c.code)}">${esc(c.zh)}${c.lead_count?` <i>${c.lead_count}</i>`:''}</button>`).join('')}${extraSel.map(c=>`<button class="pm-ctry-chip on" data-act="pmUserCtryToggle" data-v="${esc(c)}">${esc(ctryLabel(c))} ×</button>`).join('')}</div>
+    ${restCat.length?`<div class="pm-ctry-add"><select id="pm-add-ctry" aria-label="添加其他国家"><option value="">+ 添加其他国家…</option>${restCat.map(c=>`<option value="${esc(c.code)}">${esc(c.zh)}（${esc(c.en)}）</option>`).join('')}</select>${btn('添加','pmUserCtryAdd',u.id)}</div>`:''}</div>`;
   const q=ADM.q.pmu||'',onTotal=grantedCnt(cur,allKeys),base=grantedMap(u);
   const newCrit=!u.totp_verified&&!u.must_use_2fa&&(R.perms||[]).some(p=>p.risk==='critical'&&cur[p.key]&&!base[p.key]);
   const warn=newCrit?`<div class="adm-warn">⚠ 已授予 <b>高危·2FA</b> 权限，保存后 <b>${esc(u.display_name||u.username)}</b> 下次登录将被强制要求绑定 Google 验证器。</div>`:'';
@@ -97,8 +111,8 @@ function renderUserDrawer(u){
           <div class="pm-tri"><button class="g ${on?'on':''}" data-act="pmUserSet" data-v="${p.key}:1">✓ 允许</button><button class="d ${!on?'on':''}" data-act="pmUserSet" data-v="${p.key}:0">— 禁止</button></div></div>`;
       }).join('')}</div>`;
   }).join('');
-  return `<aside class="adm-drawer pm-drawer"><div class="adm-dh"><div><h3 data-notr>${esc(u.display_name||u.username)} <small>@${esc(u.username)}</small></h3><span>已直接授权 <b class="y">${onTotal}</b> / ${allKeys.length} 项</span></div><button class="ghost" data-act="pmUserClose" aria-label="关闭">✕</button></div>
-    ${warn}<div class="pm-ubar">${ADM.search('pmu','筛选 Agent 或权限…')}<div class="pm-copyrow">${copySel}</div>${agChips}</div><div class="pm-ulist">${sections||ADM.empty('无匹配权限')}</div>
+  return `<aside class="adm-drawer pm-drawer"><div class="adm-dh"><div><h3 data-notr>${esc(u.display_name||u.username)} <small>@${esc(u.username)}</small></h3><span>已直接授权 <b class="y">${onTotal}</b> / ${allKeys.length} 项 · ${esc(ctrySummary(selC))}</span></div><button class="ghost" data-act="pmUserClose" aria-label="关闭">✕</button></div>
+    ${warn}${ctryBox}<div class="pm-ubar">${ADM.search('pmu','筛选 Agent 或权限…')}<div class="pm-copyrow">${copySel}</div>${agChips}</div><div class="pm-ulist">${sections||ADM.empty('无匹配权限')}</div>
     <div class="adm-acts pm-ufoot">${btn('清空全部','pmUserClear',u.id)}${btn('保存权限','pmUserSave',u.id,1)}${btn('关闭','pmUserClose')}</div></aside>`;
 }
 
@@ -112,7 +126,7 @@ function renderMyPerms(me){
   }).join('')}</div>`;
 }
 
-ADM.permsUI={renderMatrix,renderUserDrawer,renderMyPerms,ovStats};
+ADM.permsUI={renderMatrix,renderUserDrawer,renderMyPerms,ovStats,ctryTags,ctrySummary};
 
 const findU=id=>(ADM.users||[]).find(x=>x.id===+id);
 Object.assign(A,{
@@ -152,9 +166,12 @@ Object.assign(A,{
     },`已保存 ${ids.length} 个账号的独立权限，立即生效`);
     if(!r)ADM.render();
   },
-  pmUserOpen(id){const u=findU(id);if(!u)return;PM.uUid=u.id;PM.uDraft=grantedMap(u);PM.uAg='';ADM.q.pmu='';ADM.render();
+  pmUserOpen(id){const u=findU(id);if(!u)return;PM.uUid=u.id;PM.uDraft=grantedMap(u);PM.uCountries=[...(u.allowed_countries||[])];PM.uAg='';ADM.q.pmu='';ADM.render();
     if(innerWidth<=980)setTimeout(()=>{const d=document.querySelector('.pm-drawer');if(d)d.scrollIntoView({block:'start',behavior:'smooth'});},40);},
-  pmUserClose(){PM.uUid=null;PM.uDraft=null;ADM.render();},
+  pmUserClose(){PM.uUid=null;PM.uDraft=null;PM.uCountries=null;ADM.render();},
+  pmUserCtryAll(){PM.uCountries=[];ADM.render();},
+  pmUserCtryToggle(code){if(!Array.isArray(PM.uCountries))PM.uCountries=[];const i=PM.uCountries.indexOf(code);if(i>=0)PM.uCountries.splice(i,1);else PM.uCountries.push(code);ADM.render();},
+  pmUserCtryAdd(){const el=document.getElementById('pm-add-ctry'),c=el&&el.value;if(!c)return toast('请先选择国家');if(!Array.isArray(PM.uCountries))PM.uCountries=[];if(!PM.uCountries.includes(c))PM.uCountries.push(c);ADM.render();},
   pmUserAg(k){PM.uAg=k||'';ADM.render();},
   pmUserSet(v){
     const [key,val]=v.split(':'),u=findU(PM.uUid);if(!u||!PM.uDraft)return;
@@ -170,10 +187,11 @@ Object.assign(A,{
   },
   pmUserCopy(id){
     const sel=document.getElementById('pm-copy-src'),src=sel&&findU(sel.value),u=findU(id);if(!src||!u)return toast('请先选择要复制的来源账号');
-    PM.uDraft=grantedMap(src);ADM.render();toast(`已复制 ${src.display_name||src.username} 的权限到草稿，点「保存权限」生效`);
+    PM.uDraft=grantedMap(src);PM.uCountries=[...(src.allowed_countries||[])];ADM.render();toast(`已复制 ${src.display_name||src.username} 的权限与国家范围到草稿，点「保存权限」生效`);
   },
   pmUserClear(id){const u=findU(id);if(!u||!PM.uDraft)return;PM.uDraft={};if(u.id===(B.me||{}).uid)PM.uDraft.can_manage_users=true;ADM.render();},
   pmUserSave(id){const u=findU(id);if(!u||!PM.uDraft)return;
-    ADM.run(async()=>{await api('/users/'+id,{method:'PATCH',json:{permissions:PM.uDraft}});PM.uUid=null;PM.uDraft=null;},`已保存 ${u.display_name||u.username} 的独立权限`);}
+    const ctrs=Array.isArray(PM.uCountries)?PM.uCountries:(u.allowed_countries||[]);
+    ADM.run(async()=>{await api('/users/'+id,{method:'PATCH',json:{permissions:PM.uDraft,allowed_countries:ctrs}});PM.uUid=null;PM.uDraft=null;PM.uCountries=null;},`已保存 ${u.display_name||u.username} 的权限与负责国家（${ctrySummary(ctrs)}）`);}
 });
 })();

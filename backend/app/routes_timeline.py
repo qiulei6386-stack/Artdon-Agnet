@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import allowed_country_variants
 from .db import pool
 from .events import emit_event
 from .lead_discovery import get_auto_research_config
@@ -93,6 +94,8 @@ def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: 
     start_d, end_d, label = _resolve_range(mode, date, start, end)
     start_utc, end_utc = _day_bounds_utc(start_d, end_d)
     enabled, min_score = get_auto_research_config()
+    cv = allowed_country_variants(user)
+    c_sql = " AND LOWER(TRIM(l.country)) = ANY(%s)" if cv else ""
 
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
@@ -109,15 +112,22 @@ def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: 
                 LEFT JOIN LATERAL (
                     SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1
                 ) sc ON TRUE
-                WHERE l.created_at >= %s AND l.created_at < %s
+                WHERE l.created_at >= %s AND l.created_at < %s{c_sql}
                 ORDER BY l.created_at DESC, l.id DESC LIMIT 300""",
-            (start_utc, end_utc),
+            (start_utc, end_utc, cv) if cv else (start_utc, end_utc),
         )
         rows = cur.fetchall()
-        cur.execute(
-            """SELECT DATE(created_at AT TIME ZONE 'Asia/Shanghai') AS d, COUNT(*) AS cnt
-               FROM crm_leads GROUP BY 1 ORDER BY 1 DESC LIMIT 7"""
-        )
+        if cv:
+            cur.execute(
+                """SELECT DATE(created_at AT TIME ZONE 'Asia/Shanghai') AS d, COUNT(*) AS cnt
+                   FROM crm_leads WHERE LOWER(TRIM(country)) = ANY(%s) GROUP BY 1 ORDER BY 1 DESC LIMIT 7""",
+                (cv,),
+            )
+        else:
+            cur.execute(
+                """SELECT DATE(created_at AT TIME ZONE 'Asia/Shanghai') AS d, COUNT(*) AS cnt
+                   FROM crm_leads GROUP BY 1 ORDER BY 1 DESC LIMIT 7"""
+            )
         active_days = [{"date": r["d"].isoformat(), "count": int(r["cnt"] or 0)} for r in cur.fetchall() if r.get("d")]
 
     by_day: dict[str, list[dict[str, Any]]] = {}
@@ -218,6 +228,10 @@ async def trigger_timeline_auto_research(req: AutoResRangeReq, user: dict = Depe
         s_utc, e_utc = _day_bounds_utc(s_d, e_d)
         where.append("l.created_at >= %s AND l.created_at < %s")
         args.extend([s_utc, e_utc])
+    cv = allowed_country_variants(user)
+    if cv:
+        where.append("LOWER(TRIM(l.country)) = ANY(%s)")
+        args.append(cv)
     sql = f"""SELECT l.id FROM crm_leads l
               LEFT JOIN LATERAL (SELECT score FROM lead_screenings s WHERE s.lead_id = l.id ORDER BY s.id DESC LIMIT 1) sc ON TRUE
               WHERE {' AND '.join(where)} ORDER BY l.id DESC LIMIT %s"""

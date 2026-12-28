@@ -53,7 +53,7 @@ ACTION_LABELS: dict[str, str] = {
 
 FIELD_LABELS: dict[str, str] = {
     "username": "账号", "display_name": "姓名", "email": "邮箱", "role": "角色", "status": "状态",
-    "require_2fa": "强制2FA", "permissions": "单独权限", "permissions_json": "单独权限", "name": "名称",
+    "require_2fa": "强制2FA", "permissions": "单独权限", "permissions_json": "单独权限", "allowed_countries": "负责国家范围", "name": "名称",
     "country": "国家", "city": "城市", "keywords": "关键词", "max_results": "上限数量", "enabled": "启用",
     "archived": "归档", "schedule_hour_utc": "定时小时(UTC)", "customer_level": "客户等级", "review_note": "审核备注",
     "in_crm": "已入库", "phone": "电话", "domain": "域名", "gz_sync_status": "广州同步状态", "title": "标题",

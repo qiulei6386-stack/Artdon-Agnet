@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from .auth import require_any_perm, require_perm, require_user
+from .country_scope import allowed_country_variants, assert_lead_allowed, assert_rel_lead_allowed
 from .db import pool
 from .events import emit_event
 from .llm_service import run_task
@@ -112,6 +113,8 @@ async def parse_quote_cmd(req: ParseReq, user: dict = Depends(require_perm("agen
 
 @router.post("/quotes")
 async def create_quote(req: QuoteCreateReq, user: dict = Depends(require_perm("agent_quote_create"))):
+    if req.lead_id is not None:
+        assert_lead_allowed(user, req.lead_id)
     comp = _recompute_quote_fields(req.model_dump())
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -142,14 +145,18 @@ async def create_quote(req: QuoteCreateReq, user: dict = Depends(require_perm("a
 
 @router.get("/quotes")
 def list_quotes(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
+    cv = allowed_country_variants(user)
+    with pool.connection() as conn, conn.cursor() as cur:
+        if cv:
+            cur.execute("SELECT q.* FROM quotes q JOIN crm_leads l ON l.id = q.lead_id WHERE LOWER(TRIM(l.country)) = ANY(%s) ORDER BY q.id DESC LIMIT 100", (cv,))
+        else:
             cur.execute("SELECT * FROM quotes ORDER BY id DESC LIMIT 100")
-            return cur.fetchall()
+        return cur.fetchall()
 
 
 @router.get("/quotes/{quote_id}")
 def get_quote(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -161,6 +168,7 @@ def get_quote(quote_id: int, user: dict = Depends(require_any_perm("view_quotati
 
 @router.patch("/quotes/{quote_id}")
 async def patch_quote(quote_id: int, req: QuotePatchReq, user: dict = Depends(require_perm("agent_quote_create"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -197,6 +205,7 @@ async def patch_quote(quote_id: int, req: QuotePatchReq, user: dict = Depends(re
 
 @router.post("/quotes/{quote_id}/submit")
 async def submit_quote(quote_id: int, user: dict = Depends(require_perm("agent_quote_submit"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -212,6 +221,7 @@ async def submit_quote(quote_id: int, user: dict = Depends(require_perm("agent_q
 
 @router.post("/quotes/{quote_id}/approve")
 async def approve_quote(quote_id: int, user: dict = Depends(require_perm("can_approve_quote"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -230,6 +240,7 @@ async def approve_quote(quote_id: int, user: dict = Depends(require_perm("can_ap
 
 @router.post("/quotes/{quote_id}/reject")
 async def reject_quote(quote_id: int, req: RejectReq, user: dict = Depends(require_perm("can_approve_quote"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -247,6 +258,7 @@ async def reject_quote(quote_id: int, req: RejectReq, user: dict = Depends(requi
 
 @router.get("/quotes/{quote_id}/pdf")
 def download_quote_pdf(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -261,6 +273,7 @@ def download_quote_pdf(quote_id: int, user: dict = Depends(require_any_perm("vie
 
 @router.post("/quotes/{quote_id}/confirm")
 async def confirm_quote_order(quote_id: int, user: dict = Depends(require_any_perm("agent_order_prepare", "agent_order_handoff"))):
+    assert_rel_lead_allowed(user, "quotes", quote_id)
     idem_key = f"order:quote:{quote_id}"
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -301,7 +314,10 @@ async def confirm_quote_order(quote_id: int, user: dict = Depends(require_any_pe
 
 @router.get("/orders")
 def list_orders(user: dict = Depends(require_any_perm("view_order", "agent_order_prepare", "agent_order_handoff", "view_quotation"))):
-    with pool.connection() as conn:
-        with conn.cursor() as cur:
+    cv = allowed_country_variants(user)
+    with pool.connection() as conn, conn.cursor() as cur:
+        if cv:
+            cur.execute("SELECT o.* FROM orders o JOIN crm_leads l ON l.id = o.lead_id WHERE LOWER(TRIM(l.country)) = ANY(%s) ORDER BY o.id DESC LIMIT 100", (cv,))
+        else:
             cur.execute("SELECT * FROM orders ORDER BY id DESC LIMIT 100")
-            return cur.fetchall()
+        return cur.fetchall()

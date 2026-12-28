@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import assert_country_allowed, filter_by_country
 from .disc_channels import METHODS, availability
 from .disc_channels_extra import hunter_quota
 from .disc_config import CUSTOMER_TYPES, LANGS, SEA_MARKETS, WEB_SOURCES, merge, normalize, summary_lines
@@ -126,8 +127,11 @@ def preview(body: dict[str, Any], user: dict = Depends(require_perm("can_run_dis
         p = q("SELECT config_json FROM discovery_presets WHERE id=%s", (int(body["preset_id"]),), one=True)
         base = p["config_json"] if p else {}
     else:
+        if body.get("plan_id"):
+            assert_country_allowed(user, _plan_row(int(body["plan_id"]))["country"])
         base = body.get("config") or (_plan_row(int(body["plan_id"]))["config_json"] if body.get("plan_id") else {})
     cfg = _cfg(merge(base, body.get("overrides")))
+    assert_country_allowed(user, (cfg.get("market") or {}).get("country"))
     out: dict[str, Any] = {"config": cfg, "summary": summary_lines(cfg)}
     if body.get("rule"):
         try:
@@ -141,22 +145,26 @@ def preview(body: dict[str, Any], user: dict = Depends(require_perm("can_run_dis
 
 @router.get("/discovery/campaigns")
 def list_plans(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
-    return [plan_view(r) for r in q("SELECT * FROM lead_search_campaigns WHERE NOT archived ORDER BY id")]
+    return filter_by_country(user, [plan_view(r) for r in q("SELECT * FROM lead_search_campaigns WHERE NOT archived ORDER BY id")])
 
 
 @router.post("/discovery/campaigns")
 def create_plan(req: PlanReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
+    cfg = _cfg(req.config)
+    assert_country_allowed(user, (cfg.get("market") or {}).get("country"))
     try:
-        return save_plan(None, req.name.strip() or "未命名计划", _cfg(req.config), req.rule, req.enabled)
+        return save_plan(None, req.name.strip() or "未命名计划", cfg, req.rule, req.enabled)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.put("/discovery/campaigns/{plan_id}")
 def update_plan(plan_id: int, req: PlanReq, user: dict = Depends(require_perm("agent_discovery_plan"))):
-    _plan_row(plan_id)
+    assert_country_allowed(user, _plan_row(plan_id)["country"])
+    cfg = _cfg(req.config)
+    assert_country_allowed(user, (cfg.get("market") or {}).get("country"))
     try:
-        return save_plan(plan_id, req.name.strip() or "未命名计划", _cfg(req.config), req.rule, req.enabled)
+        return save_plan(plan_id, req.name.strip() or "未命名计划", cfg, req.rule, req.enabled)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -164,6 +172,7 @@ def update_plan(plan_id: int, req: PlanReq, user: dict = Depends(require_perm("a
 @router.post("/discovery/campaigns/{plan_id}/copy")
 def copy_plan(plan_id: int, user: dict = Depends(require_perm("agent_discovery_plan"))):
     row = _plan_row(plan_id)
+    assert_country_allowed(user, row["country"])
     return save_plan(None, f"{row['name']}（副本）", normalize(row["config_json"]), row["rule_json"], False)
 
 
@@ -171,6 +180,7 @@ def copy_plan(plan_id: int, user: dict = Depends(require_perm("agent_discovery_p
 def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_perm("agent_discovery_plan"))):
     """Pause / resume / update quota / keyword patch."""
     row = _plan_row(plan_id)
+    assert_country_allowed(user, row["country"])
     cfg = dict(row["config_json"] or {})
     if req.keywords is not None:
         cfg["product_terms"] = req.keywords.strip()
@@ -200,6 +210,7 @@ def patch_plan(plan_id: int, req: PlanPatch, user: dict = Depends(require_perm("
 @router.delete("/discovery/campaigns/{plan_id}")
 def archive_plan(plan_id: int, user: dict = Depends(require_perm("agent_discovery_plan"))):
     """Plans are archived, not deleted, so their runs keep pointing at a plan name."""
+    assert_country_allowed(user, _plan_row(plan_id)["country"])
     q("UPDATE lead_search_campaigns SET archived=TRUE, enabled=FALSE, next_run_at=NULL WHERE id=%s RETURNING id", (plan_id,), one=True)
     return {"ok": True}
 

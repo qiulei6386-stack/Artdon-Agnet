@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from .auth import require_perm, require_user, require_any_perm
+from .country_scope import allowed_country_variants, assert_country_allowed, assert_lead_allowed, assert_rel_lead_allowed, filter_by_country
 from .db import pool
 from .disc_config import CUSTOMER_TYPES, merge, normalize
 from .disc_engine import compute_stats, create_run, event, execute, retry_failed
@@ -89,7 +90,9 @@ def _plan_row(plan_id: int) -> dict[str, Any]:
 async def start_run(req: RunReq, user: dict = Depends(require_perm("can_run_discovery"))):
     plan_id = req.plan_id or req.campaign_id
     if plan_id:
-        base = _plan_row(plan_id)["config_json"]
+        pr = _plan_row(plan_id)
+        assert_country_allowed(user, pr["country"])
+        base = pr["config_json"]
     elif req.preset_id:
         p = q("SELECT * FROM discovery_presets WHERE id=%s", (req.preset_id,), one=True)
         if not p:
@@ -101,6 +104,7 @@ async def start_run(req: RunReq, user: dict = Depends(require_perm("can_run_disc
         base = {"market": {"country": req.country or "", "city": req.city or "", "timezone": "UTC"}, "customer_types": list(CUSTOMER_TYPES),
                 "product_terms": req.keywords or "", "channels": {"web": {"enabled": True}}, "min_new": 5, "target_new": req.max_results or 8}
     cfg = _cfg(merge(base, req.overrides))
+    assert_country_allowed(user, (cfg.get("market") or {}).get("country"))
     note = "临时修改配置，未改动原计划" if plan_id and req.overrides else ""
     run_id, created = await create_run(cfg, "manual", plan_id, idem_key=f"manual:{req.client_token}" if req.client_token else None, note=note)
     return {"run_id": run_id, "status": "running", "duplicate": not created}
@@ -108,12 +112,17 @@ async def start_run(req: RunReq, user: dict = Depends(require_perm("can_run_disc
 
 @router.get("/discovery/runs")
 def list_runs(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
-    rows = q("SELECT r.*, c.name AS plan_name FROM lead_discovery_runs r LEFT JOIN lead_search_campaigns c ON c.id=r.campaign_id ORDER BY r.id DESC LIMIT 50")
+    cv = allowed_country_variants(user)
+    if cv:
+        rows = q("SELECT r.*, c.name AS plan_name FROM lead_discovery_runs r LEFT JOIN lead_search_campaigns c ON c.id=r.campaign_id WHERE LOWER(TRIM(r.country)) = ANY(%s) ORDER BY r.id DESC LIMIT 50", (cv,))
+    else:
+        rows = q("SELECT r.*, c.name AS plan_name FROM lead_discovery_runs r LEFT JOIN lead_search_campaigns c ON c.id=r.campaign_id ORDER BY r.id DESC LIMIT 50")
     return [{**{k: v for k, v in r.items() if k not in ("config_json", "details_json")}, **_run_brief(r), "id": r["id"]} for r in rows]
 
 
 @router.get("/discovery/runs/{run_id}")
 def get_run(run_id: int, user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
+    assert_rel_lead_allowed(user, "lead_discovery_runs", run_id)
     d = run_detail(run_id)
     if not d:
         raise HTTPException(status_code=404, detail="运行不存在")
@@ -130,10 +139,11 @@ async def batch_runs(req: BatchRunReq, user: dict = Depends(require_perm("can_ru
     for pid in pids:
         if len(started) >= 15:
             break
-        row = q("SELECT id, name, config_json FROM lead_search_campaigns WHERE id=%s", (pid,), one=True)
+        row = q("SELECT id, name, country, config_json FROM lead_search_campaigns WHERE id=%s", (pid,), one=True)
         if not row:
             errors.append(f"计划 #{pid} 不存在")
             continue
+        assert_country_allowed(user, row.get("country"))
         try:
             cfg = _cfg(row["config_json"] or {})
             nid, _ = await create_run(cfg, "manual", pid, note="批量执行搜索计划")
@@ -147,6 +157,7 @@ async def batch_runs(req: BatchRunReq, user: dict = Depends(require_perm("can_ru
         if not r:
             errors.append(f"运行 #{rid} 不存在")
             continue
+        assert_country_allowed(user, r.get("country"))
         base = dict(r["config_json"]) if isinstance(r.get("config_json"), dict) and r["config_json"].get("market") else None
         camp_cfg = None
         if r.get("campaign_id"):
@@ -179,6 +190,7 @@ async def batch_runs(req: BatchRunReq, user: dict = Depends(require_perm("can_ru
 
 @router.post("/discovery/runs/{run_id}/retry")
 async def retry(run_id: int, user: dict = Depends(require_perm("can_run_discovery"))):
+    assert_rel_lead_allowed(user, "lead_discovery_runs", run_id)
     ids = await retry_failed(run_id)
     if not ids:
         raise HTTPException(status_code=400, detail="没有需要重试的失败渠道（或该运行仍在进行）")
@@ -188,14 +200,17 @@ async def retry(run_id: int, user: dict = Depends(require_perm("can_run_discover
 @router.get("/discovery/timeline")
 def get_timeline(date_from: str = "", date_to: str = "", country: str = "", channel: str = "", plan_id: str = "", trigger: str = "", status: str = "",
                  user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
+    if country.strip():
+        assert_country_allowed(user, country)
     def dt(s: str) -> datetime | None:
         return datetime.fromisoformat(s) if s else None
-    return timeline({"from": dt(date_from), "to": dt(date_to), "country": country, "channel": channel, "plan_id": plan_id, "trigger": trigger, "status": status})
+    return filter_by_country(user, timeline({"from": dt(date_from), "to": dt(date_to), "country": country, "channel": channel, "plan_id": plan_id, "trigger": trigger, "status": status}))
 
 
 @router.post("/discovery/hits/{hit_id}/action")
 async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_perm("can_run_discovery"))):
     """Manual review of one source hit: confirm as new customer, merge into an existing one, mark irrelevant, or reopen."""
+    assert_rel_lead_allowed(user, "discovery_hits", hit_id)
     h = q("SELECT * FROM discovery_hits WHERE id=%s", (hit_id,), one=True)
     if not h:
         raise HTTPException(status_code=404, detail="来源记录不存在")
@@ -208,6 +223,7 @@ async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_p
     elif req.action == "link":
         if not req.lead_id or not q("SELECT id FROM crm_leads WHERE id=%s", (req.lead_id,), one=True):
             raise HTTPException(status_code=400, detail="请选择要合并到的客户")
+        assert_lead_allowed(user, req.lead_id)
         lead_id, outcome, reason = req.lead_id, "existing", f"人工合并到客户 #{req.lead_id}"
     elif req.action == "confirm_new":
         sample = run["config_json"].get("sample")
@@ -233,6 +249,7 @@ async def hit_action(hit_id: int, req: HitAction, user: dict = Depends(require_p
 @router.post("/discovery/imports")
 async def import_links(req: ImportReq, user: dict = Depends(require_perm("can_run_discovery"))):
     """「导入」入口：销售手里的 LinkedIn 企业页链接，标为人工导入，走同样的核验与去重。"""
+    assert_country_allowed(user, req.country)
     if req.kind != "linkedin":
         raise HTTPException(status_code=400, detail="目前支持导入 LinkedIn 企业页链接；CSV 名单请用「批量导入名单」")
     items = [i for i in req.items if "linkedin.com/company/" in (i.get("url") or "")]
@@ -256,6 +273,7 @@ async def import_links(req: ImportReq, user: dict = Depends(require_perm("can_ru
 
 @router.get("/leads/{lead_id}/discovery-history")
 def discovery_history(lead_id: int, user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
+    assert_lead_allowed(user, lead_id)
     return lead_history(lead_id)
 
 
@@ -266,6 +284,8 @@ async def target_search(req: TargetSearchReq, user: dict = Depends(require_perm(
         items = [{"name": req.name, "country": req.country, "city": req.city, "website": req.website}]
     if not items:
         raise HTTPException(status_code=400, detail="请至少填写一家公司名称")
+    for it in items:
+        assert_country_allowed(user, it.get("country") or req.country)
     return await lookup_target_companies(items, auto_research=req.auto_research, allow_existing_research=req.allow_existing_research)
 
 
@@ -275,6 +295,8 @@ async def target_extract_image(
     country: str = Form(""),
     user: dict = Depends(require_perm("can_run_discovery")),
 ):
+    if country.strip():
+        assert_country_allowed(user, country)
     data = await file.read()
     mime = (file.content_type or "image/png").strip()
     return await extract_companies_from_image(data, mime, hint_country=country)

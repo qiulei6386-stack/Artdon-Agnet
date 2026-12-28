@@ -9,6 +9,7 @@ from typing import Callable
 from fastapi import Depends, Header, HTTPException, status
 from .auth_security import effective_perms, must_use_2fa
 from .config import settings
+from .country_scope import normalize_country_list
 from .rbac_catalog import perm_display_name
 
 
@@ -84,7 +85,7 @@ def require_user(authorization: str = Header(default="")) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT id, username, display_name, email, role, status, permissions_json,
-                          require_2fa, totp_verified, token_version, source, gz_dept
+                          allowed_countries_json, require_2fa, totp_verified, token_version, source, gz_dept
                    FROM users WHERE username = %s""",
                 (payload["sub"],),
             )
@@ -103,6 +104,7 @@ def require_user(authorization: str = Header(default="")) -> dict:
         "email": row["email"],
         "role": row["role"],
         "perms": perms,
+        "allowed_countries": [] if row["role"] == "super_admin" else normalize_country_list(row.get("allowed_countries_json")),
         "require_2fa": must_use_2fa(row),
         "totp_verified": bool(row["totp_verified"]),
         "mfa": bool(payload.get("mfa")),
