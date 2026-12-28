@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from . import ga_files as F
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .ga_chat import conv_of, turn
 from .ga_engine import create_task, retry_missing, revise
 from .ga_llm import CapError, q
@@ -56,7 +56,7 @@ def _sse(gen):
 
 
 @router.get("/conversations")
-def list_convs(search: str = "", user: dict = Depends(require_user)):
+def list_convs(search: str = "", user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     rows = q("""SELECT c.id, c.title, c.updated_at FROM agent_conversations c WHERE c.owner=%s AND NOT c.deleted
                 AND (%s = '' OR c.title ILIKE %s OR EXISTS (SELECT 1 FROM agent_messages m WHERE m.conversation_id=c.id AND m.content ILIKE %s))
                 ORDER BY c.updated_at DESC LIMIT 200""", (me(user), search, f"%{search}%", f"%{search}%"), many=True)
@@ -92,7 +92,7 @@ def delete_conv(cid: int, user: dict = Depends(require_perm("agent_gpt_chat"))):
 
 
 @router.get("/conversations/{cid}")
-def get_conv(cid: int, user: dict = Depends(require_user)):
+def get_conv(cid: int, user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     try:
         c = conv_of(me(user), cid)
     except PermissionError:
@@ -174,7 +174,7 @@ async def upload(file: UploadFile = File(...), user: dict = Depends(require_perm
 
 
 @router.get("/files/{fid}")
-def download(fid: int, user: dict = Depends(require_user)):
+def download(fid: int, user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     try:
         row = F.get(me(user), fid)
     except PermissionError:
@@ -192,14 +192,14 @@ async def new_task(req: TaskReq, user: dict = Depends(require_perm("agent_gpt_ch
 
 
 @router.get("/tasks")
-def list_tasks(source_kind: str = "", source_node: str = "", user: dict = Depends(require_user)):
+def list_tasks(source_kind: str = "", source_node: str = "", user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     return q("""SELECT id, goal, status, summary, source_json, created_at, finished_at FROM agent_tasks WHERE owner=%s
                 AND (%s='' OR source_json->>'kind'=%s) AND (%s='' OR source_json->>'node'=%s) ORDER BY id DESC LIMIT 50""",
              (me(user), source_kind, source_kind, source_node, source_node), many=True)
 
 
 @router.get("/tasks/{tid}")
-def get_task(tid: int, user: dict = Depends(require_user)):
+def get_task(tid: int, user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     t = _task(me(user), tid)
     steps = q("SELECT key, tool, status, attempt, args_json, output_json, error, started_at, finished_at FROM agent_steps WHERE task_id=%s ORDER BY id", (tid,), many=True)
     events = q("SELECT * FROM agent_events WHERE task_id=%s ORDER BY id", (tid,), many=True)
@@ -261,7 +261,7 @@ def handoff(tid: int, body: dict[str, Any], user: dict = Depends(require_perm("a
 
 
 @router.get("/handoffs")
-def handoffs(node: str = "", user: dict = Depends(require_user)):
+def handoffs(node: str = "", user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_gpt_chat", "agent_gpt_media"))):
     return q("""SELECT h.*, t.goal FROM agent_handoffs h JOIN agent_tasks t ON t.id=h.task_id WHERE h.owner=%s AND (%s='' OR h.target_json->>'node'=%s)
                 ORDER BY h.id DESC LIMIT 30""", (me(user), node, node), many=True)
 

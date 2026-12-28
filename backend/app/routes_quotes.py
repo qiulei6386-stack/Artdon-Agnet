@@ -141,7 +141,7 @@ async def create_quote(req: QuoteCreateReq, user: dict = Depends(require_perm("a
 
 
 @router.get("/quotes")
-def list_quotes(user: dict = Depends(require_user)):
+def list_quotes(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes ORDER BY id DESC LIMIT 100")
@@ -149,7 +149,7 @@ def list_quotes(user: dict = Depends(require_user)):
 
 
 @router.get("/quotes/{quote_id}")
-def get_quote(quote_id: int, user: dict = Depends(require_user)):
+def get_quote(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -246,7 +246,7 @@ async def reject_quote(quote_id: int, req: RejectReq, user: dict = Depends(requi
 
 
 @router.get("/quotes/{quote_id}/pdf")
-def download_quote_pdf(quote_id: int, user: dict = Depends(require_user)):
+def download_quote_pdf(quote_id: int, user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM quotes WHERE id = %s", (quote_id,))
@@ -300,7 +300,7 @@ async def confirm_quote_order(quote_id: int, user: dict = Depends(require_any_pe
 
 
 @router.get("/orders")
-def list_orders(user: dict = Depends(require_user)):
+def list_orders(user: dict = Depends(require_any_perm("view_order", "agent_order_prepare", "agent_order_handoff", "view_quotation"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM orders ORDER BY id DESC LIMIT 100")

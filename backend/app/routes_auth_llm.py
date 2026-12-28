@@ -1,7 +1,7 @@
 """Auth, Health, Server-side LLM config, and External System endpoints."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .events import get_redis
 from .llm_service import test_provider
@@ -45,7 +45,7 @@ def health():
 
 
 @router.get("/llm/providers")
-def list_providers(user: dict = Depends(require_user)):
+def list_providers(user: dict = Depends(require_any_perm("view_system", "can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT provider, display_name, base_url, api_key, default_model, models_json, last_status FROM llm_providers ORDER BY provider")
@@ -90,7 +90,7 @@ async def test_llm_provider(provider: str, user: dict = Depends(require_perm("ca
 
 
 @router.get("/llm/tasks")
-def list_tasks(user: dict = Depends(require_user)):
+def list_tasks(user: dict = Depends(require_any_perm("view_system", "can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT task_key, task_name, mode, provider, model FROM llm_task_routes ORDER BY task_key")
@@ -115,7 +115,7 @@ def update_task(task_key: str, req: TaskUpdateReq, user: dict = Depends(require_
 
 
 @router.get("/llm/usage")
-def llm_usage(user: dict = Depends(require_user)):
+def llm_usage(user: dict = Depends(require_any_perm("view_system", "can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM llm_usage_logs ORDER BY id DESC LIMIT 50")
@@ -123,7 +123,7 @@ def llm_usage(user: dict = Depends(require_user)):
 
 
 @router.get("/systems")
-def list_systems(user: dict = Depends(require_user)):
+def list_systems(user: dict = Depends(require_any_perm("view_system", "can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT sys_key, display_name, description, endpoint_url, status, updated_at FROM system_configs ORDER BY sys_key")

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_perm, require_sync_token, require_user
+from .auth import require_perm, require_sync_token, require_user, require_any_perm
 from .gz_bridge_client import BridgeError
 from .wf_email_store import list_approved_quotes_brief
 from .wf_followup_store import list_followups
@@ -52,7 +52,7 @@ def _actor_name(user: dict[str, Any]) -> str:
 def api_list_wf_orders(
     status: str = Query(default=""),
     quote_id: int | None = Query(default=None),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_order", "agent_order_prepare", "agent_order_handoff")),
 ):
     return {
         "handoffs": list_order_handoffs(status=status, quote_id=quote_id, limit=50),
@@ -62,7 +62,7 @@ def api_list_wf_orders(
 
 
 @router.get("/wf-orders/{handoff_id}")
-def api_get_wf_order(handoff_id: int, user: dict = Depends(require_user)):
+def api_get_wf_order(handoff_id: int, user: dict = Depends(require_any_perm("view_order", "agent_order_prepare", "agent_order_handoff"))):
     row = get_order_handoff(handoff_id)
     if not row:
         raise HTTPException(status_code=404, detail="订单资料包不存在")
@@ -106,7 +106,7 @@ async def api_gz_one_click_import(handoff_id: int, req: GzImportReq, user: dict 
 
 
 @router.get("/wf-orders/{handoff_id}/gz-verify")
-async def api_gz_verify_import(handoff_id: int, user: dict = Depends(require_user)):
+async def api_gz_verify_import(handoff_id: int, user: dict = Depends(require_any_perm("view_order", "agent_order_prepare", "agent_order_handoff"))):
     try:
         return await verify_gz_order_import(handoff_id, _actor_name(user))
     except ValueError as exc:

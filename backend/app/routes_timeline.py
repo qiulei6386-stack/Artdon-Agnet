@@ -5,7 +5,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .events import emit_event
 from .lead_discovery import get_auto_research_config
@@ -89,7 +89,7 @@ def _pick_summary(prof: dict[str, Any], res: dict[str, Any]) -> str:
 
 
 @router.get("/leads/timeline")
-def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: str = "", user: dict = Depends(require_user)):
+def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: str = "", user: dict = Depends(require_any_perm("view_crm", "view_discovery", "agent_crm_edit", "can_onboard_crm"))):
     start_d, end_d, label = _resolve_range(mode, date, start, end)
     start_utc, end_utc = _day_bounds_utc(start_d, end_d)
     enabled, min_score = get_auto_research_config()

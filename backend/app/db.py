@@ -100,6 +100,7 @@ def init_db() -> None:
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS gz_user_id INT",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS gz_dept TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS perms_initialized BOOLEAN NOT NULL DEFAULT FALSE",
             ):
                 cur.execute(ddl)
             cur.execute(
@@ -144,15 +145,24 @@ def init_db() -> None:
             cur.execute("ALTER TABLE llm_usage_logs ADD COLUMN IF NOT EXISTS grounded BOOLEAN NOT NULL DEFAULT FALSE")
             pw_hash = hash_password(settings.admin_password)
             cur.execute(
-                """INSERT INTO users (username, display_name, password_hash, role, status, require_2fa, source)
-                   VALUES (%s, '系统超管', %s, 'super_admin', 'active', TRUE, 'local')
+                """INSERT INTO users (username, display_name, password_hash, role, status, require_2fa, source, perms_initialized)
+                   VALUES (%s, '系统超管', %s, 'super_admin', 'active', TRUE, 'local', TRUE)
                    ON CONFLICT (username) DO UPDATE SET
                        password_hash = EXCLUDED.password_hash,
                        role = 'super_admin',
                        status = 'active',
-                       require_2fa = TRUE""",
+                       require_2fa = TRUE,
+                       perms_initialized = TRUE""",
                 (settings.admin_user, pw_hash),
             )
+            # 一次性迁移：将既有非超管账号原角色默认+覆盖权限固化到 permissions_json，之后全走逐账号独立授权
+            import json as _json
+            from .rbac_catalog import legacy_initial_perms
+            cur.execute("UPDATE users SET perms_initialized = TRUE WHERE role = 'super_admin' AND NOT perms_initialized")
+            cur.execute("SELECT id, role, permissions_json FROM users WHERE role <> 'super_admin' AND NOT perms_initialized")
+            for urow in cur.fetchall():
+                granted = legacy_initial_perms(urow["role"] or "member", urow["permissions_json"])
+                cur.execute("UPDATE users SET permissions_json = %s::jsonb, perms_initialized = TRUE WHERE id = %s", (_json.dumps(granted), urow["id"]))
             for prov, name, base, model in BASELINE_PROVIDERS:
                 cur.execute(
                     """INSERT INTO llm_providers (provider, display_name, base_url, default_model)

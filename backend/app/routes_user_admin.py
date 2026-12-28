@@ -1,4 +1,4 @@
-"""Admin RBAC user management, 2FA policy assignment, audit logs, and reserved Guangzhou ERP user pull endpoint."""
+"""Admin per-account user management, direct permission matrix, 2FA policy, audit logs, and ERP account sync."""
 import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -6,7 +6,7 @@ from .audit_service import compute_diff, format_diff_summary
 from .auth import hash_password, require_perm, require_sync_token
 from .auth_security import ALL_PERMS, ROLE_PERMS, effective_perms, log_audit, must_use_2fa
 from .db import pool
-from .rbac_catalog import get_role_perms
+from .rbac_catalog import PRIVILEGED_PERMS, perm_display_name
 from .routes_users import USER_RE, req_ip
 
 router = APIRouter(prefix="/api/v1", tags=["user-admin"])
@@ -17,7 +17,7 @@ class UserCreateReq(BaseModel):
     password: str
     display_name: str = ""
     email: str = ""
-    role: str = "sales"
+    role: str = "member"
     require_2fa: bool = False
     permissions: dict[str, bool] = {}
 
@@ -32,18 +32,35 @@ class UserPatchReq(BaseModel):
     force_logout: bool = False
 
 
+class MatrixSaveReq(BaseModel):
+    users: dict[str, dict[str, bool]]
+
+
 class ErpUserItem(BaseModel):
     gz_user_id: int
     username: str
     display_name: str = ""
     email: str = ""
     dept: str = ""
-    role_hint: str = "sales"
+    role_hint: str = "member"
     active: bool = True
 
 
 class ErpUserSyncReq(BaseModel):
     users: list[ErpUserItem]
+
+
+def _perm_diffs(old_map: dict[str, bool], new_map: dict[str, bool]) -> list[dict]:
+    diffs = []
+    for k in ALL_PERMS:
+        ov, nv = bool(old_map.get(k)), bool(new_map.get(k))
+        if ov != nv:
+            diffs.append({"field": k, "label": perm_display_name(k), "before": ov, "after": nv})
+    return diffs[:44]
+
+
+def _clean_granted(raw: dict[str, bool | None]) -> dict[str, bool]:
+    return {k: True for k, v in raw.items() if k in ALL_PERMS and v is True}
 
 
 @router.get("/users")
@@ -57,8 +74,10 @@ def list_users(admin: dict = Depends(require_perm("can_manage_users"))):
             )
             rows = cur.fetchall()
     for r in rows:
-        r["role_perms"] = get_role_perms(r["role"] or "viewer")
-        r["effective_perms"] = effective_perms(r)
+        eff = effective_perms(r)
+        r["effective_perms"] = eff
+        r["perm_count"] = sum(1 for v in eff.values() if v)
+        r["perm_total"] = len(ALL_PERMS)
         r["must_use_2fa"] = must_use_2fa(r)
     return rows
 
@@ -68,32 +87,77 @@ def create_user(req: UserCreateReq, request: Request, admin: dict = Depends(requ
     uname = req.username.strip()
     if not USER_RE.fullmatch(uname):
         raise HTTPException(status_code=400, detail="账号名需 3–32 位字母、数字、点或下划线")
-    if req.role not in ROLE_PERMS:
-        raise HTTPException(status_code=400, detail="无效角色")
+    if req.role not in ROLE_PERMS or req.role == "super_admin":
+        raise HTTPException(status_code=400, detail="新建账号仅支持普通账号，随后逐项授权")
     if len(req.password) < 8:
         raise HTTPException(status_code=400, detail="初始密码至少 8 位")
-    perms = {k: bool(v) for k, v in req.permissions.items() if k in ALL_PERMS}
+    perms = _clean_granted(req.permissions)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE lower(username) = lower(%s)", (uname,))
             if cur.fetchone():
                 raise HTTPException(status_code=409, detail="账号已存在")
             cur.execute(
-                """INSERT INTO users (username, display_name, email, password_hash, role, status, require_2fa, permissions_json, source)
-                   VALUES (%s,%s,%s,%s,%s,'active',%s,%s::jsonb,'local') RETURNING id""",
+                """INSERT INTO users (username, display_name, email, password_hash, role, status, require_2fa, permissions_json, perms_initialized, source)
+                   VALUES (%s,%s,%s,%s,%s,'active',%s,%s::jsonb,TRUE,'local') RETURNING id""",
                 (uname, req.display_name.strip() or uname, req.email.strip().lower(), hash_password(req.password), req.role, req.require_2fa, json.dumps(perms)),
             )
             uid = int(cur.fetchone()["id"])
         conn.commit()
     request.state.audit_logged = True
-    after_snap = {"username": uname, "display_name": req.display_name.strip() or uname, "email": req.email.strip().lower(), "role": req.role, "require_2fa": req.require_2fa, "permissions": perms}
     log_audit(
-        admin["sub"], "user_create", uname, req_ip(request), True, f"角色={req.role} 强制2FA={'是' if req.require_2fa else '否'}",
+        admin["sub"], "user_create", uname, req_ip(request), True, f"新建普通账号 · 已授权 {len(perms)} 项",
         user_id=admin["uid"], actor_name=admin.get("display_name"), category="create", module="system",
         method="POST", path=request.url.path, resource_type="user", resource_id=str(uid),
-        after_json=after_snap, user_agent=request.headers.get("user-agent", ""),
+        after_json={"username": uname, "display_name": req.display_name.strip() or uname, "email": req.email.strip().lower(), "require_2fa": req.require_2fa, "permissions": perms},
+        user_agent=request.headers.get("user-agent", ""),
     )
     return {"ok": True, "id": uid}
+
+
+@router.put("/users/permissions-matrix")
+def save_permissions_matrix(req: MatrixSaveReq, request: Request, admin: dict = Depends(require_perm("can_manage_users"))):
+    """Batch save direct per-account permissions for one or more non-super_admin accounts."""
+    updated_cnt = 0
+    ua = request.headers.get("user-agent", "")
+    ip = req_ip(request)
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            for uid_str, raw_map in req.users.items():
+                if not str(uid_str).isdigit() or not isinstance(raw_map, dict):
+                    continue
+                uid = int(uid_str)
+                cur.execute("SELECT id, username, display_name, role, status, permissions_json, require_2fa, totp_verified FROM users WHERE id = %s", (uid,))
+                target = cur.fetchone()
+                if not target or target["role"] == "super_admin":
+                    continue
+                old_eff = effective_perms(target)
+                cleaned = _clean_granted(raw_map)
+                new_eff = {k: bool(cleaned.get(k)) for k in ALL_PERMS}
+                if uid == admin["uid"] and not new_eff.get("can_manage_users"):
+                    raise HTTPException(status_code=400, detail="不能取消自己的账号与权限管理权限")
+                diffs = _perm_diffs(old_eff, new_eff)
+                if not diffs:
+                    continue
+                newly_crit = (not target["totp_verified"]) and any(new_eff.get(k) and not old_eff.get(k) for k in PRIVILEGED_PERMS)
+                bump = 1 if newly_crit else 0
+                cur.execute(
+                    "UPDATE users SET permissions_json = %s::jsonb, perms_initialized = TRUE, token_version = token_version + %s WHERE id = %s",
+                    (json.dumps(cleaned), bump, uid),
+                )
+                updated_cnt += 1
+                plus = sum(1 for d in diffs if d["after"])
+                minus = sum(1 for d in diffs if not d["after"])
+                log_audit(
+                    admin["sub"], "user_patch", target["username"], ip, True,
+                    f"逐项授权 +{plus}/-{minus}：{format_diff_summary(diffs)}",
+                    user_id=admin["uid"], actor_name=admin.get("display_name"), category="update", module="system",
+                    method="PUT", path=request.url.path, resource_type="user", resource_id=str(uid),
+                    before_json={k: v for k, v in old_eff.items() if v}, after_json=cleaned, diff_json=diffs, user_agent=ua,
+                )
+        conn.commit()
+    request.state.audit_logged = True
+    return {"ok": True, "updated": updated_cnt}
 
 
 @router.patch("/users/{uid}")
@@ -108,34 +172,23 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
             target = cur.fetchone()
             if not target:
                 raise HTTPException(status_code=404, detail="账号不存在")
-            if target["id"] == admin["uid"] and ((req.role and req.role != target["role"]) or (req.status and req.status != "active")):
-                raise HTTPException(status_code=400, detail="不能修改自己的角色或停用自己")
-            if target["role"] == "super_admin" and req.role and req.role != "super_admin":
-                raise HTTPException(status_code=400, detail="不可更改系统超级管理员的角色")
-            if target["role"] == "super_admin" and req.status and req.status != "active":
-                raise HTTPException(status_code=400, detail="不可停用系统超级管理员")
-            if target["role"] == "super_admin" and req.permissions is not None:
-                raise HTTPException(status_code=400, detail="超级管理员固定拥有全部权限")
-            if target["id"] == admin["uid"] and req.permissions is not None and req.permissions.get("can_manage_users") is False:
-                raise HTTPException(status_code=400, detail="不能取消自己的账号与权限管理权限")
-            next_role = req.role or target["role"] or "viewer"
-            role_base = get_role_perms(next_role)
-            perm_note = ""
+            if target["id"] == admin["uid"] and req.status and req.status != "active":
+                raise HTTPException(status_code=400, detail="不能停用自己")
+            if target["role"] == "super_admin" and ((req.role and req.role != "super_admin") or (req.status and req.status != "active") or req.permissions is not None):
+                raise HTTPException(status_code=400, detail="超级管理员固定拥有全部权限且不可停用或降级")
+            old_eff = effective_perms(target)
             if req.permissions is not None:
-                cleaned: dict[str, bool] = {}
-                for k, v in req.permissions.items():
-                    if k in ALL_PERMS and isinstance(v, bool) and v != role_base.get(k):
-                        cleaned[k] = v
-                perms = cleaned
-                if not cleaned:
-                    perm_note = " perms=reset"
-                else:
-                    plus = sum(1 for v in cleaned.values() if v)
-                    minus = sum(1 for v in cleaned.values() if not v)
-                    perm_note = f" perms=override(+{plus}/-{minus})"
+                perms = _clean_granted(req.permissions)
+                new_eff = {k: bool(perms.get(k)) for k in ALL_PERMS}
+                if target["id"] == admin["uid"] and not new_eff.get("can_manage_users"):
+                    raise HTTPException(status_code=400, detail="不能取消自己的账号与权限管理权限")
+                p_diffs = _perm_diffs(old_eff, new_eff)
+                newly_crit = (not target["totp_verified"]) and any(new_eff.get(k) and not old_eff.get(k) for k in PRIVILEGED_PERMS)
             else:
-                perms = target["permissions_json"]
-            bump = 1 if (req.force_logout or (req.status and req.status != "active") or (req.require_2fa is True and not target["totp_verified"])) else 0
+                perms = _clean_granted(target["permissions_json"] or {}) if target["role"] != "super_admin" else {}
+                p_diffs = []
+                newly_crit = False
+            bump = 1 if (req.force_logout or (req.status and req.status != "active") or (req.require_2fa is True and not target["totp_verified"]) or newly_crit) else 0
             cur.execute(
                 """UPDATE users SET
                        display_name = COALESCE(%s, display_name),
@@ -144,28 +197,29 @@ def patch_user(uid: int, req: UserPatchReq, request: Request, admin: dict = Depe
                        status = COALESCE(%s, status),
                        require_2fa = COALESCE(%s, require_2fa),
                        permissions_json = %s::jsonb,
+                       perms_initialized = TRUE,
                        token_version = token_version + %s
                    WHERE id = %s RETURNING id, username, role, status, require_2fa, permissions_json""",
-                (req.display_name, req.email, req.role, req.status, req.require_2fa, json.dumps(perms or {}), bump, uid),
+                (req.display_name, req.email, req.role, req.status, req.require_2fa, json.dumps(perms), bump, uid),
             )
             updated = cur.fetchone()
         conn.commit()
-    before_snap = {k: target.get(k) for k in ("display_name", "email", "role", "status", "require_2fa", "permissions_json")}
-    after_snap = {
-        "display_name": req.display_name if req.display_name is not None else target.get("display_name"),
-        "email": req.email if req.email is not None else target.get("email"),
-        "role": updated["role"], "status": updated["status"], "require_2fa": updated["require_2fa"],
-        "permissions_json": updated["permissions_json"] or {},
-    }
-    diffs = compute_diff(before_snap, after_snap)
-    detail = format_diff_summary(diffs) if diffs else (f"强制下线" if req.force_logout else f"role={updated['role']} st={updated['status']} 2fa={updated['require_2fa']}{perm_note}")
+    base_diffs = compute_diff(
+        {k: target.get(k) for k in ("display_name", "email", "status", "require_2fa")},
+        {"display_name": req.display_name if req.display_name is not None else target.get("display_name"),
+         "email": req.email if req.email is not None else target.get("email"),
+         "status": updated["status"], "require_2fa": updated["require_2fa"]},
+    )
+    all_diffs = base_diffs + p_diffs
+    detail = format_diff_summary(all_diffs) if all_diffs else ("强制下线" if req.force_logout else "无变更")
     request.state.audit_logged = True
     log_audit(
         admin["sub"], "user_patch", target["username"], req_ip(request), True, detail,
         user_id=admin["uid"], actor_name=admin.get("display_name"), category="update", module="system",
         method="PATCH", path=request.url.path, resource_type="user", resource_id=str(uid),
-        before_json=before_snap, after_json=after_snap, diff_json=diffs or None,
-        user_agent=request.headers.get("user-agent", ""),
+        before_json={k: v for k, v in old_eff.items() if v} if req.permissions is not None else {k: target.get(k) for k in ("display_name", "email", "status", "require_2fa")},
+        after_json=perms if req.permissions is not None else {"display_name": updated.get("display_name"), "status": updated["status"], "require_2fa": updated["require_2fa"]},
+        diff_json=all_diffs or None, user_agent=request.headers.get("user-agent", ""),
     )
     return updated
 
@@ -204,27 +258,25 @@ def audit_logs(admin: dict = Depends(require_perm("can_manage_users"))):
 
 @router.post("/erp/users/sync")
 def sync_erp_users(req: ErpUserSyncReq, _tok: str = Depends(require_sync_token)):
-    """Reserved interface for pulling Guangzhou ERP accounts (protected by X-ERP-Sync-Token + IP allowlist)."""
+    """Reserved interface for pulling Guangzhou ERP accounts (new accounts start with 0 perms until granted)."""
     created = updated = 0
     with pool.connection() as conn:
         with conn.cursor() as cur:
             for item in req.users:
-                role = item.role_hint if item.role_hint in ROLE_PERMS and item.role_hint != "super_admin" else "sales"
                 st = "active" if item.active else "disabled"
                 cur.execute("SELECT id FROM users WHERE gz_user_id = %s OR username = %s LIMIT 1", (item.gz_user_id, item.username))
                 row = cur.fetchone()
                 if row:
                     cur.execute(
-                        """UPDATE users SET display_name=%s, email=%s, role=%s, status=%s, source='gz_erp',
-                               gz_user_id=%s, gz_dept=%s WHERE id=%s""",
-                        (item.display_name or item.username, item.email.lower(), role, st, item.gz_user_id, item.dept, row["id"]),
+                        "UPDATE users SET display_name=%s, email=%s, status=%s, source='gz_erp', gz_user_id=%s, gz_dept=%s WHERE id=%s",
+                        (item.display_name or item.username, item.email.lower(), st, item.gz_user_id, item.dept, row["id"]),
                     )
                     updated += 1
                 else:
                     cur.execute(
-                        """INSERT INTO users (username, display_name, email, password_hash, role, status, source, gz_user_id, gz_dept, require_2fa)
-                           VALUES (%s,%s,%s,%s,%s,%s,'gz_erp',%s,%s,%s)""",
-                        (item.username, item.display_name or item.username, item.email.lower(), hash_password("GzSyncTemp!2026"), role, st, item.gz_user_id, item.dept, role in ("admin", "manager")),
+                        """INSERT INTO users (username, display_name, email, password_hash, role, status, source, gz_user_id, gz_dept, permissions_json, perms_initialized)
+                           VALUES (%s,%s,%s,%s,'member',%s,'gz_erp',%s,%s,'{}'::jsonb,TRUE)""",
+                        (item.username, item.display_name or item.username, item.email.lower(), hash_password("GzSyncTemp!2026"), st, item.gz_user_id, item.dept),
                     )
                     created += 1
         conn.commit()

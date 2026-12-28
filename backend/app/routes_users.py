@@ -139,8 +139,8 @@ def register(req: RegisterReq, request: Request):
             if cur.fetchone():
                 raise HTTPException(status_code=409, detail="该账号已存在")
             cur.execute(
-                """INSERT INTO users (username, display_name, email, password_hash, role, status, source)
-                   VALUES (%s,%s,%s,%s,'sales','pending_approval','register') RETURNING id""",
+                """INSERT INTO users (username, display_name, email, password_hash, role, status, source, permissions_json, perms_initialized)
+                   VALUES (%s,%s,%s,%s,'member','pending_approval','register','{}'::jsonb,TRUE) RETURNING id""",
                 (uname, req.display_name.strip() or uname, req.email.strip().lower(), hash_password(pw)),
             )
             uid = int(cur.fetchone()["id"])

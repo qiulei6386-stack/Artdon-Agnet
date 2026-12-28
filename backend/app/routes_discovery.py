@@ -4,7 +4,7 @@ import io
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .catalog_sync import sync_artdon_catalog
 from .crawler import normalize_domain
 from .db import pool
@@ -85,7 +85,7 @@ async def sync_catalog_endpoint(user: dict = Depends(require_perm("can_manage_ll
 
 
 @router.get("/catalog/products")
-def list_catalog_products(user: dict = Depends(require_user)):
+def list_catalog_products(user: dict = Depends(require_any_perm("view_sourcing", "view_quotation", "view_discovery", "view_system", "can_manage_llm"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT slug, category, name, headline, summary, image_url, scene_image_url, specs_json, url, updated_at FROM product_catalog ORDER BY category, name")
@@ -93,7 +93,7 @@ def list_catalog_products(user: dict = Depends(require_user)):
 
 
 @router.get("/discovery/settings")
-def get_discovery_settings(user: dict = Depends(require_user)):
+def get_discovery_settings(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     enabled, min_score = get_auto_research_config()
     return {"auto_research_enabled": enabled, "auto_research_min_score": min_score, "gz_crm_owner": "SUKIE"}
 

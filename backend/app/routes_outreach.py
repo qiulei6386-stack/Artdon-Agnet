@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_perm, require_sync_token, require_user
+from .auth import require_perm, require_sync_token, require_user, require_any_perm
 from .db import pool
 from .events import emit_event
 from .outreach_sender import (
@@ -63,7 +63,7 @@ class GzMailAckReq(BaseModel):
 
 
 @router.get("/outreach/mailboxes")
-def api_list_mailboxes(user: dict = Depends(require_user)):
+def api_list_mailboxes(user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     return {"mailboxes": list_mailboxes()}
 
 
@@ -142,7 +142,7 @@ def api_delete_mailbox(mid: int, user: dict = Depends(require_perm("agent_outrea
 
 
 @router.get("/outreach/templates")
-async def api_list_templates(user: dict = Depends(require_user)):
+async def api_list_templates(user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     current = await get_or_create_weekly_template(force_new=False)
     return {"current": current, "templates": list_weekly_templates(12), "styles": STYLE_LABELS}
 
@@ -160,7 +160,7 @@ async def api_regen_template(req: TemplateRegenReq, user: dict = Depends(require
 
 
 @router.get("/leads/{lead_id}/outreach/card.png")
-def api_get_outreach_card(lead_id: int, user: dict = Depends(require_user)):
+def api_get_outreach_card(lead_id: int, user: dict = Depends(require_any_perm("view_outreach", "agent_outreach_draft", "can_send_outreach", "agent_outreach_mailbox"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(

@@ -5,10 +5,11 @@ const SAPI=window.__slApi,AG=window.AG;if(!SAPI||!AG)return;
 const {B,api,refreshData}=SAPI;
 const ADM=window.ADM={open:false,view:'overview',sel:{},f:{},q:{},tab:{},views:{},users:null,audit:null,roles:null,err:''};
 const NAV=[['overview','总览','◎'],['funnel','转化漏斗','▽'],['todo','待办','☑'],['quotes','报价与订单','¥'],['crm','客户','◈'],['docs','技术资料','▤'],['users','账号与权限','♟'],['system','系统与模型','⚙'],['me','我的账号','☺']];
-const ROLE={super_admin:['x','超级管理员'],admin:['x','管理员'],manager:['i','主管'],sales:['m','外贸业务'],engineer:['f','工程技术'],viewer:['u','只读访客']};
-ADM.roleTag=r=>{const v=ROLE[r]||['u',r];return tag(v[0],v[1]);};
-/* 权限沿用服务端 RBAC（B.me.perms）；write = 除只读访客外都可以做的日常操作；支持 'permA|permB' 或逻辑 */
-ADM.can=p=>!!(B.me&&(p==='write'?B.me.role!=='viewer':String(p||'').split('|').some(k=>(B.me.perms||{})[k])));
+const ROLE={super_admin:['x','超级管理员'],member:['m','普通账号']};
+ADM.roleTag=r=>r==='super_admin'?tag('x','超级管理员'):tag('m','普通账号');
+/* 逐账号直接授权：仅 super_admin 拥有全权，其他账号完全按 permissions_json 勾选结果判断 */
+ADM.can=p=>{const me=B.me;if(!me)return false;if(me.role==='super_admin')return true;const mp=me.perms||{};if(p==='write')return Object.keys(mp).some(k=>!k.startsWith('view_')&&!!mp[k]);return String(p||'').split('|').some(k=>!!mp[k]);};
+const NAV_PERM={funnel:'view_crm|view_discovery',quotes:'view_quotation|view_order|agent_quote_create|can_approve_quote',crm:'view_crm|view_discovery|agent_crm_edit|can_onboard_crm',docs:'view_docs_wf|agent_doc_upload|agent_doc_approve',system:'view_system|can_manage_llm'};
 /* 按钮按权限显示：没有权限时给出灰色说明，而不是点了才报错 */
 ADM.btn=(perm,label,act,v,pri)=>ADM.can(perm)?btn(label,act,v,pri):`<button disabled title="需要更高权限">${label} · 无权限</button>`;
 ADM.when=iso=>{if(!iso)return '—';const d=new Date(iso);return isNaN(d)?'—':`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;};
@@ -47,9 +48,9 @@ ADM.views.overview=()=>{
   const kpi=(n,l,sub,go,cls)=>`<button class="adm-kpi ${cls||''}" data-act="admGo" data-v="${go}"><b>${n}</b><span>${l}</span><small>${sub}</small></button>`;
   const dot=(ok,l)=>`<span class="adm-dot ${ok?'ok':'bad'}">${l}</span>`;
   return [['hello',`<div class="adm-hello"><div><h2>你好，<span data-notr>${esc(me.display_name||me.sub||'')}</span></h2><p>${ADM.roleTag(me.role)}${me.totp_verified?tag('f','Google 2FA 已绑定'):me.require_2fa?tag('x','需要绑定 2FA'):tag('u','未开启 2FA')}${me.gz_dept?' · '+esc(me.gz_dept):''}</p></div></div>`],
-    ['kpi',`<div class="adm-kpis">${kpi(mine.length,'我能处理的待办',`全部待办 ${td.length} 项`,'todo',mine.length?'hot':'')}${kpi(B.quotes.length,'报价',`待审批 ${cnt('pending_approval')} · 缺成本 ${cnt('missing_cost')}`,'quotes')}
-      ${kpi(B.orders.length,'订单',Object.keys(sums).map(c=>ADM.money(c,sums[c])).join(' · ')||'还没有订单','quotes:orders')}${kpi(B.leads.length,'客户',`已入库 ${B.leads.filter(l=>l.in_crm).length} · 待确认 ${((B.inbox||{}).leads_pending||[]).length}`,'crm')}
-      ${kpi(B.docs.length,'技术资料',`待审批 ${((B.inbox||{}).docs_pending||[]).length}`,'docs')}</div>`],
+    ['kpi',`<div class="adm-kpis">${kpi(mine.length,'我能处理的待办',`全部待办 ${td.length} 项`,'todo',mine.length?'hot':'')}${ADM.can(NAV_PERM.quotes)?kpi(B.quotes.length,'报价',`待审批 ${cnt('pending_approval')} · 缺成本 ${cnt('missing_cost')}`,'quotes'):''}
+      ${ADM.can(NAV_PERM.quotes)?kpi(B.orders.length,'订单',Object.keys(sums).map(c=>ADM.money(c,sums[c])).join(' · ')||'还没有订单','quotes:orders'):''}${ADM.can(NAV_PERM.crm)?kpi(B.leads.length,'客户',`已入库 ${B.leads.filter(l=>l.in_crm).length} · 待确认 ${((B.inbox||{}).leads_pending||[]).length}`,'crm'):''}
+      ${ADM.can(NAV_PERM.docs)?kpi(B.docs.length,'技术资料',`待审批 ${((B.inbox||{}).docs_pending||[]).length}`,'docs'):''}</div>`],
     ['pipe',`<div class="adm-card"><h4>报价进度</h4><div class="adm-pipe">${QS.map(k=>`<div style="flex:${Math.max(cnt(k),.35)}" class="p-${k}"><b>${cnt(k)}</b><span>${QL[k]}</span></div>`).join('')}</div>
       <small class="mut">另有：缺成本 ${cnt('missing_cost')} · 配置不通过 ${cnt('config_invalid')} · 共 ${B.quotes.length} 份</small></div>`],
     ['two',`<div class="adm-two"><div class="adm-card"><h4>待我处理<span class="sp"></span>${btn('全部待办','admGo','todo')}</h4>${mine.length?mine.slice(0,5).map(todoRow).join(''):ADM.empty('现在没有需要你处理的事')}</div>
@@ -73,7 +74,7 @@ ADM.render=()=>{
   if(AG.open){AG.open=false;AG.render();}if(window.RC&&RC.open){RC.open=false;RC.render();}if(window.GA&&GA.open){GA.open=false;GA.render();}
   const me=B.me||{},td=ADM.todos().filter(t=>ADM.can(t.perm)).length,pend=(ADM.users||[]).filter(u=>u.status==='pending_approval').length;
   const badge={todo:td,users:ADM.can('can_manage_users')?pend:0};
-  setHTML(r.querySelector('.adm-nav nav'),NAV.map(([k,l,ic])=>`<button class="${ADM.view===k?'on':''}" data-act="admGo" data-v="${k}"><i>${ic}</i><span>${l}</span>${badge[k]?`<em>${badge[k]}</em>`:''}</button>`).join(''));
+  setHTML(r.querySelector('.adm-nav nav'),NAV.filter(([k])=>!NAV_PERM[k]||ADM.can(NAV_PERM[k])).map(([k,l,ic])=>`<button class="${ADM.view===k?'on':''}" data-act="admGo" data-v="${k}"><i>${ic}</i><span>${l}</span>${badge[k]?`<em>${badge[k]}</em>`:''}</button>`).join(''));
   setHTML(r.querySelector('.adm-user'),`<button data-act="admGo" data-v="me"><b data-notr>${esc(me.display_name||me.sub||'')}</b>${ADM.roleTag(me.role)}</button><button class="ghost sm" data-act="admLogout">退出</button>`);
   setText(r.querySelector('.adm-head h3'),(NAV.find(n=>n[0]===ADM.view)||NAV[0])[1]);setText(r.querySelector('.adm-err'),ADM.err||'');
   const fn=ADM.views[ADM.view]||ADM.views.overview,body=r.querySelector('.adm-body');

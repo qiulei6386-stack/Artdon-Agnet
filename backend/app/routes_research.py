@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .config import settings
 from .db import pool
 from .dossier_pdf import generate_lead_dossier_pdf
@@ -102,12 +102,12 @@ async def trigger_research_by_score(req: ScoreResearchReq, user: dict = Depends(
 
 
 @router.get("/research/active")
-def get_active_research(user: dict = Depends(require_user)):
+def get_active_research(user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     return {"active": list_live()}
 
 
 @router.get("/leads/{lead_id}/research")
-def get_lead_research(lead_id: int, user: dict = Depends(require_user)):
+def get_lead_research(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -141,7 +141,7 @@ async def trigger_lead_social_intel(lead_id: int, user: dict = Depends(require_p
 
 
 @router.get("/leads/{lead_id}/research/image/{name}")
-def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(require_user)):
+def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     """One product / project / Google Street View photo collected during research (JPEG thumbnail)."""
     if not re.fullmatch(r"(?:[cpg]|sv|gp|gm)\d{1,3}\.jpg", name):
         raise HTTPException(status_code=404, detail="Image not found")
@@ -152,7 +152,7 @@ def get_lead_research_image(lead_id: int, name: str, user: dict = Depends(requir
 
 
 @router.get("/leads/{lead_id}/dossier.pdf")
-def download_lead_dossier_pdf(lead_id: int, user: dict = Depends(require_user)):
+def download_lead_dossier_pdf(lead_id: int, user: dict = Depends(require_any_perm("view_research", "can_run_research"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM crm_leads WHERE id = %s", (lead_id,))

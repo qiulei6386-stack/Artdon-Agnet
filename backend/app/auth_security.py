@@ -16,21 +16,15 @@ from .rbac_catalog import ALL_PERMS, PRIVILEGED_PERMS, PRIVILEGED_ROLES, ROLE_PE
 
 
 def effective_perms(user_row: dict[str, Any]) -> dict[str, bool]:
-    role = user_row.get("role") or "viewer"
-    if role == "super_admin":
+    """Per-account direct authorization: only super_admin gets all perms; every other account gets ONLY granted keys."""
+    if (user_row.get("role") or "") == "super_admin":
         return {p: True for p in ALL_PERMS}
-    base = get_role_perms(role)
-    overrides = user_row.get("permissions_json") or {}
-    for k, v in overrides.items():
-        if k in base and isinstance(v, bool):
-            base[k] = v
-    return base
+    raw = user_row.get("permissions_json") or {}
+    return {p: bool(raw.get(p, False)) for p in ALL_PERMS}
 
 
 def must_use_2fa(user_row: dict[str, Any]) -> bool:
-    if bool(user_row.get("require_2fa")):
-        return True
-    if (user_row.get("role") or "") in PRIVILEGED_ROLES:
+    if bool(user_row.get("require_2fa")) or (user_row.get("role") or "") == "super_admin":
         return True
     perms = effective_perms(user_row)
     return any(perms.get(p) for p in PRIVILEGED_PERMS)

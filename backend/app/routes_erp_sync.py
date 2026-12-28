@@ -3,7 +3,7 @@ from datetime import date
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_sync_token, require_user, require_perm
+from .auth import require_sync_token, require_user, require_perm, require_any_perm
 from .db import pool
 from .events import emit_event
 from .gz_crm_index import gz_crm_index_stats, sync_gz_customers_snapshot
@@ -136,7 +136,7 @@ async def sync_customers_index(req: CustomersSyncReq, _tok: str = Depends(requir
 
 
 @router.get("/erp/materials")
-def list_materials(user: dict = Depends(require_user)):
+def list_materials(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT sku, name, unit_cost_usd, stock_qty, lead_days, source, updated_at FROM erp_materials ORDER BY sku")
@@ -166,7 +166,7 @@ async def manual_cost(req: ManualCostReq, user: dict = Depends(require_perm("can
 
 
 @router.get("/erp/fx-rates")
-def list_fx_rates(user: dict = Depends(require_user)):
+def list_fx_rates(user: dict = Depends(require_any_perm("view_quotation", "agent_quote_create", "agent_quote_submit", "can_approve_quote"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT currency, rate_from_usd, as_of, source, updated_at FROM erp_fx_rates ORDER BY currency")
@@ -174,7 +174,7 @@ def list_fx_rates(user: dict = Depends(require_user)):
 
 
 @router.get("/erp/sync-status")
-def sync_status(user: dict = Depends(require_user)):
+def sync_status(user: dict = Depends(require_any_perm("view_system", "can_manage_llm", "view_quotation"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE unit_cost_usd IS NULL) AS missing_cost, MAX(updated_at) AS last_mat_sync FROM erp_materials")

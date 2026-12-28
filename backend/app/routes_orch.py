@@ -82,7 +82,7 @@ def _providers_catalog() -> list[dict[str, Any]]:
 
 
 @router.get("/overview")
-async def orch_overview(user: dict = Depends(require_user)):
+async def orch_overview(user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     agents = list_agents()
     for a in agents:
         a["resolved_route"] = resolve_route(a["agent_key"])
@@ -96,7 +96,7 @@ async def orch_overview(user: dict = Depends(require_user)):
 
 
 @router.get("/agents")
-def api_list_agents(user: dict = Depends(require_user)):
+def api_list_agents(user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     agents = list_agents()
     for a in agents:
         a["resolved_route"] = resolve_route(a["agent_key"])
@@ -122,12 +122,12 @@ def api_update_agent(agent_key: str, req: AgentPayload, user: dict = Depends(req
 
 
 @router.get("/agents/{agent_key}/prompts")
-def api_prompt_versions(agent_key: str, user: dict = Depends(require_user)):
+def api_prompt_versions(agent_key: str, user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     return {"versions": list_prompt_versions(agent_key)}
 
 
 @router.get("/policies")
-def api_list_policies(user: dict = Depends(require_user)):
+def api_list_policies(user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     return {"policies": list_policies()}
 
 
@@ -149,12 +149,12 @@ async def api_model_test(req: ModelTestPayload, user: dict = Depends(require_any
 
 
 @router.get("/tasks")
-def api_list_tasks(status: str = "", trigger: str = "", q: str = "", limit: int = 40, user: dict = Depends(require_user)):
+def api_list_tasks(status: str = "", trigger: str = "", q: str = "", limit: int = 40, user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     return {"tasks": list_tasks(status=status, trigger=trigger, q_txt=q, limit=limit)}
 
 
 @router.get("/tasks/{task_id}")
-def api_get_task(task_id: int, user: dict = Depends(require_user)):
+def api_get_task(task_id: int, user: dict = Depends(require_any_perm("view_orchestrator", "agent_orch_run", "agent_orch_approve", "agent_orch_config"))):
     detail = get_task_detail(task_id)
     if not detail:
         raise HTTPException(status_code=404, detail="任务不存在")

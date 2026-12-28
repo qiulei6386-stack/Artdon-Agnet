@@ -265,4 +265,14 @@ button.pm-cnt:hover{border-color:var(--acc);transform:scale(1.05)}
 .au-diff td.new{color:#34d399;background:rgba(79,196,139,.07)}
 .au-tech{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--mut);padding-top:4px}
 .au-pager{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--mut)}
+/* 逐账号授权徽章与列头 */
+.pm-view{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:99px;font-style:normal;font-size:10px;font-weight:600;background:rgba(95,168,255,.16);color:#60a5fa;border:1px solid rgba(95,168,255,.35);vertical-align:middle}
+.pm-ucol{min-width:96px;vertical-align:top;padding:8px 6px}
+.pm-ucol b{display:block;font-size:12px;white-space:nowrap}
+.pm-ucol small{display:block;font-size:10px;color:var(--mut)}
+.pm-ucol.dirty{background:rgba(245,158,11,.12)}
+.pm-sup{display:inline-block;margin-top:2px;padding:1px 5px;border-radius:5px;font-size:10px;background:rgba(248,113,113,.16);color:#f87171}
+.pm-uhead-acts{display:flex;justify-content:center;gap:6px;margin-top:3px;font-size:10px}
+.pm-copyrow{display:flex;align-items:center;gap:6px;margin:6px 0}
+.pm-copyrow select{flex:1;min-width:0;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg);font-size:12px;padding:0 6px}
 

@@ -166,9 +166,10 @@ def get_inbox(user: dict = Depends(require_user)):
             docs_pending = cur.fetchall()
             cur.execute("SELECT id, lead_id, channel, reply_status FROM lead_messages WHERE reply_status = 'pending_approval' ORDER BY id DESC")
             replies_pending = cur.fetchall()
+    up = user.get("perms") or {}
     return {
-        "leads_pending": leads_pending,
-        "quotes_pending": quotes_pending,
-        "docs_pending": docs_pending,
-        "replies_pending": replies_pending,
+        "leads_pending": leads_pending if any(up.get(k) for k in ("view_crm", "view_discovery", "can_onboard_crm")) else [],
+        "quotes_pending": quotes_pending if any(up.get(k) for k in ("view_quotation", "can_approve_quote")) else [],
+        "docs_pending": docs_pending if any(up.get(k) for k in ("view_docs_wf", "agent_doc_approve")) else [],
+        "replies_pending": replies_pending if any(up.get(k) for k in ("view_outreach", "can_send_outreach")) else [],
     }

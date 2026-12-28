@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .gz_bridge_client import BridgeError, gz_mail_accounts, resolve_bridge_actor
 from .wf_email_agent import LANG_MAP, draft_quote_email, render_corporate_html, run_email_safety_check
@@ -67,7 +67,7 @@ def _actor_name(user: dict[str, Any]) -> str:
 
 
 @router.get("/accounts")
-async def api_wf_mail_accounts(user: dict = Depends(require_user)):
+async def api_wf_mail_accounts(user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run"))):
     try:
         actor = resolve_bridge_actor(user)
         res = await gz_mail_accounts(actor)
@@ -88,7 +88,7 @@ def api_wf_list_emails(
     task_id: int | None = Query(default=None),
     quote_id: int | None = Query(default=None),
     status: str = Query(default=""),
-    user: dict = Depends(require_user),
+    user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run")),
 ):
     return {
         "emails": list_email_tasks(task_id=task_id, quote_id=quote_id, status=status, limit=50),
@@ -97,7 +97,7 @@ def api_wf_list_emails(
 
 
 @router.get("/{email_id}")
-def api_wf_get_email(email_id: int, user: dict = Depends(require_user)):
+def api_wf_get_email(email_id: int, user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run"))):
     row = get_email_task(email_id)
     if not row:
         raise HTTPException(status_code=404, detail="邮件任务不存在")
@@ -191,7 +191,7 @@ def api_wf_cancel_email(email_id: int, user: dict = Depends(require_perm("agent_
 
 
 @router.get("/{email_id}/status")
-async def api_wf_email_status(email_id: int, user: dict = Depends(require_user)):
+async def api_wf_email_status(email_id: int, user: dict = Depends(require_any_perm("view_wf_email", "agent_wf_email_draft", "agent_wf_email_send", "agent_followup_run"))):
     try:
         return await reconcile_email_status(email_id, _actor_name(user))
     except ValueError as exc:

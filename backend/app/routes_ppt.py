@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from . import ga_files as F
-from .auth import require_perm, require_user
+from .auth import require_perm, require_user, require_any_perm
 from .db import pool
 from .events import emit_event
 from .ppt_planner import plan_ppt
@@ -46,7 +46,7 @@ def _deck_pub(row: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/meta")
-def ppt_meta(user: dict = Depends(require_user)):
+def ppt_meta(user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_ppt_generate"))):
     owner = str(user["sub"])
     with pool.connection() as conn:
         with conn.cursor() as cur:
@@ -185,7 +185,7 @@ def regenerate_ppt(deck_id: int, req: RegenerateReq, user: dict = Depends(requir
 
 
 @router.get("/decks")
-def list_decks(user: dict = Depends(require_user)):
+def list_decks(user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_ppt_generate"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM ppt_decks WHERE owner=%s ORDER BY id DESC LIMIT 30", (str(user["sub"]),))
@@ -193,7 +193,7 @@ def list_decks(user: dict = Depends(require_user)):
 
 
 @router.get("/decks/{deck_id}")
-def get_deck(deck_id: int, user: dict = Depends(require_user)):
+def get_deck(deck_id: int, user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_ppt_generate"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM ppt_decks WHERE id=%s AND owner=%s", (deck_id, str(user["sub"])))
@@ -204,7 +204,7 @@ def get_deck(deck_id: int, user: dict = Depends(require_user)):
 
 
 @router.get("/decks/{deck_id}/download")
-def download_deck(deck_id: int, user: dict = Depends(require_user)):
+def download_deck(deck_id: int, user: dict = Depends(require_any_perm("view_gpt_ppt", "agent_ppt_generate"))):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT * FROM ppt_decks WHERE id=%s AND owner=%s", (deck_id, str(user["sub"])))
