@@ -185,7 +185,7 @@ def get_leads_timeline(mode: str = "day", date: str = "", start: str = "", end: 
             "score": score_val, "grade": grade, "high_score": hi,
             "research_state": rstate, "crm_state": cstate,
             "gz_sync_status": gz_st, "gz_customer_code": r.get("gz_customer_code") or "",
-            "gz_owner_name": r.get("gz_owner_name") or "SUKIE",
+            "gz_owner_name": r.get("gz_owner_name") or "",
             "out_sent": int(r.get("out_sent") or 0), "out_draft": int(r.get("out_draft") or 0),
             "has_pdf": bool(r.get("dossier_pdf_path")), "summary": _pick_summary(prof, resj),
         }

@@ -112,11 +112,11 @@ function buildRecs(sc,f,id){
     const ready=leads.filter(l=>!l.in_crm&&(l.research_status==='done'||((B.rsStates||{})[String(l.id)]||{}).report_id)).sort((a,b)=>leadScore(B,b)-leadScore(B,a));
     const failGz=leads.filter(l=>l.in_crm&&(l.gz_sync_status==='failed'||l.gz_sync_status==='none'));
     const items=[];
-    if(ready[0])items.push({t:`优先审阅最高分客户：${ready[0].name}（${leadScore(B,ready[0])||'—'}分）`,d:`已完成深度背调，查看 PDF 无误后一键入库广州 CRM（SUKIE）`,a:'discReview',v:ready[0].id,p:1});
+    if(ready[0])items.push({t:`优先审阅最高分客户：${ready[0].name}（${leadScore(B,ready[0])||'—'}分）`,d:`已完成深度背调，查看 PDF 无误后一键入库广州 CRM`,a:'discReview',v:ready[0].id,p:1});
     if(ready.length>1)items.push({t:`还有 ${ready.length} 家已背调待确认入库`,d:`前往最新背调报告列表逐批确认入库`,a:'rcOpen',v:'list',p:0});
-    if(failGz.length)items.push({t:`重推广州 CRM（${failGz.length} 家待同步）`,d:`立即将「${failGz[0].name}」等客户推入广州 SUKIE 客户库`,a:'realSyncGz',v:failGz[0].id,p:items.length===0});
+    if(failGz.length)items.push({t:`重推广州 CRM（${failGz.length} 家待同步）`,d:`立即将「${failGz[0].name}」等客户推入广州客户库`,a:'realSyncGz',v:failGz[0].id,p:items.length===0});
     if(!items.length)items.push({t:'已背调客户均已审阅入库 ✓',d:'可进入「营销触达」由 GPT 起草图文开发信',a:'sel',v:'out',p:1});
-    return {title:'审阅入库 · 智能派活推荐',hint:'确认入库后自动去重写入广州真实 CRM（归属 SUKIE）',items};
+    return {title:'审阅入库 · 智能派活推荐',hint:'确认入库后自动去重写入广州真实 CRM（归属当前审核账号）',items};
   }
   if(id==='out'){
     const needDraft=leads.filter(l=>l.in_crm&&!(l.touch_count>0)).sort((a,b)=>leadScore(B,b)-leadScore(B,a));
@@ -132,7 +132,7 @@ function buildRecs(sc,f,id){
     return {title:'GPT 通用 Agent · 一键派单模板',hint:'点选下方任意模板，自动填好指令并立刻可派单（可带文件/图片）',items:[
       {t:`为「${cname}」写一段 WhatsApp 破冰 + 产品卖点`,d:'结合官网与客户所在国工程偏好起草 100 词内英文短讯',a:'recGptPreset',v:'0',p:1},
       {t:'灯具图片去背 + 规格书参数核对',d:'上传灯具图或规格书后，核对官网型号并输出英文卖点页',a:'recGptPreset',v:'1',p:0},
-      {t:'生成本周东南亚客户推进简报',d:'汇总待背调、已入库（SUKIE）与待发信进展',a:'recGptPreset',v:'2',p:0}
+      {t:'生成本周东南亚客户推进简报',d:'汇总待背调、已入库 CRM 与待发信进展',a:'recGptPreset',v:'2',p:0}
     ]};
   }
   if(id==='ppt'){

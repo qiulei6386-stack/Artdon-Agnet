@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
-from .auth import require_perm, require_user, require_any_perm
+from .auth import actor_owner, require_perm, require_user, require_any_perm
 from .country_scope import allowed_country_variants, assert_country_allowed, assert_lead_allowed, assert_leads_allowed
 from .db import pool
 from .events import emit_event
@@ -116,7 +116,7 @@ async def create_lead(req: LeadCreateReq, user: dict = Depends(require_perm("age
             gz_st = "linked_existing" if gz else "none"
             gz_code = gz["code"][:40] if gz else ""
             gz_uuid = gz["public_id"][:60] if gz else ""
-            gz_owner = (gz["owner_name"] or "SUKIE")[:60] if gz else "SUKIE"
+            gz_owner = (gz["owner_name"] or "")[:60] if gz else ""
             cur.execute(
                 """INSERT INTO crm_leads
                    (name, country, city, tz_offset, lang, domain, email, phone, contact, source, status,
@@ -224,6 +224,7 @@ async def update_lead_note(lead_id: int, req: LeadNoteReq, user: dict = Depends(
 @router.post("/leads/{lead_id}/confirm-crm")
 async def confirm_crm(lead_id: int, req: ConfirmCrmReq | None = Body(default=None), user: dict = Depends(require_perm("can_onboard_crm"))):
     assert_lead_allowed(user, lead_id)
+    act_sub, act_name, act_gz_uid = actor_owner(user)
     req_lvl = _norm_gz_level(req.customer_level if req else "")
     has_req_note = req is not None and req.review_note is not None
     req_note = (req.review_note or "").strip()[:600] if has_req_note else ""
@@ -241,37 +242,43 @@ async def confirm_crm(lead_id: int, req: ConfirmCrmReq | None = Body(default=Non
             cur.execute(
                 """UPDATE crm_leads
                    SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s,
+                       confirmed_by = %s, confirmed_by_name = %s, confirmed_by_gz_uid = %s, confirmed_at = NOW(),
                        gz_sync_status = 'pending',
-                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_customer_uuid <> '' AND gz_owner_name <> '' THEN gz_owner_name ELSE %s END,
                        gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
-                (final_lvl, final_note, lead_id),
+                (final_lvl, final_note, act_sub, act_name, act_gz_uid, act_name, lead_id),
             )
             lead = cur.fetchone()
         conn.commit()
-    await emit_event("lead", "lead", lead_id, "done", f"负责人已确认入库（{final_lvl}）并加入广州CRM队列（归属 SUKIE）：{lead['name']}")
+    await emit_event("lead", "lead", lead_id, "done", f"{act_name} 已确认入库（{final_lvl}）并加入广州CRM队列（归属 {lead.get('gz_owner_name') or act_name}）：{lead['name']}")
     return lead
 
 
 @router.post("/leads/{lead_id}/sync-gz")
 async def retry_sync_gz(lead_id: int, user: dict = Depends(require_perm("can_onboard_crm"))):
     assert_lead_allowed(user, lead_id)
+    act_sub, act_name, act_gz_uid = actor_owner(user)
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """UPDATE crm_leads
                    SET in_crm = TRUE,
+                       confirmed_by = CASE WHEN confirmed_by <> '' THEN confirmed_by ELSE %s END,
+                       confirmed_by_name = CASE WHEN confirmed_by <> '' THEN confirmed_by_name ELSE %s END,
+                       confirmed_by_gz_uid = CASE WHEN confirmed_by <> '' THEN confirmed_by_gz_uid ELSE %s END,
+                       confirmed_at = COALESCE(confirmed_at, NOW()),
                        gz_sync_status = 'pending',
-                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END,
+                       gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_customer_uuid <> '' AND gz_owner_name <> '' THEN gz_owner_name WHEN confirmed_by <> '' AND gz_owner_name <> '' THEN gz_owner_name ELSE %s END,
                        gz_sync_error = '', updated_at = NOW()
                    WHERE id = %s RETURNING *""",
-                (lead_id,),
+                (act_sub, act_name, act_gz_uid, act_name, lead_id),
             )
             lead = cur.fetchone()
             if not lead:
                 raise HTTPException(status_code=404, detail="Lead not found")
         conn.commit()
-    await emit_event("lead", "lead", lead_id, "info", f"已触发重推广州CRM（SUKIE）：{lead['name']}")
+    await emit_event("lead", "lead", lead_id, "info", f"{act_name} 已触发重推广州CRM（归属 {lead.get('gz_owner_name') or act_name}）：{lead['name']}")
     return lead
 
 
@@ -290,6 +297,7 @@ async def drop_lead(lead_id: int, user: dict = Depends(require_perm("agent_crm_e
 
 @router.post("/leads/bulk-confirm")
 async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_perm("can_onboard_crm"))):
+    act_sub, act_name, act_gz_uid = actor_owner(user)
     lvl_map, note_map, bulk_note, def_lvl = req.lead_levels or {}, req.lead_notes or {}, req.bulk_note.strip()[:240], _norm_gz_level(req.default_level)
     cv = allowed_country_variants(user)
     if req.lead_ids: assert_leads_allowed(user, req.lead_ids)
@@ -303,11 +311,11 @@ async def bulk_confirm_crm(req: BulkConfirmReq, user: dict = Depends(require_per
             final_lvl = _norm_gz_level(lvl_map.get(str(lid), "")) or _norm_gz_level(r.get("customer_level") or "") or def_lvl or _suggest_gz_level(r)
             base_note = (note_map[str(lid)] if str(lid) in note_map else (r.get("review_note") or "")).strip()
             final_note = (f"{base_note}；{bulk_note}" if base_note else bulk_note)[:600] if (bulk_note and bulk_note not in base_note) else base_note[:600]
-            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s, gz_sync_status = 'pending', gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_owner_name <> '' THEN gz_owner_name ELSE 'SUKIE' END, gz_sync_error = '', updated_at = NOW() WHERE id = %s", (final_lvl, final_note, lid))
+            cur.execute("UPDATE crm_leads SET in_crm = TRUE, status = 'confirmed', customer_level = %s, review_note = %s, confirmed_by = %s, confirmed_by_name = %s, confirmed_by_gz_uid = %s, confirmed_at = NOW(), gz_sync_status = 'pending', gz_owner_name = CASE WHEN gz_sync_status IN ('synced', 'linked_existing') AND gz_customer_uuid <> '' AND gz_owner_name <> '' THEN gz_owner_name ELSE %s END, gz_sync_error = '', updated_at = NOW() WHERE id = %s", (final_lvl, final_note, act_sub, act_name, act_gz_uid, act_name, lid))
         cnt = len(rows)
         conn.commit()
-    await emit_event("lead", "lead", "bulk", "done", f"已批量确认入库 {cnt} 家客户并推入广州CRM队列（归属 SUKIE）")
-    return {"confirmed": cnt}
+    await emit_event("lead", "lead", "bulk", "done", f"{act_name} 已批量确认入库 {cnt} 家客户并推入广州CRM队列（归属 {act_name}）")
+    return {"confirmed": cnt, "owner_name": act_name}
 
 
 router.include_router(crm_outreach_router)

@@ -47,7 +47,7 @@ Object.assign(A,{
     const sc=S.scenes.lead,f=sc&&sc.flows[sc.fi],l=f&&f.realLead,nm=(l&&l.name)||'Mestar Lighting';
     const ps=[`结合 artdonlighting.com 产品特点和 ${nm} 的业务，起草一段 100 词以内的英文 WhatsApp 破冰消息，突出光学表现与工程交期。`,
       '请核对上传的灯具图片与规格书参数，整理英文产品卖点与规格对比摘要。',
-      '汇总当前已背调、已同步广州 CRM（SUKIE）及待审批开发信的推进清单，给出今日跟进优先级建议。'];
+      '汇总当前已背调、已同步广州 CRM 及待审批开发信的推进清单，给出今日跟进优先级建议。'];
     S.sel='gpt';if(window.GA&&GA.panel&&l&&l.id)GA.panel.src={node:'gpt',label:'智能推荐',lead_id:l.id,lead_name:l.name,refs:[{type:'lead',id:l.id,label:'客户 '+l.name}]};
     setTimeout(()=>{const g=$('#gpGoal');if(g){g.value=ps[+idx]||ps[0];g.focus();}},80);
   },
@@ -59,7 +59,7 @@ Object.assign(A,{
     job('src','正在保存规则',()=>api('/discovery/settings',{method:'PUT',json:{auto_research_enabled:en,auto_research_min_score:min}}),r=>`规则已保存：评分 ≥ ${r.auto_research_min_score} 分自动背调`+(r.triggered_ids&&r.triggered_ids.length?`（已自动触发 ${r.triggered_ids.length} 家）`:''));
   },
   discBulkOk(){job('src','正在批量入库',()=>api('/leads/bulk-confirm',{method:'POST',json:{}}),r=>`已入库 ${r.confirmed} 家客户`);},
-  realSyncGz(id){job('crm:'+id,'正在同步广州 CRM',()=>api(`/leads/${id}/sync-gz`,{method:'POST'}),'已加入广州 CRM（SUKIE）同步队列，数秒后完成');},
+  realSyncGz(id){job('crm:'+id,'正在同步广州 CRM',()=>api(`/leads/${id}/sync-gz`,{method:'POST'}),'已加入广州 CRM 同步队列，数秒后完成');},
   /* —— ② 深度背调 —— */
   discResearch(id){const l=lead(id);B.enrLive=B.enrLive||{};B.enrLive[String(id)]={lead_id:+id,name:(l&&l.name)||'',step:1,total_steps:6,stage_short:'启动中',stage:'正在提交深度背调任务…',pct:6,started_at:new Date().toISOString()};if(SAPI.syncCanvasFromReal)SAPI.syncCanvasFromReal();go(id,'enr');job('enr:'+id,'深度背调中',()=>api(`/leads/${id}/research`,{method:'POST'}),'已开始背调，完成后这里会自动显示报告');},
   discStreetview(id){job('enr:'+id,'正在抓取 Google 街景与展厅图',()=>api(`/leads/${id}/research/streetview`,{method:'POST'}),r=>{B.imgVer++;const n=(r.streetview&&r.streetview.photos||[]).length;return n?`已获取 ${n} 张街景/展厅实拍并更新 PDF`:`街景核验完成：${(r.streetview&&r.streetview.error)||'暂无可用街景'}`;});},

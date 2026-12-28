@@ -67,7 +67,7 @@ class GzCrmAckReq(BaseModel):
     status: str
     gz_customer_code: str = ""
     gz_customer_uuid: str = ""
-    gz_owner_name: str = "SUKIE"
+    gz_owner_name: str = ""
     error: str = ""
 
 
@@ -189,13 +189,16 @@ def get_crm_outbox(_tok: str = Depends(require_sync_token)):
     with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT id, name, country, city, domain, email, phone, contact, source, ai_note,
-                          review_note, customer_level, profile_json, research_json,
-                          gz_owner_name, gz_customer_uuid, gz_customer_code,
-                          research_status, dossier_pdf_path, researched_at
-                   FROM crm_leads
-                   WHERE in_crm = TRUE AND gz_sync_status = 'pending' AND status <> 'dropped'
-                   ORDER BY id ASC LIMIT 20"""
+                """SELECT l.id, l.name, l.country, l.city, l.domain, l.email, l.phone, l.contact, l.source, l.ai_note,
+                          l.review_note, l.customer_level, l.profile_json, l.research_json,
+                          l.gz_owner_name, l.gz_customer_uuid, l.gz_customer_code,
+                          l.confirmed_by, l.confirmed_by_name, l.confirmed_by_gz_uid,
+                          COALESCE(u.email, '') AS confirmed_by_email,
+                          l.research_status, l.dossier_pdf_path, l.researched_at
+                   FROM crm_leads l
+                   LEFT JOIN users u ON lower(u.username) = lower(l.confirmed_by)
+                   WHERE l.in_crm = TRUE AND l.gz_sync_status = 'pending' AND l.status <> 'dropped'
+                   ORDER BY l.id ASC LIMIT 20"""
             )
             return {"leads": [enrich_outbox_lead(r) for r in cur.fetchall()]}
 
@@ -208,9 +211,9 @@ async def ack_crm_outbox(lead_id: int, req: GzCrmAckReq, _tok: str = Depends(req
             cur.execute(
                 """UPDATE crm_leads
                    SET gz_sync_status = %s, gz_customer_code = %s, gz_customer_uuid = %s,
-                       gz_owner_name = %s, gz_sync_error = %s, updated_at = NOW()
+                       gz_owner_name = COALESCE(NULLIF(%s, ''), gz_owner_name), gz_sync_error = %s, updated_at = NOW()
                    WHERE id = %s RETURNING id, name, gz_sync_status, gz_customer_code, gz_owner_name""",
-                (st, req.gz_customer_code[:40], req.gz_customer_uuid[:60], req.gz_owner_name[:60], req.error[:220], lead_id),
+                (st, req.gz_customer_code[:40], req.gz_customer_uuid[:60], req.gz_owner_name.strip()[:60], req.error[:220], lead_id),
             )
             row = cur.fetchone()
             if not row:

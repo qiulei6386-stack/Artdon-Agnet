@@ -104,7 +104,7 @@ def list_catalog_products(user: dict = Depends(require_any_perm("view_sourcing",
 @router.get("/discovery/settings")
 def get_discovery_settings(user: dict = Depends(require_any_perm("view_discovery", "can_run_discovery", "agent_discovery_plan"))):
     enabled, min_score = get_auto_research_config()
-    return {"auto_research_enabled": enabled, "auto_research_min_score": min_score, "gz_crm_owner": "SUKIE"}
+    return {"auto_research_enabled": enabled, "auto_research_min_score": min_score, "gz_crm_owner": str(user.get("display_name") or user.get("sub") or "")}
 
 
 @router.put("/discovery/settings")
@@ -126,4 +126,4 @@ async def update_discovery_settings(req: DiscoverySettingsReq, user: dict = Depe
     except Exception:
         pass
     triggered = await sweep_auto_research() if req.auto_research_enabled else []
-    return {"auto_research_enabled": req.auto_research_enabled, "auto_research_min_score": min_score, "gz_crm_owner": "SUKIE", "triggered_ids": triggered}
+    return {"auto_research_enabled": req.auto_research_enabled, "auto_research_min_score": min_score, "gz_crm_owner": str(user.get("display_name") or user.get("sub") or ""), "triggered_ids": triggered}

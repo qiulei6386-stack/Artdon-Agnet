@@ -85,7 +85,7 @@ def require_user(authorization: str = Header(default="")) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT id, username, display_name, email, role, status, permissions_json,
-                          allowed_countries_json, require_2fa, totp_verified, token_version, source, gz_dept
+                          allowed_countries_json, require_2fa, totp_verified, token_version, source, gz_user_id, gz_dept
                    FROM users WHERE username = %s""",
                 (payload["sub"],),
             )
@@ -109,8 +109,18 @@ def require_user(authorization: str = Header(default="")) -> dict:
         "totp_verified": bool(row["totp_verified"]),
         "mfa": bool(payload.get("mfa")),
         "source": row["source"],
+        "gz_user_id": int(row["gz_user_id"]) if row.get("gz_user_id") is not None else None,
         "gz_dept": row["gz_dept"],
     }
+
+
+def actor_owner(user: dict) -> tuple[str, str, int | None]:
+    """Return (username, display_name_or_username, gz_user_id) for the current authenticated reviewer."""
+    sub = str((user or {}).get("sub") or "").strip()[:60]
+    name = str((user or {}).get("display_name") or sub).strip()[:60] or sub
+    raw_uid = (user or {}).get("gz_user_id")
+    gz_uid = int(raw_uid) if raw_uid is not None else None
+    return sub, name, gz_uid
 
 
 def require_perm(perm: str) -> Callable[[dict], dict]:
