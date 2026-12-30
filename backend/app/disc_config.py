@@ -27,6 +27,15 @@ SEA_MARKETS = [
     ("摩洛哥 · 卡萨布兰卡", "Morocco", "Casablanca", "Africa/Casablanca", "fr", "éclairage commercial, luminaire professionnel, spot sur rail, downlight LED"),
     ("突尼斯 · 突尼斯市", "Tunisia", "Tunis", "Africa/Tunis", "fr", "éclairage commercial, luminaire architectural, spot sur rail LED"),
     ("沙特 · 利雅得", "Saudi Arabia", "Riyadh", "Asia/Riyadh", "en", "إضاءة تجارية, إنارة معمارية, تراك لايت, داون لايت"),
+    ("南非 · 约翰内斯堡/开普敦", "South Africa", "Johannesburg", "Africa/Johannesburg", "en", ""),
+    ("肯尼亚 · 内罗毕/蒙巴萨", "Kenya", "Nairobi", "Africa/Nairobi", "en", ""),
+    ("坦桑尼亚 · 达累斯萨拉姆", "Tanzania", "Dar es Salaam", "Africa/Dar_es_Salaam", "en", ""),
+    ("加纳 · 阿克拉/库马西", "Ghana", "Accra", "Africa/Accra", "en", ""),
+    ("科特迪瓦 · 阿比让", "Côte d'Ivoire", "Abidjan", "Africa/Abidjan", "fr", "éclairage commercial, luminaire architectural, spot sur rail LED, downlight"),
+    ("阿尔及利亚 · 阿尔及尔/奥兰", "Algeria", "Algiers", "Africa/Algiers", "fr", "éclairage commercial, luminaire professionnel, spot sur rail, إضاءة تجارية"),
+    ("尼日利亚 · 拉各斯/阿布贾", "Nigeria", "Lagos", "Africa/Lagos", "en", ""),
+    ("塞内加尔 · 达喀尔", "Senegal", "Dakar", "Africa/Dakar", "fr", "éclairage commercial, luminaire architectural, spot sur rail LED"),
+    ("毛里求斯 · 路易港", "Mauritius", "Port Louis", "Indian/Mauritius", "en", "éclairage commercial, luminaire hôtel, spot sur rail"),
 ]
 
 DEFAULT_CONFIG: dict[str, Any] = {

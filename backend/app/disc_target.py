@@ -21,6 +21,8 @@ TZ_MAP = {
     "singapore": 8, "malaysia": 8, "philippines": 8, "china": 8, "hong kong": 8, "taiwan": 8,
     "japan": 9, "korea": 9, "south korea": 9, "india": 5, "uae": 4, "united arab emirates": 4,
     "saudi arabia": 3, "egypt": 2, "morocco": 1, "tunisia": 1, "germany": 1, "france": 1, "uk": 0, "united kingdom": 0, "australia": 10,
+    "south africa": 2, "kenya": 3, "tanzania": 3, "ghana": 0, "côte d'ivoire": 0, "cote d'ivoire": 0, "ivory coast": 0,
+    "algeria": 1, "nigeria": 1, "senegal": 0, "mauritius": 4,
 }
 
 
